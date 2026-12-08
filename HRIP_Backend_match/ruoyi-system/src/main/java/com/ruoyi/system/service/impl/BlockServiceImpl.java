@@ -56,6 +56,20 @@ public class BlockServiceImpl implements IBlockService {
                     info.getAge(),
                     info.getUserType(),
                     info.getEmail());
+            if (receipt == null || !receipt.isStatusOK()) {
+                outPut.put("code", 400);
+                outPut.put("msg", "用户创建失败! 链上存证未成功");
+                return outPut;
+            }
+            // ID 必须与链上同源：login 用链上 userId 作为 info 表主键查库，
+            // 若这里让 MySQL AUTO_INCREMENT 自己发号，两侧序号必然错位。
+            BigInteger chainUserId = resolveChainUserId(medicalPlatform, receipt, info.getName());
+            if (chainUserId == null) {
+                outPut.put("code", 400);
+                outPut.put("msg", "用户创建失败! 无法获取链上用户ID");
+                return outPut;
+            }
+            info.setId(chainUserId.longValue());
             infoMapper.insertInfo(info);
             outPut.put("code", 200);
             outPut.put("msg", "用户创建成功!");
@@ -65,6 +79,32 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("code", 400);
             outPut.put("msg", "用户创建失败!");
             return outPut;
+        }
+    }
+
+    /**
+     * 解析链上为本次注册分配的 userId。
+     * 优先取合约 register 返回的交易回执中的 UserRegistered 事件（userId 为 indexed 参数），
+     * 事件缺失时退回按用户名查询链上 getUserId。
+     */
+    private BigInteger resolveChainUserId(MedicalPlatform medicalPlatform, TransactionReceipt receipt, String userName) {
+        try {
+            List<MedicalPlatform.UserRegisteredEventResponse> events =
+                    medicalPlatform.getUserRegisteredEvents(receipt);
+            if (events != null && !events.isEmpty() && events.get(0).userId != null) {
+                return events.get(0).userId;
+            }
+        } catch (Exception e) {
+            // 事件解析失败不致命，下面退回按用户名查询
+            e.printStackTrace();
+        }
+        try {
+            BigInteger id = medicalPlatform.getUserId(userName);
+            // 合约里查不到的账号返回 0
+            return (id == null || BigInteger.ZERO.equals(id)) ? null : id;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
         }
     }
 
@@ -139,8 +179,20 @@ public class BlockServiceImpl implements IBlockService {
             
             // 通过用户名获取用户ID
             BigInteger userId = medicalPlatform.getUserId(userName);
+            // 链上没有该用户时，合约返回 0
+            if (userId == null || BigInteger.ZERO.equals(userId)) {
+                outPut.put("code", 401);
+                outPut.put("msg", "用户名或密码错误");
+                return outPut;
+            }
             Tuple7<BigInteger, String, String, BigInteger, BigInteger, String,String> accountInfo = medicalPlatform.users(userId);
             Info info = infoMapper.selectInfoById(userId.longValue());
+            // 链上与 info 表 ID 未对齐时这里会查空，必须判空后返回业务错误码，而不是抛 NPE 变成 HTTP 500
+            if (info == null) {
+                outPut.put("code", 401);
+                outPut.put("msg", "用户名或密码错误");
+                return outPut;
+            }
             if (info.getName().equals(userName) && info.getPassword().equals(password) && userType.equals(accountInfo.getValue5())) {
                 outPut.put("code", 200);
                 outPut.put("msg", "用户登录成功");
@@ -166,7 +218,17 @@ public class BlockServiceImpl implements IBlockService {
         if (StringUtils.isNotBlank(String.valueOf(userType)) && StringUtils.isNotBlank(userName) && StringUtils.isNotBlank(password)) {
             MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
             BigInteger userId = medicalPlatform.getUserId(userName);
+            if (userId == null || BigInteger.ZERO.equals(userId)) {
+                outPut.put("code", 400);
+                outPut.put("msg", "密码重置失败");
+                return outPut;
+            }
             Info info = infoMapper.selectInfoById(userId.longValue());
+            if (info == null) {
+                outPut.put("code", 400);
+                outPut.put("msg", "密码重置失败");
+                return outPut;
+            }
             info.setPassword(password);
             infoMapper.updateInfo(info);
             outPut.put("code", 200);
@@ -195,6 +257,11 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("address", accountInfo.getValue6());
             outPut.put("email", accountInfo.getValue7());
             Info info = infoMapper.selectInfoById(userId.longValue());
+            if (info == null) {
+                outPut.put("code", 400);
+                outPut.put("msg", "获取数据失败! 用户信息不存在");
+                return outPut;
+            }
             outPut.put("avatar", info.getAvatar());
             outPut.put("code", 200);
             outPut.put("msg", "获取数据成功!");

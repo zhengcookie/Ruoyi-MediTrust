@@ -51,10 +51,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where id = #{id}
     </select>
 
+    <!--
+        id 显式写入：用户 ID 以链上合约为准（see BlockServiceImpl.register），
+        不能让 info 表的 AUTO_INCREMENT 自行发号，否则 login 用链上 ID 查库必然错位。
+        id 为空时仍兼容自增（MyBatis 动态 SQL）。
+    -->
     <insert id="insertInfo" parameterType="com.ruoyi.system.domain.Info">
         insert into info (
+            <if test="id != null">id, </if>
             name, gender, age, user_type, password, email
         ) values (
+            <if test="id != null">#{id}, </if>
             #{name}, #{gender}, #{age}, #{userType}, #{password}, #{email}
         )
     </insert>
