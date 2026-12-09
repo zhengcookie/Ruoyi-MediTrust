@@ -58,3 +58,9 @@ HRIP_Backend_match/ruoyi-admin/src/main/resources/conf/backup_original/
 HRIP_Backend_match/ruoyi-admin/src/main/resources/conf/*.key
 HRIP_Backend_match/ruoyi-admin/src/main/resources/conf/*.crt
 HRIP_Backend_match/ruoyi-admin/src/main/resources/account/*.pem
+
+# ---- 临时工作目录（无长期价值，不入库）----
+.scratch/
+
+# ---- Office 临时锁文件 ----
+~$*
