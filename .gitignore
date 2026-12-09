@@ -64,3 +64,7 @@ HRIP_Backend_match/ruoyi-admin/src/main/resources/account/*.pem
 
 # ---- Office 临时锁文件 ----
 ~$*
+
+# ---- 本机环境变量（含凭据，绝不入库）----
+local.env.bat
+.env

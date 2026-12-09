@@ -1,0 +1,8 @@
+# Windows 批处理：内容是 GBK 编码，必须按二进制原样存取，
+# 否则 core.autocrlf 会把 CRLF 转 LF，破坏 GBK 字节与批处理语法。
+*.bat binary
+*.cmd binary
+
+# 证书与私钥（本就不入库，双保险）
+*.key binary
+*.pem binary
