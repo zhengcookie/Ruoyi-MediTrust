@@ -1,0 +1,53 @@
+# ---- Java / Maven ----
+target/
+!.mvn/wrapper/maven-wrapper.jar
+*.class
+*.jar
+!**/src/main/**/*.jar
+
+# ---- Node ----
+node_modules/
+dist/
+dist-ssr/
+*.local
+coverage/
+.pnpm-store/
+
+# ---- 临时工装 / 脚手架 ----
+build/
+.workbuddy/
+
+# ---- 日志与临时文件 ----
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+logs/
+
+# ---- IDE / 编辑器 ----
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# ---- 本地数据库导出的临时备份 ----
+# 注意：HRIP_Backend_match/sql/ 下的结构脚本要保留，
+# 但带时间戳的整库备份属于本地数据，不入库。
+HRIP_Backend_match/sql/meditrust_backup_*.sql
+
+# ---- Redis 快照 ----
+dump.rdb
+*.rdb
+
+# ---- 一次性修复/排查脚本（本地工具，不入库）----
+fix-javapath.ps1
+
+# ---- 配置与密钥的本地覆盖 ----
+# 注意：conf/ 下的证书与 *.pem 私钥目前仍被 Git 跟踪，
+# 需要在单独的安全整改里移出版本库并轮换，不在此处静默忽略，
+# 否则会让"仍在跟踪"的问题被掩盖、难以发现。
+HRIP_Backend_match/ruoyi-admin/src/main/resources/conf/backup_original/
