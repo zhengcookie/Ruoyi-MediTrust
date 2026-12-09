@@ -26,6 +26,40 @@
 <!--            <groupId>com.ruoyi</groupId>-->
 <!--            <artifactId>ruoyi-framework</artifactId>-->
 <!--        </dependency>-->
+
+        <!-- 测试：JUnit 5 + Mockito（供 src/test 下的回归测试使用） -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- 静态 mock 能力：login 里 MedicalPlatform.load 是静态工厂 -->
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-inline</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- 覆盖 spring-boot BOM 的旧版 byte-buddy（1.10.22 会破坏 Mockito MockMaker） -->
+        <dependency>
+            <groupId>net.bytebuddy</groupId>
+            <artifactId>byte-buddy</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.bytebuddy</groupId>
+            <artifactId>byte-buddy-agent</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
 </project>

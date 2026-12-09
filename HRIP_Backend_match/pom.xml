@@ -30,6 +30,12 @@
         <poi.version>4.1.2</poi.version>
         <velocity.version>2.3</velocity.version>
         <jwt.version>0.9.1</jwt.version>
+        <!-- 测试栈版本：
+             junit 5.7.2 与 spring-boot-dependencies 2.5.15 管理版本一致，避免版本错配；
+             mockito 4.x 是最后一个支持 Java 8 的大版本（5.x 需要 Java 11+）。 -->
+        <junit.jupiter.version>5.7.2</junit.jupiter.version>
+        <mockito.version>4.5.1</mockito.version>
+        <bytebuddy.version>1.12.22</bytebuddy.version>
     </properties>
 
     <!-- 依赖声明 -->
@@ -170,6 +176,53 @@
                 <version>${ruoyi.version}</version>
             </dependency>
 
+            <!-- 测试：JUnit 5 -->
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter</artifactId>
+                <version>${junit.jupiter.version}</version>
+                <scope>test</scope>
+            </dependency>
+
+            <!-- 测试：Mockito（4.x 是最后一个支持 Java 8 的大版本） -->
+            <dependency>
+                <groupId>org.mockito</groupId>
+                <artifactId>mockito-core</artifactId>
+                <version>${mockito.version}</version>
+                <scope>test</scope>
+            </dependency>
+
+            <!-- Mockito 4.5.1 需要 byte-buddy >= 1.11；spring-boot-dependencies 2.5.15
+                 会把它压到 1.10.22，导致 MockMaker 插件加载失败。这里显式抬版本。 -->
+            <dependency>
+                <groupId>net.bytebuddy</groupId>
+                <artifactId>byte-buddy</artifactId>
+                <version>${bytebuddy.version}</version>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>net.bytebuddy</groupId>
+                <artifactId>byte-buddy-agent</artifactId>
+                <version>${bytebuddy.version}</version>
+                <scope>test</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>org.mockito</groupId>
+                <artifactId>mockito-junit-jupiter</artifactId>
+                <version>${mockito.version}</version>
+                <scope>test</scope>
+            </dependency>
+
+            <!-- mockito-inline 支持 mock 静态方法（MedicalPlatform.load 是静态工厂，
+                 不拦截它就无法驱动真实 login 代码路径） -->
+            <dependency>
+                <groupId>org.mockito</groupId>
+                <artifactId>mockito-inline</artifactId>
+                <version>${mockito.version}</version>
+                <scope>test</scope>
+            </dependency>
+
         </dependencies>
     </dependencyManagement>
 
@@ -194,6 +247,12 @@
                     <target>${java.version}</target>
                     <encoding>${project.build.sourceEncoding}</encoding>
                 </configuration>
+            </plugin>
+            <!-- 让 mvn test 能发现 JUnit 5 测试；否则 src/test 下的用例不会被收集 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
             </plugin>
         </plugins>
     </build>
