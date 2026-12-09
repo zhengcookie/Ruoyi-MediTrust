@@ -1,6 +1,7 @@
 package com.ruoyi.system.service.impl;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.system.contract.MedicalPlatform;
 import com.ruoyi.system.domain.Appointments;
 import com.ruoyi.system.domain.Info;
@@ -70,6 +71,10 @@ public class BlockServiceImpl implements IBlockService {
                 return outPut;
             }
             info.setId(chainUserId.longValue());
+            // 落库前加密：此前明文存储，是独立的安全缺陷
+            if (StringUtils.isNotBlank(info.getPassword())) {
+                info.setPassword(SecurityUtils.encryptPassword(info.getPassword()));
+            }
             infoMapper.insertInfo(info);
             outPut.put("code", 200);
             outPut.put("msg", "用户创建成功!");
@@ -106,6 +111,39 @@ public class BlockServiceImpl implements IBlockService {
             e.printStackTrace();
             return null;
         }
+    }
+
+    /**
+     * 校验密码，并在命中存量明文时自动升级为 BCrypt。
+     *
+     * <p>迁移策略：历史数据是明文，直接改成只认 BCrypt 会把所有存量用户锁在门外。
+     * 因此这里「BCrypt 优先，明文兜底」，明文校验成功后立刻回写哈希——
+     * 用户无需任何操作，下一次登录起就走哈希比对。
+     *
+     * @return 校验是否通过
+     */
+    private boolean verifyAndUpgradePassword(Info info, String rawPassword) {
+        String stored = info.getPassword();
+        if (StringUtils.isBlank(stored)) {
+            return false;
+        }
+        // BCrypt 哈希以 $2a$/$2b$/$2y$ 开头且长度为 60
+        boolean looksHashed = stored.startsWith("$2a$") || stored.startsWith("$2b$") || stored.startsWith("$2y$");
+        if (looksHashed) {
+            return SecurityUtils.matchesPassword(rawPassword, stored);
+        }
+        // 存量明文：比对通过后升级
+        if (stored.equals(rawPassword)) {
+            try {
+                info.setPassword(SecurityUtils.encryptPassword(rawPassword));
+                infoMapper.updateInfo(info);
+            } catch (Exception e) {
+                // 升级失败不影响本次登录
+                e.printStackTrace();
+            }
+            return true;
+        }
+        return false;
     }
 
     @Override
@@ -193,7 +231,9 @@ public class BlockServiceImpl implements IBlockService {
                 outPut.put("msg", "用户名或密码错误");
                 return outPut;
             }
-            if (info.getName().equals(userName) && info.getPassword().equals(password) && userType.equals(accountInfo.getValue5())) {
+            // 密码校验：新数据为 BCrypt，兼容存量明文（命中明文时自动升级为哈希）
+            boolean passwordOk = verifyAndUpgradePassword(info, password);
+            if (info.getName().equals(userName) && passwordOk && userType.equals(accountInfo.getValue5())) {
                 outPut.put("code", 200);
                 outPut.put("msg", "用户登录成功");
                 outPut.put("id", accountInfo.getValue1());
