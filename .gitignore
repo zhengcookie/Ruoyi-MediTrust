@@ -51,3 +51,10 @@ fix-javapath.ps1
 # 需要在单独的安全整改里移出版本库并轮换，不在此处静默忽略，
 # 否则会让"仍在跟踪"的问题被掩盖、难以发现。
 HRIP_Backend_match/ruoyi-admin/src/main/resources/conf/backup_original/
+
+# ---- 密钥与证书（绝不入库）----
+# 这些文件曾被提交，且仓库是公开的。移出后必须轮换，
+# 仅删除跟踪不能挽回已泄露的私钥。
+HRIP_Backend_match/ruoyi-admin/src/main/resources/conf/*.key
+HRIP_Backend_match/ruoyi-admin/src/main/resources/conf/*.crt
+HRIP_Backend_match/ruoyi-admin/src/main/resources/account/*.pem
