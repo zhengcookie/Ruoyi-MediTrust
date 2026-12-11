@@ -17,4 +17,15 @@ public interface AppointmentsMapper {
     public int deleteAppointmentById(Long id);
     public int deleteAppointmentByIds(Long[] ids);
     public int checkAppointmentUnique(Appointments Appointments);
+
+    /**
+     * 按患者姓名精确匹配（鉴权用）。
+     *
+     * <p>不能用 {@link #selectAppointmentList} 代替：后者是 LIKE '%x%' 模糊匹配，
+     * 会把「张三」和「张三丰」混在一起，用它做归属过滤等于把别人的预约发给当前用户。
+     */
+    public List<Appointments> selectAppointmentsByPatientExact(String patientName);
+
+    /** 按医生姓名精确匹配（鉴权用），理由同上。 */
+    public List<Appointments> selectAppointmentsByDoctorExact(String doctorName);
 }

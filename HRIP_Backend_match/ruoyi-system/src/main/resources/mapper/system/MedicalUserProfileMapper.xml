@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.MedicalUserProfileMapper">
+
+    <resultMap type="com.ruoyi.system.domain.MedicalUserProfile" id="MedicalUserProfileResult">
+        <id     property="sysUserId"         column="sys_user_id"/>
+        <result property="infoId"            column="info_id"/>
+        <result property="medicalRole"       column="medical_role"/>
+        <result property="chainUserId"       column="chain_user_id"/>
+        <result property="chainAddress"      column="chain_address"/>
+        <result property="realName"          column="real_name"/>
+        <result property="status"            column="status"/>
+        <result property="signPubKey"        column="sign_pub_key"/>
+        <result property="signPrivKeyCipher" column="sign_priv_key_cipher"/>
+        <result property="createTime"        column="create_time"/>
+        <result property="updateTime"        column="update_time"/>
+    </resultMap>
+
+    <sql id="selectProfileVo">
+        select sys_user_id, info_id, medical_role, chain_user_id, chain_address, real_name,
+               status, sign_pub_key, sign_priv_key_cipher, create_time, update_time
+        from medical_user_profile
+    </sql>
+
+    <select id="selectBySysUserId" parameterType="Long" resultMap="MedicalUserProfileResult">
+        <include refid="selectProfileVo"/>
+        where sys_user_id = #{sysUserId}
+    </select>
+
+    <select id="selectByInfoId" parameterType="Long" resultMap="MedicalUserProfileResult">
+        <include refid="selectProfileVo"/>
+        where info_id = #{infoId}
+    </select>
+
+    <insert id="insertProfile" parameterType="com.ruoyi.system.domain.MedicalUserProfile">
+        insert into medical_user_profile (
+            sys_user_id, info_id, medical_role, chain_user_id, chain_address, real_name,
+            status, sign_pub_key, sign_priv_key_cipher, create_time, update_time
+        ) values (
+            #{sysUserId}, #{infoId}, #{medicalRole}, #{chainUserId}, #{chainAddress}, #{realName},
+            #{status}, #{signPubKey}, #{signPrivKeyCipher}, sysdate(), sysdate()
+        )
+    </insert>
+
+    <update id="updateProfile" parameterType="com.ruoyi.system.domain.MedicalUserProfile">
+        update medical_user_profile
+        <set>
+            <if test="infoId != null">info_id = #{infoId},</if>
+            <if test="medicalRole != null and medicalRole != ''">medical_role = #{medicalRole},</if>
+            <if test="chainUserId != null">chain_user_id = #{chainUserId},</if>
+            <if test="chainAddress != null and chainAddress != ''">chain_address = #{chainAddress},</if>
+            <if test="realName != null and realName != ''">real_name = #{realName},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="signPubKey != null">sign_pub_key = #{signPubKey},</if>
+            <if test="signPrivKeyCipher != null">sign_priv_key_cipher = #{signPrivKeyCipher},</if>
+            update_time = sysdate()
+        </set>
+        where sys_user_id = #{sysUserId}
+    </update>
+
+    <update id="updateChainBinding">
+        update medical_user_profile
+        set chain_user_id = #{chainUserId},
+            chain_address = #{chainAddress},
+            update_time = sysdate()
+        where sys_user_id = #{sysUserId}
+    </update>
+
+    <select id="countByMedicalRole" parameterType="String" resultType="int">
+        select count(1) from medical_user_profile where medical_role = #{medicalRole}
+    </select>
+</mapper>

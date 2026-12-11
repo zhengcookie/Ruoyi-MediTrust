@@ -1,29 +1,41 @@
 package com.ruoyi.web.controller.system;
 
 import com.alibaba.fastjson2.JSONObject;
-import com.ruoyi.common.utils.uuid.UUID;
+import com.ruoyi.common.core.domain.entity.SysUser;
+import com.ruoyi.common.core.domain.model.LoginUser;
+import com.ruoyi.framework.web.service.SysPermissionService;
+import com.ruoyi.framework.web.service.TokenService;
 import com.ruoyi.system.domain.Appointments;
 import com.ruoyi.system.domain.Info;
 import com.ruoyi.system.domain.MedicalRecord;
+import com.ruoyi.system.domain.MedicalUserProfile;
 import com.ruoyi.system.mapper.InfoMapper;
 import com.ruoyi.system.service.IBlockService;
+import com.ruoyi.system.service.IMedicalIdentityService;
 
-import org.fisco.bcos.sdk.transaction.model.exception.ContractException;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.system.ApplicationHome;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
-import javax.xml.transform.Result;
-import java.io.File;
-import java.io.IOException;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * 医疗业务接口。
+ *
+ * <p>T1 的访问控制模型：
+ * <ul>
+ *   <li>粗粒度（角色/是否登录）由 Spring Security + {@code @PreAuthorize} 决定；</li>
+ *   <li>细粒度（这条预约/病历是不是我的）由 {@code IBlockService} 内部的
+ *       {@code MedicalAccessPolicy} 决定；</li>
+ *   <li>请求参数里<b>不再有</b> userId —— 身份一律来自 token，
+ *       这是 IDOR 修复的关键：客户端无法通过改参数冒充别人。</li>
+ * </ul>
+ */
 @Controller
 @CrossOrigin
 public class BlockController {
@@ -32,92 +44,104 @@ public class BlockController {
     private IBlockService blockService;
     @Autowired
     private InfoMapper infoMapper;
+    @Autowired
+    private IMedicalIdentityService identityService;
+    @Autowired
+    private TokenService tokenService;
+    @Autowired
+    private SysPermissionService permissionService;
 
     /**
-     * 发送验证码
+     * 发送验证码。
+     *
+     * <p>响应体默认不包含验证码（CODE-01）；本地演示可通过
+     * {@code meditrust.security.expose-verification-code=true} 开启回传。
      */
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/sendCode", produces= MediaType.APPLICATION_JSON_VALUE)
+    @RequestMapping(path = "/sendCode", produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject code(@RequestBody Map<String, String> request) {
         String email = request.get("email");
         return blockService.sendCode(email);
     }
 
-
     /**
-     * 登录
-     * @param userName
-     * @param userType
-     * @param password
-     * @return
-     * @throws ContractException
+     * 登录：校验医疗账号凭据，成功后签发 RuoYi JWT 并绑定医疗身份。
+     *
+     * <p>返回的 token 是后续所有接口的凭据；id/name/userType 仍然返回，
+     * 因为前端要用它做展示（但不再被后端信任为身份来源）。
      */
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/login", produces= MediaType.APPLICATION_JSON_VALUE)
-    public JSONObject login(String userName, BigInteger userType, String password) throws ContractException {
-        return blockService.login(userName, userType, password);
+    @RequestMapping(path = "/login", produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject login(String userName, BigInteger userType, String password) {
+        JSONObject result = blockService.login(userName, userType, password);
+        Object code = result.get("code");
+        if (!Integer.valueOf(200).equals(code)) {
+            return result;
+        }
+        Object idValue = result.get("id");
+        if (!(idValue instanceof Number)) {
+            result.put("code", 400);
+            result.put("msg", "登录状态建立失败：账号标识异常");
+            return result;
+        }
+        Info account = infoMapper.selectInfoById(((Number) idValue).longValue());
+        if (account == null) {
+            result.put("code", 400);
+            result.put("msg", "登录状态建立失败：账号不存在");
+            return result;
+        }
+        try {
+            MedicalUserProfile profile = identityService.bindAccount(account);
+            SysUser sysUser = identityService.loadSysUser(profile.getSysUserId());
+            LoginUser loginUser = new LoginUser(sysUser.getUserId(), sysUser.getDeptId(), sysUser,
+                    permissionService.getMenuPermission(sysUser));
+            result.put("token", tokenService.createToken(loginUser));
+            result.put("medicalRole", profile.getMedicalRole());
+            return result;
+        } catch (Exception e) {
+            // 绑定失败不能给用户一个「登录成功但没有身份」的半成品状态
+            result.put("code", 400);
+            result.put("msg", "登录状态建立失败，请联系管理员检查角色初始化脚本");
+            return result;
+        }
+    }
+
+    /** 当前登录用户的档案；身份来自 token */
+    @ResponseBody
+    @CrossOrigin
+    @RequestMapping(path = "/getInfo", produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject getInfo() {
+        return blockService.getInfo();
     }
 
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/getInfo", produces= MediaType.APPLICATION_JSON_VALUE)
-    public JSONObject getInfo(BigInteger userId) throws ContractException {
-        return blockService.getInfo(userId);
-    }
-
-    @ResponseBody
-    @CrossOrigin
-    @RequestMapping(path="/register", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    @RequestMapping(path = "/register", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject register(@RequestBody Info info) {
         return blockService.register(info);
     }
+
+    /** 忘记密码：必须携带邮箱验证码（CODE-02） */
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/forgetPassword", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
-    public JSONObject forgetPassword(String userName, BigInteger userType, String password) throws ContractException {
-        return blockService.forgetPassword(userName, userType, password);
+    @RequestMapping(path = "/forgetPassword", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject forgetPassword(String userName, BigInteger userType, String code, String password) {
+        return blockService.forgetPassword(userName, userType, code, password);
     }
+
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/updateInfo", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    @RequestMapping(path = "/updateInfo", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject updateInfo(@RequestBody Info info) {
         return blockService.updateInfo(info);
     }
-//    @ResponseBody
-//    @RequestMapping("/upload")
-//    public String upload(MultipartFile file) {
-//        System.out.println("传输文件开始");
-//        if (file.isEmpty()) {
-//            return "图片上传失败1";
-//        }
-//        //file校验重命名（a:1.png  b:1.png）
-//        String originalFilename = file.getOriginalFilename();//原来的图片名
-//        String ext = "." + originalFilename.split("\\.")[1];//1.png
-//        String uuid = UUID.randomUUID().toString().replace("-", "");
-//        //地址连接
-//        String fileName = uuid + ext;
-//
-//
-//        infoMapper.updateInfoAvatar(fileName);
-////        productmodelServiceImpl.insertImage(fileName);
-//
-//        ApplicationHome applicationHome = new ApplicationHome(this.getClass());
-//        String pre = applicationHome.getDir().getParentFile().getParentFile().getAbsolutePath()+
-//                "\\src\\main\\resources\\static\\images\\";
-////        String pre = "E:\\PublicProject\\SiteMoudle\\data\\images\\";
-//        String path = pre + fileName;
-//
-//        try {
-//            file.transferTo(new File(path));
-//            System.out.println("传输文件结束");
-//            return path;
-//        } catch (IOException e) {
-//            e.printStackTrace();
-//        }
-//        return "图片上传失败2";
-//    }
+
+    /**
+     * 头像/图片读取接口已下线（历史上无实现且无校验，属任意文件读取风险面）。
+     * 需要头像时走静态资源目录，不经过业务接口。
+     */
     @ResponseBody
     @CrossOrigin
     @RequestMapping(path = "/getImage", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -125,37 +149,26 @@ public class BlockController {
         return blockService.getImage(imagePath);
     }
 
-    /**
-     *
-     * 获取所有医生姓名
-     * @param
-     * @return
-     */
-
+    /** 医生名单：患者挂号时需要，登录即可读 */
     @ResponseBody
     @CrossOrigin
     @GetMapping("/getAllDoctorsName")
-    public List<JSONObject> getAllDoctorsName(){
+    public List<JSONObject> getAllDoctorsName() {
         return blockService.getAllDoctorsName();
     }
 
-    /**
-     * 获取所有病人姓名
-     * @param
-     * @return
-     */
+    /** 患者名单：仅医生与管理员可见，不是患者该看到的数据 */
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/getAllPatientsName", produces = MediaType.APPLICATION_JSON_VALUE)
-    public List<JSONObject> getAllPatientsName(){
+    @PreAuthorize("@ss.hasAnyRoles('doctor,admin')")
+    @RequestMapping(path = "/getAllPatientsName", produces = MediaType.APPLICATION_JSON_VALUE)
+    public List<JSONObject> getAllPatientsName() {
         return blockService.getAllPatientsName();
     }
 
-
-
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/createAppointment", produces = MediaType.APPLICATION_JSON_VALUE)
+    @RequestMapping(path = "/createAppointment", produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject createAppointment(@RequestBody Appointments appointment) {
         return blockService.createAppointment(appointment);
     }
@@ -169,35 +182,35 @@ public class BlockController {
 
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/completeAppointment", produces = MediaType.APPLICATION_JSON_VALUE)
+    @RequestMapping(path = "/completeAppointment", produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject completeAppointment(@RequestParam("appointmentId") BigInteger appointmentId) {
         return blockService.completeAppointment(appointmentId);
     }
 
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/deleteAppointment", produces = MediaType.APPLICATION_JSON_VALUE)
+    @RequestMapping(path = "/deleteAppointment", produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject deleteAppointment(@RequestParam("appointmentId") BigInteger appointmentId) {
         return blockService.deleteAppointment(appointmentId);
     }
 
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/getSickAppointment", produces = MediaType.APPLICATION_JSON_VALUE)
-    public JSONObject getSickAppointment(@RequestParam("appointmentId") BigInteger appointmentId, @RequestParam("userId") BigInteger userId) {
-        return blockService.getSickAppointment(appointmentId, userId);
+    @RequestMapping(path = "/getSickAppointment", produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject getSickAppointment(@RequestParam("appointmentId") BigInteger appointmentId) {
+        return blockService.getSickAppointment(appointmentId);
     }
 
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/getAppointmentsList", produces = MediaType.APPLICATION_JSON_VALUE)
-    public List<Object> getAppointmentsList(BigInteger userId) {
-        return blockService.getAppointmentsList(userId);
+    @RequestMapping(path = "/getAppointmentsList", produces = MediaType.APPLICATION_JSON_VALUE)
+    public List<Object> getAppointmentsList() {
+        return blockService.getAppointmentsList();
     }
 
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/createMedicalRecord", produces = MediaType.APPLICATION_JSON_VALUE)
+    @RequestMapping(path = "/createMedicalRecord", produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject createMedicalRecord(@RequestBody MedicalRecord medicalRecord) {
         return blockService.createMedicalRecord(medicalRecord);
     }
@@ -211,46 +224,48 @@ public class BlockController {
 
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/completeMedicalRecord", produces = MediaType.APPLICATION_JSON_VALUE)
+    @RequestMapping(path = "/completeMedicalRecord", produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject completeMedicalRecord(@RequestParam("recordId") BigInteger recordId) {
         return blockService.completeMedicalRecord(recordId);
     }
 
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/deleteMedicalRecord", produces = MediaType.APPLICATION_JSON_VALUE)
+    @RequestMapping(path = "/deleteMedicalRecord", produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject deleteMedicalRecord(@RequestParam("recordId") BigInteger recordId) {
         return blockService.deleteMedicalRecord(recordId);
     }
 
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/getMedicalRecordList", produces = MediaType.APPLICATION_JSON_VALUE)
-    public List<JSONObject> getMedicalRecordList(@RequestParam("userId") BigInteger userId) {
-        return blockService.getMedicalRecordList(userId);
+    @RequestMapping(path = "/getMedicalRecordList", produces = MediaType.APPLICATION_JSON_VALUE)
+    public List<JSONObject> getMedicalRecordList() {
+        return blockService.getMedicalRecordList();
     }
 
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/getMedicalRecordByIdentityNumber", produces = MediaType.APPLICATION_JSON_VALUE)
-    public JSONObject getMedicalRecordByIdentityNumber(BigInteger recordId, BigInteger userId) {
-        return blockService.getMedicalRecordByIdentityNumber(recordId, userId);
+    @RequestMapping(path = "/getMedicalRecordByIdentityNumber", produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject getMedicalRecordByIdentityNumber(BigInteger recordId) {
+        return blockService.getMedicalRecordByIdentityNumber(recordId);
     }
 
     @ResponseBody
     @CrossOrigin
-    @RequestMapping(path="/getPatientsList", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("@ss.hasAnyRoles('doctor,admin')")
+    @RequestMapping(path = "/getPatientsList", produces = MediaType.APPLICATION_JSON_VALUE)
     public List<JSONObject> getPatientsList() {
         return blockService.getPatientsList();
     }
 
+    /** 链上元数据：仅登录用户可见 */
     @GetMapping("/blockchainInfo")
     public ResponseEntity<Map<String, Object>> getBlockchainInfo() {
         return ResponseEntity.ok(blockService.getBlockchainInfo());
     }
 
     @GetMapping("/getAll")
-    public ResponseEntity<Map<String, Object>> getAll(BigInteger userId) throws ContractException {
-        return ResponseEntity.ok(blockService.getAll(userId));
+    public ResponseEntity<Map<String, Object>> getAll() {
+        return ResponseEntity.ok(blockService.getAll());
     }
 }

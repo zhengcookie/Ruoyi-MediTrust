@@ -56,6 +56,10 @@ class LoginIdContractTest {
         setField(blockService, "client", client);
         setField(blockService, "cryptoKeyPair", cryptoKeyPair);
         setField(blockService, "contractAddress", "0x0");
+        setField(blockService, "auditService", mock(com.ruoyi.system.service.MedicalAuditService.class));
+        setField(blockService, "profileMapper", mock(com.ruoyi.system.mapper.MedicalUserProfileMapper.class));
+        setField(blockService, "identityService", mock(com.ruoyi.system.service.IMedicalIdentityService.class));
+        setField(blockService, "verificationCodeService", mock(com.ruoyi.system.service.VerificationCodeService.class));
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

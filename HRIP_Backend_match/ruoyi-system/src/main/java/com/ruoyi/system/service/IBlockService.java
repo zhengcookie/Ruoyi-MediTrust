@@ -1,139 +1,80 @@
 package com.ruoyi.system.service;
 
-import com.alibaba.fastjson2.JSONObject;
-import com.ruoyi.system.domain.Appointments;
-import com.ruoyi.system.domain.Info;
-import com.ruoyi.system.domain.MedicalRecord;
-import org.fisco.bcos.sdk.transaction.model.exception.ContractException;
-import org.springframework.http.ResponseEntity;
-
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.http.ResponseEntity;
+
+import com.alibaba.fastjson2.JSONObject;
+import com.ruoyi.system.domain.Appointments;
+import com.ruoyi.system.domain.Info;
+import com.ruoyi.system.domain.MedicalRecord;
+
+/**
+ * 医疗业务服务。
+ *
+ * <p>T1 之后所有「查谁的数据」都不再由调用方传 userId 决定：
+ * 实现类一律通过 {@link IMedicalIdentityService#currentProfile()} 解析当前登录者，
+ * 并按 {@link MedicalAccessPolicy} 判定归属。参数里只保留「目标资源 ID」。
+ */
 public interface IBlockService {
 
-    /**
-     * 注册验证码
-     */
-    JSONObject sendCode(String email);
-
-    /**
-     * 用户登录
-     */
-    JSONObject login(String userName, BigInteger userType, String password) throws ContractException;
-
-    /**
-     * 忘记密码
-     */
-    JSONObject forgetPassword(String userName, BigInteger userType, String password) throws ContractException;
-
-    /**
-     * 获取用户信息
-     */
-    JSONObject getInfo(BigInteger userId) throws ContractException;
-    JSONObject updateInfo(Info info);
-
-    /**
-     * 创建用户信息
-     */
+    /** 注册（链上开户 + 落库 + 绑定医疗身份） */
     JSONObject register(Info info);
 
-    /**
-     * 获取所有医生姓名信息
-     */
+    /** 登录（DB 为准校验凭据；链上仅作历史兼容回退） */
+    JSONObject login(String userName, BigInteger userType, String password);
+
+    /** 发送邮箱验证码（响应体不包含验证码） */
+    JSONObject sendCode(String email);
+
+    /** 重置密码（需要邮箱验证码，落库为 BCrypt） */
+    JSONObject forgetPassword(String userName, BigInteger userType, String code, String password);
+
+    /** 当前登录者的档案 */
+    JSONObject getInfo();
+
+    /** 更新当前登录者的档案（字段白名单，忽略客户端传入的 id/name/password/userType） */
+    JSONObject updateInfo(Info info);
+
     List<JSONObject> getAllDoctorsName();
 
-    /**
-     * 获取所有患者姓名信息
-     */
     List<JSONObject> getAllPatientsName();
 
-
-    /**
-     * 添加挂号信息
-     */
     JSONObject createAppointment(Appointments appointment);
 
-    /**
-     * 更新挂号预约信息
-     */
     JSONObject updateAppointment(Appointments appointment);
 
-    /**
-     * 完成挂号预约信息
-     */
     JSONObject completeAppointment(BigInteger appointmentId);
 
-    /**
-     * 检查预约是否完成
-     */
-    JSONObject isCompletedAppointment(BigInteger appointmentId);
-
-    /**
-     * 删除预约信息
-     */
     JSONObject deleteAppointment(BigInteger appointmentId);
 
-    /**
-     * 获取挂号预约信息
-     */
-    JSONObject getSickAppointment(BigInteger appointmentId, BigInteger userId);
+    JSONObject getSickAppointment(BigInteger appointmentId);
 
-    /**
-     * 获取用户所有挂号预约信息
-     */
-    List<Object> getAppointmentsList(BigInteger userId);
+    List<Object> getAppointmentsList();
 
-    /**
-     * 创建病历
-     */
     JSONObject createMedicalRecord(MedicalRecord medicalRecord);
 
-    /**
-     * 更新病历信息
-     */
     JSONObject updateMedicalRecord(MedicalRecord medicalRecord);
 
-    /**
-     * 完成病历信息
-     */
     JSONObject completeMedicalRecord(BigInteger recordId);
 
-    /**
-     * 检查病历是否填写完成
-     */
-    JSONObject isCompleteMedicalRecord(BigInteger recordId);
-
-    /**
-     * 删除病历信息
-     */
     JSONObject deleteMedicalRecord(BigInteger recordId);
 
-    /**
-     * 获取用户所有病历信息
-     */
-    List<JSONObject> getMedicalRecordList(BigInteger userId);
+    List<JSONObject> getMedicalRecordList();
 
-    /**
-     * 获取病历信息
-     */
-    JSONObject getMedicalRecordByIdentityNumber(BigInteger recordId, BigInteger userId);
+    JSONObject getMedicalRecordByIdentityNumber(BigInteger recordId);
 
-    /**
-     * 查询所有挂号预约信息
-     */
     List<JSONObject> getPatientsList();
 
-    /**
-     * 获取区块链信息
-     */
     Map<String, Object> getBlockchainInfo();
 
-    /**
-     * 获取用户所有信息统计
-     */
-    Map<String, Object> getAll(BigInteger userId) throws ContractException;
+    Map<String, Object> getAll();
 
     ResponseEntity<Map<String, Object>> getImage(String imagePath);
-} 
+
+    JSONObject isCompleteMedicalRecord(BigInteger recordId);
+
+    JSONObject isCompletedAppointment(BigInteger appointmentId);
+}

@@ -110,11 +110,15 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter
                 .sessionManagement().sessionCreationPolicy(SessionCreationPolicy.STATELESS).and()
                 // 过滤请求
                 .authorizeRequests()
-                // 对于登录login 注册register 验证码captchaImage 允许匿名访问,开发的时候最好设置都可以访问
-                .antMatchers("/login","/index/*", "/createPatient", "/captchaImage","/block/*","/*","/blockchainInfo","/system/*","*").permitAll()
+                // 匿名白名单只保留「还没登录也必须能用」的入口：
+                // 登录、注册、找回密码、发验证码、图形验证码。
+                // 曾经这里有 "/block/*"、"/*"、"*"、"/system/*"、"/blockchainInfo" 等通配放行，
+                // 等于把全部业务接口和 RuoYi 管理接口暴露给匿名访问（AUTH-01 的根因），已删除。
+                .antMatchers("/login", "/register", "/forgetPassword", "/sendCode", "/captchaImage").permitAll()
                 // 静态资源，可匿名访问
                 .antMatchers(HttpMethod.GET, "/", "/*.html", "/**/*.html", "/**/*.css", "/**/*.js", "/profile/**").permitAll()
-                .antMatchers("/swagger-ui.html", "/swagger-resources/**", "/webjars/**", "/*/api-docs", "/druid/**").permitAll()
+                // 接口文档维持匿名（仅 GET 文档资源）；druid 监控台不再匿名开放
+                .antMatchers("/swagger-ui.html", "/swagger-resources/**", "/webjars/**", "/*/api-docs").permitAll()
                 // 除上面外的所有请求全部需要鉴权认证
                 .anyRequest().authenticated()
                 .and()

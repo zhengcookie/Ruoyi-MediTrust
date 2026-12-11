@@ -47,6 +47,10 @@ class PasswordMigrationTest {
         set(svc, "client", client);
         set(svc, "cryptoKeyPair", cryptoKeyPair);
         set(svc, "contractAddress", "0x0");
+        set(svc, "auditService", Mockito.mock(com.ruoyi.system.service.MedicalAuditService.class));
+        set(svc, "profileMapper", Mockito.mock(com.ruoyi.system.mapper.MedicalUserProfileMapper.class));
+        set(svc, "identityService", Mockito.mock(com.ruoyi.system.service.IMedicalIdentityService.class));
+        set(svc, "verificationCodeService", Mockito.mock(com.ruoyi.system.service.VerificationCodeService.class));
     }
 
     private static void set(Object t, String f, Object v) throws Exception {
