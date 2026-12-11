@@ -116,7 +116,7 @@ const handleSearch = async () => {
         return;
     }
     try {
-        const response = await getSickAppointment(appointmentId.value, parseInt(localStorage.getItem('userId') || '0'));
+        const response = await getSickAppointment(appointmentId.value);
         if (response.code == 200) {
             appointmentForm.appointmentId = response.appointmentId.toString();
             appointmentForm.patientName = response.patientName;
@@ -295,7 +295,7 @@ const handleDeleteAppointment = async (row: any) => {
 
 const getAppointmentInfoByDoctor = async () => {
     try {
-        const response = await getAppointmentsList(parseInt(localStorage.getItem('userId') || '0'));
+        const response = await getAppointmentsList();
         
         console.log(response);
         const records = response;

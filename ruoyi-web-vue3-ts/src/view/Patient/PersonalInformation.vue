@@ -57,7 +57,7 @@ onMounted(() => {
 
 const getUserInfo = async () => {
     try {
-        const response = await getUserDetails(patientId.value);
+        const response = await getUserDetails();
         console.log(response);
         if (response.code == 200) {
             PersonalInformation.email = response.email || '';

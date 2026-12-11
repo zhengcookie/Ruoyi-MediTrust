@@ -76,7 +76,7 @@ onMounted(() => {
   // 加载头像路径
 
   
-  getUserDetails(userId).then(res => {
+  getUserDetails().then(res => {
     // Access data directly from res instead of res.data
     form.value.name = res.name;
     form.value.gender = res.gender;

@@ -27,12 +27,6 @@
                                 placeholder="请输入验证码" autocomplete="off" v-model.trim="forgotPasswordItem.inputCode">
                             </el-input>
                         </div>
-                        <!-- 显示验证码图片 -->
-                        <div v-if="verificationImageUrl" class="verification-image-container">
-                            <img :src="verificationImageUrl" alt="验证码" class="verification-image" 
-                                 @click="refreshVerificationCode" 
-                                 title="点击刷新验证码" />
-                        </div>
                     </el-form-item>
                     <el-form-item label="新密码" prop="password">
                         <el-input style="width: 300px" type="password" class="form-control" id="password"
@@ -196,17 +190,17 @@ const getVerificationCode = () => {
 
     codeSending.value = true;
     
-    // 调用后端API发送验证码
+    // 调用后端API发送验证码：验证码只发到邮箱，响应体不再回传（CODE-01）
     sendCode(forgotPasswordItem.email).then((res: any) => {
         if (res.code == 200){
-            forgotPasswordItem.code = res.verificationCode;
-            
-            // 生成验证码图片并显示
-            verificationImageUrl.value = generateVerificationCodeImage(forgotPasswordItem.code);
+            ElMessage.success(res.msg || '验证码已发送，请查收邮箱');
+        } else {
+            ElMessage.error(res.msg || '验证码发送失败');
         }
         codeSending.value = false;
     }).catch((error: any) => {
         console.log(error);
+        ElMessage.error('验证码发送失败，请稍后再试');
         codeSending.value = false;
     });
 };
@@ -224,29 +218,24 @@ const onSubmit = () => {
     
     formRef.value.validate((valid) => {
         if (valid) {
-            // 验证验证码是否正确
-            if (forgotPasswordItem.inputCode !== forgotPasswordItem.code) {
-                alert("验证码错误，请重新输入");
-                return;
-            }
-            
             loading.value = true;
+            // 验证码由后端校验（一次性、5 次失败作废），前端不再做本地比对
             forgetPassword(
                 forgotPasswordItem.userName,
                 forgotPasswordItem.userType,
+                forgotPasswordItem.inputCode,
                 forgotPasswordItem.password
             ).then((res: any) => {
-                setTimeout(() => {
-                    if (res.code == 200){
-                        alert("密码重置成功!");
-                        router.push("/login")
-                    } else {
-                        alert(res.data.msg);
-                    }
-                    loading.value = false;
-                }, 1000);
+                if (res.code == 200){
+                    ElMessage.success("密码重置成功!");
+                    router.push("/login")
+                } else {
+                    ElMessage.error(res.msg || "密码重置失败");
+                }
+                loading.value = false;
             }).catch((error: any) => {
                 console.log(error)
+                ElMessage.error("密码重置失败，请稍后再试");
                 loading.value = false;
             });
         }

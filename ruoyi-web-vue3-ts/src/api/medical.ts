@@ -100,9 +100,9 @@ export function login(userName: string, userType: number, password: string) {
 }
 
 // 忘记密码
-export function forgetPassword(userName: string, userType: number, password: string) {
+export function forgetPassword(userName: string, userType: number, code: string, password: string) {
   return server.request({
-    url: `/forgetPassword?userName=${userName}&userType=${userType}&password=${password}`,
+    url: `/forgetPassword?userName=${userName}&userType=${userType}&code=${encodeURIComponent(code)}&password=${encodeURIComponent(password)}`,
     method: "post",
     headers: {
       // 设置标志，告诉拦截器这是登录相关请求，不应该进行会话检查
@@ -111,12 +111,11 @@ export function forgetPassword(userName: string, userType: number, password: str
   });
 }
 
-// 获取用户信息
-export function getUserDetails(userId: number) {
+// 获取当前登录用户信息（身份由后端 token 解析，不再传 userId）
+export function getUserDetails() {
   return server.requestT<UserDetail>({
     url: "/getInfo",
-    method: "get",
-    params: { userId }
+    method: "get"
   });
 }
 
@@ -223,20 +222,19 @@ export function updateAppointment(
 }
 
 // 获取预约详情
-export function getSickAppointment(appointmentId: number, userId: number) {
+export function getSickAppointment(appointmentId: number) {
   return server.requestT<AppointmentDetail>({
     url: "/getSickAppointment",
     method: "get",
-    params: { appointmentId, userId }
+    params: { appointmentId }
   });
 }
 
 // 获取用户关联的所有预约
-export function getAppointmentsList(userId: number) {
+export function getAppointmentsList() {
   return server.requestT<AppointmentDetail[]>({
     url: "/getAppointmentsList",
-    method: "get",
-    params: { userId }
+    method: "get"
   });
 }
 
@@ -321,19 +319,18 @@ export function deleteMedicalRecord(recordId: number) {
 }
 
 // 获取病历详情
-export function getMedicalRecordByIdentityNumber(recordId: number, userId: number) {
+export function getMedicalRecordByIdentityNumber(recordId: number) {
   return server.requestT<MedicalRecordDetail>({
-    url: `/getMedicalRecordByIdentityNumber?recordId=${recordId}&userId=${userId}`,
+    url: `/getMedicalRecordByIdentityNumber?recordId=${recordId}`,
     method: "get",
   });
 }
 
 // 获取用户关联的所有病历
-export function getMedicalRecordList(userId: number) {
+export function getMedicalRecordList() {
   return server.requestT<MedicalRecordDetail[]>({
     url: "/getMedicalRecordList",
-    method: "get",
-    params: { userId }
+    method: "get"
   });
 }
 
@@ -347,10 +344,9 @@ export function getBlockchainInfo() {
 }
 
 // 获取用户所有信息统计
-export function getUserStatistics(userId: number) {
+export function getUserStatistics() {
   return server.requestT<StatisticsInfo>({
     url: "/getAll",
-    method: "get",
-    params: { userId }
+    method: "get"
   });
 } 

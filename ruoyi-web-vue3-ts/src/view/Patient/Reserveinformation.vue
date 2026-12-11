@@ -473,7 +473,7 @@ const handleSearch = async () => {
             return;
         }
         
-        const response = await getSickAppointment(appointmentId, userId);
+        const response = await getSickAppointment(appointmentId);
         console.log('查询预约响应:', response.code); // 查看响应结构
         if (response) {
             patientInfo.patientName = response.patientName;
@@ -606,7 +606,7 @@ const handleClose = () => {
 // 获取所有预约列表
 const getAppointment = async () => {
     try {
-        const response = await getAppointmentsList(userId);
+        const response = await getAppointmentsList();
         if (response) {
             // 数据处理
             const parsedData = response.map((item: any) => ({

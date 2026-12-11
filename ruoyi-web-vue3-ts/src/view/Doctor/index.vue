@@ -128,7 +128,7 @@ const userId = parseInt(localStorage.getItem('userId') || '0');
 
 const initBarChart = async () => {
     try {
-        const response = await getUserStatistics(userId);
+        const response = await getUserStatistics();
         // Check if response exists
         if (!response) {
             console.error('System data response is empty');

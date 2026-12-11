@@ -58,6 +58,7 @@ import { reactive, ref } from "vue";
 import type { FormInstance } from 'element-plus';  // 引入FormInstance类型
 import router from "@/router";
 import { login } from "../api/medical"; // 导入登录API函数
+import { setToken } from "../utils/auth"; // 会话 token 统一由后端签发
 import AnimatedBackground from '../components/AnimatedBackground.vue';
 
 // 响应式对象，存储登录信息
@@ -109,17 +110,26 @@ const onLogin = () => {
                     
                     // 直接访问res的code，而不是res.data.code
                     if (res.code == 200){
-                        // 确保res中有必要的用户数据
-                        if (!res.id || !res.address || !res.name) {
+                        // 会话以服务端签发的 token 为准；缺 token 说明登录状态未建立，不能放行
+                        if (!res.token) {
+                            alert(res.msg || "登录状态建立失败，请联系管理员");
+                            loading.value = false;
+                            return;
+                        }
+                        if (!res.id || !res.name) {
                             alert("登录响应数据不完整，请联系管理员");
                             loading.value = false;
                             return;
                         }
-                        
-                        // 存储用户数据
+
+                        // 存储会话与用户数据
+                        setToken(res.token);
                         localStorage.setItem("userId", res.id);
-                        localStorage.setItem("accountAddress", res.address);
+                        localStorage.setItem("accountAddress", res.address || "");
                         localStorage.setItem("name", res.name);
+                        if (res.medicalRole) {
+                            localStorage.setItem("medicalRole", res.medicalRole);
+                        }
                         
                         // 根据用户类型跳转
                         if (loginItem.userType === '2') {

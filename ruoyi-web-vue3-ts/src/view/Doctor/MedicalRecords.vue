@@ -397,7 +397,7 @@ const handleSearch = async () => {
         console.log(`尝试搜索病历，ID: ${recordId}, 用户ID: ${userId}`);
         
         // 首先尝试使用getMedicalRecord获取病历
-        let res = await getMedicalRecordByIdentityNumber(recordId, userId);
+        let res = await getMedicalRecordByIdentityNumber(recordId);
         console.log('病历查询结果:', res); // 添加日志查看响应结构
 
         // 确保res不为空且有数据
@@ -643,9 +643,7 @@ const formatDateTime = (timestamp: number) => {
 const getMedicalRecord = async () => {
     try {
         loading.value = true;
-        const res = await getMedicalRecordList(
-            userId
-        );
+        const res = await getMedicalRecordList();
         console.log('获取病历列表响应:', res);
         tableData.value = res.map((record: any) => ({
             ...record,

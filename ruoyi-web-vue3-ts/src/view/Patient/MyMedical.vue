@@ -124,7 +124,7 @@ const formatDateTime = (timestamp: number): string => {
 
 const fetchMedicalRecords = async () => {
     try {
-        const response = await getMedicalRecordList(userId);
+        const response = await getMedicalRecordList();
         console.log('获取病历列表响应:', response); // 查看响应结构
         if (response) {
             medicalRecords.value = response.map((record: any) => ({
@@ -161,7 +161,7 @@ const handleSearch = async () => {
             return;
         }
         
-        const response = await getMedicalRecordByIdentityNumber(recordId, userId);
+        const response = await getMedicalRecordByIdentityNumber(recordId);
         console.log('查询病历响应:', response); // 查看响应结构
 
         if (response) {
