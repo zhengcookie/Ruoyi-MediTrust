@@ -25,6 +25,7 @@ public class MedicalRecordVersion implements Serializable {
     private String changeType;
     private String snapshot;
     private String contentHash;
+    private String doctorSignature;
     private Long createdBy;
     private Date createdAt;
 }

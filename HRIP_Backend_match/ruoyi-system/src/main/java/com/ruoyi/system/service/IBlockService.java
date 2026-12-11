@@ -109,4 +109,17 @@ public interface IBlockService {
 
     /** 某条病历的版本轨迹（患者本人、主治医生或获授权医生） */
     List<JSONObject> getMedicalRecordVersions(Long recordId);
+
+    // ------------------------------------------------------------------
+    // T3：签名 / 存证 / 验真
+    // ------------------------------------------------------------------
+
+    /** 责任医生对已完成病历签名（生成内容哈希 + 医生签名，状态 COMPLETED->SIGNED） */
+    JSONObject signMedicalRecord(Long recordId);
+
+    /** 责任医生将已签名病历上链存证（幂等；失败可重试） */
+    JSONObject evidenceMedicalRecord(Long recordId);
+
+    /** 验真：返回 hash_match / signature_valid / chain_receipt 等 */
+    JSONObject verifyMedicalRecord(Long recordId);
 }

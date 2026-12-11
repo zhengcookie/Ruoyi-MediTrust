@@ -505,6 +505,59 @@ const handleCurrentChange = (val: number) => {
     getMedicalRecord();
 }
 
+const statusLabel = (s?: string) => {
+    const map: Record<string, string> = { DRAFT: '草稿', COMPLETED: '已完成', SIGNED: '已签署', EVIDENCED: '已存证', VOID: '已作废' };
+    return map[s || ''] || s || '未知';
+};
+const statusTagType = (s?: string) => {
+    const map: Record<string, string> = { DRAFT: 'info', COMPLETED: '', SIGNED: 'warning', EVIDENCED: 'success', VOID: 'danger' };
+    return (map[s || ''] || 'info') as any;
+};
+const canSign = (row: any) => row?.status === 'COMPLETED' || row?.status === 'SIGNED';
+const canEvidence = (row: any) => row?.status === 'SIGNED' || row?.status === 'EVIDENCED' || row?.evidenceStatus === 'FAILED';
+
+const verifyResult = ref<MedicalVerifyResult | null>(null);
+const verifyDialogVisible = ref(false);
+
+const signRecord = async (row: any) => {
+    try {
+        const res = await signMedicalRecord({ recordId: Number(row.recordId) });
+        if (res && res.code === 200) {
+            ElMessage.success(res.msg || '签署成功');
+            getMedicalRecord();
+        } else {
+            ElMessage.error(res?.msg || '签署失败');
+        }
+    } catch (e: any) {
+        ElMessage.error(e?.message || '签署失败');
+    }
+};
+
+const evidenceRecord = async (row: any) => {
+    try {
+        const res = await evidenceMedicalRecord({ recordId: Number(row.recordId) });
+        if (res && res.code === 200) {
+            ElMessage.success(res.msg || (res.idempotent ? '已存在存证（幂等）' : '存证成功'));
+            getMedicalRecord();
+        } else {
+            ElMessage.error(res?.msg || '存证失败，可重试');
+        }
+    } catch (e: any) {
+        ElMessage.error(e?.message || '存证失败，可重试');
+    }
+};
+
+const verifyRecord = async (row: any) => {
+    try {
+        const res = await verifyMedicalRecord({ recordId: Number(row.recordId) });
+        verifyResult.value = res;
+        verifyDialogVisible.value = true;
+        if (res && res.code !== 200) ElMessage.warning(res.msg || '验真返回异常');
+    } catch (e: any) {
+        ElMessage.error(e?.message || '验真失败');
+    }
+};
+
 const completeRecord = (row: any) => {
     ElMessageBox.confirm('确认完成此病历?', '提示', {
         confirmButtonText: '确定',

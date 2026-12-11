@@ -1,0 +1,106 @@
+package com.ruoyi.system.service.impl;
+
+import com.ruoyi.system.contract.MedicalEvidence;
+import com.ruoyi.system.service.blockchain.BlockchainEvidenceGateway;
+import com.ruoyi.system.service.blockchain.EvidenceOnChainReceipt;
+import com.ruoyi.system.service.blockchain.EvidenceStoreCommand;
+import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.Tuple8;
+import org.fisco.bcos.sdk.client.Client;
+import org.fisco.bcos.sdk.client.protocol.response.BcosBlock;
+import org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair;
+import org.fisco.bcos.sdk.model.TransactionReceipt;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import java.math.BigInteger;
+import java.time.Instant;
+
+/**
+ * T3 FISCO 存证网关：S3 的唯一链边界实现。
+ * 仅依赖独立 Evidence 合约，不触碰旧 MedicalPlatform 业务写路径。
+ */
+@Service
+public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway {
+
+    @Autowired
+    private Client client;
+
+    @Autowired
+    private CryptoKeyPair cryptoKeyPair;
+
+    @Value("${fisco.contractAddress.evidence:}")
+    private String evidenceContractAddress;
+
+    @Override
+    public EvidenceOnChainReceipt storeEvidence(EvidenceStoreCommand command) throws Exception {
+        String addr = requireAddress();
+        MedicalEvidence contract = MedicalEvidence.load(addr, client, cryptoKeyPair);
+        TransactionReceipt receipt = contract.storeEvidence(
+                BigInteger.valueOf(command.getRecordId()),
+                BigInteger.valueOf(command.getVersionNo() == null ? 1 : command.getVersionNo()),
+                nvl(command.getContentHash()),
+                nvl(command.getDoctorSignature()),
+                nvl(command.getSignerPubKey()));
+        if (receipt == null) {
+            throw new IllegalStateException("empty transaction receipt");
+        }
+        if (receipt.getStatus() != null && !"0x0".equalsIgnoreCase(receipt.getStatus()) && !"0".equals(receipt.getStatus())) {
+            String msg = receipt.getMessage();
+            throw new IllegalStateException("chain tx failed status=" + receipt.getStatus() + (msg == null ? "" : (":" + msg)));
+        }
+        EvidenceOnChainReceipt out = new EvidenceOnChainReceipt();
+        out.setTxHash(receipt.getTransactionHash());
+        out.setBlockNumber(receipt.getBlockNumber());
+        out.setContractAddress(addr);
+        out.setEvidenceTime(resolveBlockTimestamp(receipt.getBlockNumber()));
+        out.setStatus("EVIDENCED");
+        return out;
+    }
+
+    @Override
+    public EvidenceOnChainReceipt queryEvidence(Long recordId, Integer versionNo, String contentHash) throws Exception {
+        String addr = requireAddress();
+        MedicalEvidence contract = MedicalEvidence.load(addr, client, cryptoKeyPair);
+        Tuple8<BigInteger, BigInteger, String, String, String, String, BigInteger, Boolean> t =
+                contract.getEvidence(BigInteger.valueOf(recordId), BigInteger.valueOf(versionNo == null ? 1 : versionNo), nvl(contentHash));
+        EvidenceOnChainReceipt out = new EvidenceOnChainReceipt();
+        out.setContractAddress(addr);
+        if (t == null || t.getValue8() == null || !t.getValue8()) {
+            out.setStatus("NOT_FOUND");
+            return out;
+        }
+        out.setStatus("EVIDENCED");
+        out.setEvidenceTime(t.getValue7() != null ? t.getValue7().longValue() : null);
+        return out;
+    }
+
+    private String requireAddress() {
+        if (evidenceContractAddress == null || evidenceContractAddress.trim().isEmpty()) {
+            throw new IllegalStateException("fisco.contractAddress.evidence 未配置，请先部署 Evidence 合约并配置地址");
+        }
+        return evidenceContractAddress.trim();
+    }
+
+    private Long resolveBlockTimestamp(String blockNumber) {
+        try {
+            if (blockNumber == null) return Instant.now().getEpochSecond();
+            BigInteger bn = blockNumber.startsWith("0x") ? new BigInteger(blockNumber.substring(2), 16) : new BigInteger(blockNumber);
+            BcosBlock block = client.getBlockByNumber(bn, false);
+            if (block != null && block.getBlock() != null && block.getBlock().getTimestamp() != null) {
+                String ts = block.getBlock().getTimestamp();
+                BigInteger v = ts.startsWith("0x") ? new BigInteger(ts.substring(2), 16) : new BigInteger(ts);
+                // FISCO returns ms timestamp
+                long l = v.longValue();
+                return l > 10_000_000_000L ? l / 1000L : l;
+            }
+        } catch (Exception ignored) {
+            // fall back to now
+        }
+        return Instant.now().getEpochSecond();
+    }
+
+    private String nvl(String s) {
+        return s == null ? "" : s;
+    }
+}

@@ -2,12 +2,18 @@ package com.ruoyi.system.mapper;
 
 import java.util.List;
 import com.ruoyi.system.domain.MedicalRecordVersion;
+import org.apache.ibatis.annotations.Param;
 
-/** 病历版本快照 数据层（T2） */
+/** 病历版本快照 数据层（T2/T3） */
 public interface MedicalRecordVersionMapper {
     int insertVersion(MedicalRecordVersion version);
-    MedicalRecordVersion selectByRecordAndVersion(@org.apache.ibatis.annotations.Param("recordId") Long recordId,
-                                                  @org.apache.ibatis.annotations.Param("versionNo") Integer versionNo);
+    MedicalRecordVersion selectByRecordAndVersion(@Param("recordId") Long recordId,
+                                                  @Param("versionNo") Integer versionNo);
     List<MedicalRecordVersion> selectByRecord(Long recordId);
     Integer selectMaxVersionNo(Long recordId);
+
+    int updateContentHashAndSignature(@Param("recordId") Long recordId,
+                                      @Param("versionNo") Integer versionNo,
+                                      @Param("contentHash") String contentHash,
+                                      @Param("doctorSignature") String doctorSignature);
 }

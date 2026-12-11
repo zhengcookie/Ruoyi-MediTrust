@@ -77,7 +77,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, reactive } from 'vue'
-import { getMedicalRecordList, getMedicalRecordByIdentityNumber } from "../../api/medical";
+import { getMedicalRecordList, getMedicalRecordByIdentityNumber, verifyMedicalRecord, type MedicalVerifyResult } from "../../api/medical";
 
 interface MedicalRecord {
     recordId: number;
@@ -96,6 +96,8 @@ const searchText = ref('')
 const medicalRecords = ref<MedicalRecord[]>([])
 const dialogVisible = ref(false)
 const dialogTitle = ref('病历详情')
+const verifyDialogVisible = ref(false)
+const verifyResult = ref<MedicalVerifyResult | null>(null)
 const selectedRecord = reactive({
     recordId: 0,
     patientName: '',
@@ -115,6 +117,28 @@ const userId = parseInt(localStorage.getItem('userId') || '0');
 const currentPage = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
+
+const handleVerify = async (record: any) => {
+    try {
+        const res = await verifyMedicalRecord({ recordId: Number(record.recordId) });
+        verifyResult.value = res;
+        verifyDialogVisible.value = true;
+        if (res && res.code !== 200) ElMessage.warning(res.msg || '验真返回异常');
+    } catch (e: any) {
+        ElMessage.error(e?.message || '验真失败');
+    }
+};
+
+const statusText = (row: any) => {
+    const map: Record<string, string> = { DRAFT: '草稿', COMPLETED: '已完成', SIGNED: '已签名', EVIDENCED: '已存证', VOID: '已作废' };
+    return map[row?.status || ''] || (row?.isFilled ? '已完成' : '未完成');
+};
+const evidenceText = (row: any) => {
+    if (row?.evidenceStatus === 'FAILED') return '存证失败';
+    if (row?.status === 'EVIDENCED' || row?.evidenceStatus === 'EVIDENCED') return '已存证';
+    if (row?.status === 'SIGNED') return '待存证';
+    return '未存证';
+};
 
 const formatDateTime = (timestamp: number): string => {
     if (!timestamp) return '';

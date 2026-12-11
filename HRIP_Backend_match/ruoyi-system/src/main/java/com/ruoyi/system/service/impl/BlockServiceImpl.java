@@ -28,6 +28,7 @@ import com.ruoyi.system.service.IBlockService;
 import com.ruoyi.system.service.IMedicalIdentityService;
 import com.ruoyi.system.service.MedicalAccessPolicy;
 import com.ruoyi.system.service.MedicalAuditService;
+import com.ruoyi.system.service.MedicalRecordEvidenceService;
 import com.ruoyi.system.service.VerificationCodeService;
 
 import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.*;
@@ -100,6 +101,10 @@ public class BlockServiceImpl implements IBlockService {
     private MedicalRecordAuthorizationMapper authorizationMapper;
     @Resource
     private MedicalRecordVersionMapper versionMapper;
+    @Resource
+    private MedicalRecordEvidenceService evidenceService;
+    @Autowired(required = false)
+    private com.ruoyi.system.mapper.MedicalRecordEvidenceMapper evidenceMapper;
 
     @Autowired
     private Client client;
@@ -1271,6 +1276,23 @@ public class BlockServiceImpl implements IBlockService {
         json.put("status", row.getStatus());
         json.put("versionNo", row.getVersionNo());
         json.put("contentHash", row.getContentHash());
+        // T3：轻量暴露证据状态（不查链，只查本地证据表）
+        try {
+            com.ruoyi.system.domain.MedicalRecordVersion v = versionMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
+            if (v != null) {
+                json.put("doctorSignature", v.getDoctorSignature());
+            }
+            com.ruoyi.system.domain.MedicalRecordEvidence ev = evidenceMapper == null ? null
+                    : evidenceMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
+            if (ev != null) {
+                json.put("evidenceStatus", ev.getStatus());
+                json.put("txHash", ev.getTxHash());
+                json.put("blockNumber", ev.getBlockNumber());
+                json.put("evidenceTime", ev.getEvidenceTime());
+            }
+        } catch (Exception ignored) {
+            // 不阻断列表
+        }
         json.put("createTime", row.getCreatedAt() == null ? null : row.getCreatedAt().getTime());
         json.put("isFilled", !MedicalRecord.STATUS_DRAFT.equals(row.getStatus())
                 && !MedicalRecord.STATUS_VOID.equals(row.getStatus()));
@@ -1580,6 +1602,21 @@ public class BlockServiceImpl implements IBlockService {
             outPut.add(json);
         }
         return outPut;
+    }
+
+    @Override
+    public JSONObject signMedicalRecord(Long recordId) {
+        return evidenceService.signRecord(recordId);
+    }
+
+    @Override
+    public JSONObject evidenceMedicalRecord(Long recordId) {
+        return evidenceService.evidenceRecord(recordId);
+    }
+
+    @Override
+    public JSONObject verifyMedicalRecord(Long recordId) {
+        return evidenceService.verifyRecord(recordId);
     }
 
     @Override

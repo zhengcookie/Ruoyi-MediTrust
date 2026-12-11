@@ -259,6 +259,37 @@ public class BlockController {
         return blockService.getMedicalRecordByIdentityNumber(recordId);
     }
 
+    // ------------------------------------------------------------------
+    // T3：病历签名 / 存证 / 验真
+    // ------------------------------------------------------------------
+
+    /** 责任医生对已完成病历签名（COMPLETED -> SIGNED） */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('doctor')")
+    @PostMapping(path = "/signMedicalRecord", produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject signMedicalRecord(@RequestParam("recordId") Long recordId) {
+        return blockService.signMedicalRecord(recordId);
+    }
+
+    /** 责任医生将已签名病历上链存证（SIGNED -> EVIDENCED，幂等可重试） */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('doctor')")
+    @PostMapping(path = "/evidenceMedicalRecord", produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject evidenceMedicalRecord(@RequestParam("recordId") Long recordId) {
+        return blockService.evidenceMedicalRecord(recordId);
+    }
+
+    /** 验真：hash_match / signature_valid / chain_receipt */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasAnyRoles('doctor,patient,admin')")
+    @GetMapping(path = "/verifyMedicalRecord", produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject verifyMedicalRecord(@RequestParam("recordId") Long recordId) {
+        return blockService.verifyMedicalRecord(recordId);
+    }
+
     @ResponseBody
     @CrossOrigin
     @PreAuthorize("@ss.hasAnyRoles('doctor,admin')")

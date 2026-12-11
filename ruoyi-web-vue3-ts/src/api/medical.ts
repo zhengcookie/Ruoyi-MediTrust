@@ -464,3 +464,37 @@ export function getMedicalRecordVersions(recordId: number) {
     params: { recordId }
   });
 } 
+
+// ==================== T3：签名 / 存证 / 验真 ====================
+
+export interface MedicalVerifyResult {
+  code?: number
+  msg?: string
+  recordId?: number
+  versionNo?: number
+  status?: string
+  contentHash?: string
+  recomputedHash?: string
+  hashMatch?: boolean
+  signatureValid?: boolean
+  chainReceipt?: boolean
+  txHash?: string
+  blockNumber?: string
+  contractAddress?: string
+  evidenceTime?: number
+  evidenceStatus?: string
+  failReason?: string
+  trusted?: boolean
+}
+
+export function signMedicalRecord(params: { recordId: number }) {
+  return defHttp.post<any>({ url: Api.signMedicalRecord, params })
+}
+
+export function evidenceMedicalRecord(params: { recordId: number }) {
+  return defHttp.post<any>({ url: Api.evidenceMedicalRecord, params })
+}
+
+export function verifyMedicalRecord(params: { recordId: number }) {
+  return defHttp.get<MedicalVerifyResult>({ url: Api.verifyMedicalRecord, params })
+}
