@@ -44,13 +44,16 @@
             (#{recordId}, #{patientId}, #{doctorId}, #{grantedBy}, #{expiresAt}, ifnull(#{status}, 'ACTIVE'), #{reason})
     </insert>
 
+    <!-- 重新授权必须显式覆盖四个字段：漏掉 expires_at 会让旧有效期继续生效，
+         漏掉 revoked_at 会让「已撤销」痕迹污染审计，且 selectActive 会把重授权过滤掉。 -->
     <update id="updateAuthorization" parameterType="com.ruoyi.system.domain.MedicalRecordAuthorization">
         update medical_record_authorization
-        <set>
-            <if test="expiresAt != null">expires_at = #{expiresAt},</if>
-            <if test="status != null">status = #{status},</if>
-            <if test="reason != null">reason = #{reason},</if>
-        </set>
+        set expires_at = #{expiresAt},
+            revoked_at = null,
+            status = ifnull(#{status}, 'ACTIVE'),
+            granted_by = #{grantedBy},
+            granted_at = ifnull(#{grantedAt}, granted_at),
+            reason = #{reason}
         where id = #{id}
     </update>
 

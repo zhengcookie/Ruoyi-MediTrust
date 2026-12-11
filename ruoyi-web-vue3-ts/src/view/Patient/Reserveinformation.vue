@@ -224,7 +224,7 @@ const fetchHospitals = async () => {
     try {
         const list = await getHospitals();
         if (Array.isArray(list) && list.length > 0) {
-            hospitalDict.value = list.map(h => ({ id: h.id, value: h.hospitalName, label: h.hospitalName }));
+            hospitalDict.value = list.map(h => ({ id: h.hospitalId, value: h.hospitalName, label: h.hospitalName }));
         }
     } catch (error) {
         console.warn("医院字典加载失败，回退内置列表", error);
@@ -237,7 +237,7 @@ const fetchDepartments = async (hospitalId: number) => {
     try {
         const list = await getDepartments(hospitalId);
         if (Array.isArray(list)) {
-            departmentDict.value = list.map(d => ({ id: d.id, value: d.departmentName, label: d.departmentName }));
+            departmentDict.value = list.map(d => ({ id: d.departmentId, value: d.departmentName, label: d.departmentName }));
         }
     } catch (error) {
         console.warn("科室字典加载失败，回退内置列表", error);
@@ -363,14 +363,7 @@ const onDoctorInputFocus = () => {
 // 获取所有医生姓名
 const fetchDoctorNames = async () => {
     console.log("开始获取医生列表...");
-    
-    // 添加一些测试数据，以防API暂时不工作
-    const testDoctors = [
-        { doctorId: 1, doctorName: "张医生" },
-        { doctorId: 2, doctorName: "李医生" },
-        { doctorId: 3, doctorName: "王医生" }
-    ];
-    
+
     try {
         const response = await getAllDoctorsName();
         console.log("API返回原始数据:", response);
@@ -383,15 +376,14 @@ const fetchDoctorNames = async () => {
             console.log('获取医生列表成功，数量:', doctorsList.value.length);
             return Promise.resolve(response);
         } else {
-            console.warn('API未返回有效医生数据，使用测试数据');
-            doctorsList.value = testDoctors;
-            return Promise.resolve(testDoctors);
+            console.warn('API未返回医生数据');
+            doctorsList.value = [];
+            return Promise.resolve([]);
         }
     } catch (error) {
         console.error('获取医生列表失败', error);
-        console.warn('使用测试数据代替');
-        doctorsList.value = testDoctors;
-        return Promise.resolve(testDoctors);
+        doctorsList.value = [];
+        return Promise.resolve([]);
     }
 };
 
@@ -416,20 +408,9 @@ const queryDoctorNames = (queryString: string, callback: (suggestions: any[]) =>
 const filterDoctors = (queryString: string, callback: (suggestions: any[]) => void) => {
     console.log("过滤医生，输入字符:", queryString);
     
-    // 确保有至少一个医生数据
+    // 没有医生数据就返回空建议，绝不编造医生
     if (!doctorsList.value || doctorsList.value.length === 0) {
-        // 如果没有数据，返回测试数据
-        const testDoctors = [
-            { doctorId: 1, doctorName: "张医生" },
-            { doctorId: 2, doctorName: "李医生" },
-            { doctorId: 3, doctorName: "王医生" }
-        ].map(doctor => ({
-            value: doctor.doctorName,
-            id: doctor.doctorId,
-            label: doctor.doctorName
-        }));
-        console.log("没有医生数据，使用测试数据");
-        callback(testDoctors);
+        callback([]);
         return;
     }
     

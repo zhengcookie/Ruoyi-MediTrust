@@ -55,17 +55,20 @@ export interface MedicalRecordDetail {
   contentHash?: string;
   createTime: number;
   isFilled: boolean;
+  /** 后端计算：只有主治医生本人且病历仍是草稿时为 true；被授权只读病历为 false */
+  canEdit?: boolean;
 }
 
 export interface HospitalItem {
-  id: number;
+  /** 后端字段名为 hospitalId（字典主键），与 DepartmentItem.departmentId 对称 */
+  hospitalId: number;
   hospitalName: string;
   hospitalCode?: string;
   status?: string;
 }
 
 export interface DepartmentItem {
-  id: number;
+  departmentId: number;
   hospitalId: number;
   departmentName: string;
   departmentCode?: string;
@@ -433,7 +436,8 @@ export function authorizeMedicalRecord(recordId: number, doctorId: number, expir
   return server.request({
     url: "/authorizeMedicalRecord",
     method: "post",
-    data: { recordId, doctorId, expiresInHours, reason }
+    // 后端是 @RequestParam，必须走 query 而非 JSON body
+    params: { recordId, doctorId, expiresInHours, reason }
   });
 }
 
@@ -441,7 +445,7 @@ export function revokeMedicalRecordAuthorization(recordId: number, doctorId: num
   return server.request({
     url: "/revokeMedicalRecordAuthorization",
     method: "post",
-    data: { recordId, doctorId }
+    params: { recordId, doctorId }
   });
 }
 

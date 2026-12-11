@@ -152,28 +152,29 @@ CREATE TABLE IF NOT EXISTS medical_record_version (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='病历版本快照';
 
 -- ---------------------------------------------------------------------
--- 6. 历史数据回填（只对姓名唯一的账号回填，避免同名误绑）
+-- 6. 历史数据回填（只对「同名且同角色」唯一的账号回填，避免同名误绑）
+--    user_type：1 患者 2 医生 3 管理员；不筛角色会把同名患者绑到医生账号。
 -- ---------------------------------------------------------------------
 UPDATE appointments a
-JOIN (SELECT name, MIN(id) AS id FROM info GROUP BY name HAVING COUNT(*) = 1) p
+JOIN (SELECT name, MIN(id) AS id FROM info WHERE user_type = 1 GROUP BY name HAVING COUNT(*) = 1) p
   ON a.patient_name = p.name
 SET a.patient_id = p.id
 WHERE a.patient_id IS NULL;
 
 UPDATE appointments a
-JOIN (SELECT name, MIN(id) AS id FROM info GROUP BY name HAVING COUNT(*) = 1) d
+JOIN (SELECT name, MIN(id) AS id FROM info WHERE user_type = 2 GROUP BY name HAVING COUNT(*) = 1) d
   ON a.doctor_name = d.name
 SET a.doctor_id = d.id
 WHERE a.doctor_id IS NULL;
 
 UPDATE medical_record r
-JOIN (SELECT name, MIN(id) AS id FROM info GROUP BY name HAVING COUNT(*) = 1) p
+JOIN (SELECT name, MIN(id) AS id FROM info WHERE user_type = 1 GROUP BY name HAVING COUNT(*) = 1) p
   ON r.patient_name = p.name
 SET r.patient_id = p.id
 WHERE r.patient_id IS NULL;
 
 UPDATE medical_record r
-JOIN (SELECT name, MIN(id) AS id FROM info GROUP BY name HAVING COUNT(*) = 1) d
+JOIN (SELECT name, MIN(id) AS id FROM info WHERE user_type = 2 GROUP BY name HAVING COUNT(*) = 1) d
   ON r.doctor_name = d.name
 SET r.doctor_id = d.id
 WHERE r.doctor_id IS NULL;
@@ -218,11 +219,23 @@ JOIN med_department d ON d.hospital_id = r.hospital_id AND d.department_name = r
 SET r.department_id = d.id
 WHERE r.department_id IS NULL AND r.department IS NOT NULL AND r.department <> '';
 
--- 历史病历没有版本记录，按已完成处理（不回退成可编辑草稿）
+-- 历史病历没有版本记录，按已完成处理（不回退成可编辑草稿）。
+-- 幂等约束：服务层每次创建/修改都会写版本行，所以「无版本行的 DRAFT」只可能是迁移前遗留；
+-- 再加 version_no = 1 限制，重跑时不会改写任何已进入版本流程的新草稿。
 UPDATE medical_record r
 LEFT JOIN medical_record_version v ON v.record_id = r.id
 SET r.status = 'COMPLETED'
-WHERE v.id IS NULL AND r.status = 'DRAFT';
+WHERE v.id IS NULL AND r.status = 'DRAFT' AND r.version_no = 1;
+
+-- ---------------------------------------------------------------------
+-- 7. 回填对账：仍未映射的行数（0 表示历史数据已全部对上稳定 ID）
+-- ---------------------------------------------------------------------
+SELECT 'appointments.patient_id 未映射' AS item, COUNT(*) AS cnt FROM appointments WHERE patient_id IS NULL
+UNION ALL SELECT 'appointments.doctor_id 未映射', COUNT(*) FROM appointments WHERE doctor_id IS NULL
+UNION ALL SELECT 'appointments.hospital_id 未映射', COUNT(*) FROM appointments WHERE hospital_id IS NULL
+UNION ALL SELECT 'medical_record.patient_id 未映射', COUNT(*) FROM medical_record WHERE patient_id IS NULL
+UNION ALL SELECT 'medical_record.doctor_id 未映射', COUNT(*) FROM medical_record WHERE doctor_id IS NULL
+UNION ALL SELECT 'medical_record.hospital_id 未映射', COUNT(*) FROM medical_record WHERE hospital_id IS NULL;
 
 DROP PROCEDURE IF EXISTS med_add_column_if_missing;
 DROP PROCEDURE IF EXISTS med_add_index_if_missing;

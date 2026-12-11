@@ -1115,24 +1115,26 @@ public class BlockServiceImpl implements IBlockService {
         if (denied != null) {
             return denied;
         }
+        // 链上失败与本地写失败必须区分：catch 得太宽会把 DB 异常误报成「链上不可用」
         try {
             MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
             medicalPlatform.completeMedicalRecord(recordId);
-            MedicalUserProfile profile = identityService.currentProfile();
-            int nextVersion = (existing.getVersionNo() == null ? 1 : existing.getVersionNo()) + 1;
-            medicalRecordMapper.updateStatus(recordId.longValue(), MedicalRecord.STATUS_COMPLETED, nextVersion,
-                    null, profile.getRealName());
-            existing.setStatus(MedicalRecord.STATUS_COMPLETED);
-            existing.setVersionNo(nextVersion);
-            writeVersion(existing, MedicalRecordVersion.CHANGE_COMPLETE, profile.getInfoId());
-            outPut.put("msg", "病历信息已完成");
-            outPut.put("code", CODE_OK);
-            outPut.put("status", MedicalRecord.STATUS_COMPLETED);
         } catch (Exception e) {
             log.warn("完成病历链上调用失败: id={}", recordId, e);
             outPut.put("msg", "链上服务不可用，无法完成病历，请稍后重试");
             outPut.put("code", CODE_BAD_REQUEST);
+            return outPut;
         }
+        MedicalUserProfile profile = identityService.currentProfile();
+        int nextVersion = (existing.getVersionNo() == null ? 1 : existing.getVersionNo()) + 1;
+        medicalRecordMapper.updateStatus(recordId.longValue(), MedicalRecord.STATUS_COMPLETED, nextVersion,
+                null, profile.getRealName());
+        existing.setStatus(MedicalRecord.STATUS_COMPLETED);
+        existing.setVersionNo(nextVersion);
+        writeVersion(existing, MedicalRecordVersion.CHANGE_COMPLETE, profile.getInfoId());
+        outPut.put("msg", "病历信息已完成");
+        outPut.put("code", CODE_OK);
+        outPut.put("status", MedicalRecord.STATUS_COMPLETED);
         return outPut;
     }
 
@@ -1193,7 +1195,10 @@ public class BlockServiceImpl implements IBlockService {
         List<JSONObject> outPut = new ArrayList<>();
         if (rows != null) {
             for (MedicalRecord row : rows) {
-                outPut.add(medicalRecordToJson(row));
+                if (MedicalRecord.STATUS_VOID.equals(row.getStatus())) {
+                    continue;
+                }
+                outPut.add(medicalRecordToJson(row, profile));
             }
         }
         return outPut;
@@ -1208,6 +1213,12 @@ public class BlockServiceImpl implements IBlockService {
             notFound.put("msg", recordId + "病历不存在");
             return notFound;
         }
+        if (MedicalRecord.STATUS_VOID.equals(existing.getStatus())) {
+            JSONObject voided = new JSONObject();
+            voided.put("code", CODE_NOT_FOUND);
+            voided.put("msg", "病历已作废，不再提供内容");
+            return voided;
+        }
         MedicalUserProfile profile = identityService.currentProfile();
         boolean authorized = authorizationMapper.selectActive(existing.getId(), profile.getInfoId()) != null;
         if (!MedicalAccessPolicy.canViewMedicalRecord(profile.getMedicalRole(), profile.getInfoId(),
@@ -1219,7 +1230,7 @@ public class BlockServiceImpl implements IBlockService {
             return denied;
         }
         auditService.sensitiveView(profile.getMedicalRole(), profile.getRealName(), "record:" + recordId);
-        return medicalRecordToJson(existing);
+        return medicalRecordToJson(existing, profile);
     }
 
     private JSONObject requireMedicalRecordWrite(MedicalRecord existing) {
@@ -1241,7 +1252,7 @@ public class BlockServiceImpl implements IBlockService {
         return null;
     }
 
-    private JSONObject medicalRecordToJson(MedicalRecord row) {
+    private JSONObject medicalRecordToJson(MedicalRecord row, MedicalUserProfile profile) {
         JSONObject json = new JSONObject();
         json.put("code", CODE_OK);
         json.put("recordId", row.getId());
@@ -1263,6 +1274,9 @@ public class BlockServiceImpl implements IBlockService {
         json.put("createTime", row.getCreatedAt() == null ? null : row.getCreatedAt().getTime());
         json.put("isFilled", !MedicalRecord.STATUS_DRAFT.equals(row.getStatus())
                 && !MedicalRecord.STATUS_VOID.equals(row.getStatus()));
+        // 是否可写：只有主治医生本人且仍是草稿。患者/被授权医生即使能看也只读。
+        json.put("canEdit", MedicalAccessPolicy.canWriteMedicalRecord(profile.getMedicalRole(), profile.getInfoId(),
+                row.getDoctorId(), row.getStatus()));
         return json;
     }
 

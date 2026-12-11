@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.system.domain.Appointments;
 import com.ruoyi.system.domain.Info;
 import com.ruoyi.system.domain.MedicalRecord;
+import com.ruoyi.system.domain.MedicalRecordAuthorization;
 import com.ruoyi.system.domain.MedicalUserProfile;
 import com.ruoyi.system.mapper.AppointmentsMapper;
 import com.ruoyi.system.mapper.DepartmentMapper;
@@ -28,10 +29,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.lang.reflect.Field;
 import java.math.BigInteger;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
@@ -270,5 +274,83 @@ class T2MedicalModelTest {
         when(identityService.currentProfile()).thenReturn(profile(1L, "admin", "管理员"));
         assertEquals(0, svc.getMedicalRecordVersions(100L).size());
         verify(versionMapper, never()).selectByRecord(any());
+    }
+
+    @Test
+    @DisplayName("作废（VOID）病历不再对外提供内容：详情 404，列表不返回")
+    void voidRecordIsNotServed() {
+        when(identityService.currentProfile()).thenReturn(profile(3L, "patient", "张三"));
+        MedicalRecord draft = new MedicalRecord();
+        draft.setId(100L);
+        draft.setPatientId(3L);
+        draft.setDoctorId(5L);
+        draft.setStatus(MedicalRecord.STATUS_DRAFT);
+        draft.setVersionNo(1);
+        MedicalRecord voided = new MedicalRecord();
+        voided.setId(101L);
+        voided.setPatientId(3L);
+        voided.setDoctorId(5L);
+        voided.setStatus(MedicalRecord.STATUS_VOID);
+        voided.setVersionNo(2);
+        List<MedicalRecord> rows = Arrays.asList(draft, voided);
+        when(medicalRecordMapper.selectByPatientId(3L)).thenReturn(rows);
+        when(medicalRecordMapper.selectMedicalRecordById(101L)).thenReturn(voided);
+
+        assertEquals(1, svc.getMedicalRecordList().size(), "作废病历不应出现在列表里");
+        JSONObject detail = svc.getMedicalRecordByIdentityNumber(BigInteger.valueOf(101L));
+        assertEquals(404, detail.getIntValue("code"), "实际: " + detail);
+    }
+
+    @Test
+    @DisplayName("canEdit 只对「主治医生本人 + DRAFT」为 true，被授权医生即使能看也只读")
+    void canEditOnlyForOwningDoctorDraft() {
+        MedicalRecord record = new MedicalRecord();
+        record.setId(100L);
+        record.setPatientId(3L);
+        record.setDoctorId(5L);
+        record.setStatus(MedicalRecord.STATUS_DRAFT);
+        record.setVersionNo(1);
+        when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(record);
+
+        when(identityService.currentProfile()).thenReturn(profile(5L, "doctor", "李医生"));
+        JSONObject ownerView = svc.getMedicalRecordByIdentityNumber(BigInteger.valueOf(100L));
+        assertEquals(200, ownerView.getIntValue("code"), "实际: " + ownerView);
+        assertTrue(ownerView.getBooleanValue("canEdit"));
+
+        when(identityService.currentProfile()).thenReturn(profile(8L, "doctor", "王医生"));
+        when(authorizationMapper.selectActive(100L, 8L)).thenReturn(new MedicalRecordAuthorization());
+        JSONObject authorizedView = svc.getMedicalRecordByIdentityNumber(BigInteger.valueOf(100L));
+        assertEquals(200, authorizedView.getIntValue("code"), "实际: " + authorizedView);
+        assertEquals(false, authorizedView.getBooleanValue("canEdit"));
+    }
+
+    @Test
+    @DisplayName("重新授权：覆盖旧有效期并清掉 revoked_at（否则重授权后医生仍看不到）")
+    void regrantOverwritesExpiryAndRevocation() {
+        when(identityService.currentProfile()).thenReturn(profile(3L, "patient", "张三"));
+        MedicalRecord record = new MedicalRecord();
+        record.setId(100L);
+        record.setPatientId(3L);
+        record.setDoctorId(5L);
+        when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(record);
+        when(infoMapper.selectInfoById(7L)).thenReturn(account(7L, "王医生", 2));
+        MedicalRecordAuthorization revoked = new MedicalRecordAuthorization();
+        revoked.setId(55L);
+        revoked.setRecordId(100L);
+        revoked.setDoctorId(7L);
+        revoked.setStatus(MedicalRecordAuthorization.STATUS_REVOKED);
+        revoked.setRevokedAt(new java.util.Date());
+        revoked.setExpiresAt(new java.util.Date(System.currentTimeMillis() - 3600_000L));
+        when(authorizationMapper.selectByRecord(100L)).thenReturn(Collections.singletonList(revoked));
+
+        JSONObject out = svc.authorizeMedicalRecord(100L, 7L, null, "复诊");
+
+        assertEquals(200, out.getIntValue("code"), "实际: " + out);
+        verify(authorizationMapper).updateAuthorization(argThat(a ->
+                Long.valueOf(55L).equals(a.getId())
+                        && a.getExpiresAt() == null
+                        && a.getRevokedAt() == null
+                        && MedicalRecordAuthorization.STATUS_ACTIVE.equals(a.getStatus())
+                        && "复诊".equals(a.getReason())));
     }
 }

@@ -30,10 +30,13 @@
 
             <el-table-column label="操作" width="200">
                 <template #default="scope">
-                    <el-button type="primary" size="small" @click="completeRecord(scope.row)">完成</el-button>
-                    <el-button type="info" size="small" @click="EditRecord(scope.row)">编辑</el-button>
-                    <el-button type="danger" size="small" @click="deleteRecord(scope.row)" 
-                        :disabled="!scope.row.isFilled">删除</el-button>
+                    <template v-if="scope.row.canEdit">
+                        <el-button type="primary" size="small" @click="completeRecord(scope.row)">完成</el-button>
+                        <el-button type="info" size="small" @click="EditRecord(scope.row)">编辑</el-button>
+                        <el-button type="danger" size="small" @click="deleteRecord(scope.row)"
+                            :disabled="!scope.row.isFilled">删除</el-button>
+                    </template>
+                    <el-tag v-else type="warning" size="small">只读</el-tag>
                 </template>
             </el-table-column>
         </el-table>
