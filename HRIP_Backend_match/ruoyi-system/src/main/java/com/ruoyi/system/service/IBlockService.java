@@ -21,7 +21,7 @@ import com.ruoyi.system.domain.MedicalRecord;
 public interface IBlockService {
 
     /** 注册（链上开户 + 落库 + 绑定医疗身份） */
-    JSONObject register(Info info);
+    JSONObject register(Info info, String code);
 
     /** 登录（DB 为准校验凭据；链上仅作历史兼容回退） */
     JSONObject login(String userName, BigInteger userType, String password);

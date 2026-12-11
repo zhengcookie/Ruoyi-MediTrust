@@ -46,6 +46,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="sqlwhereSearch"/>
     </select>
 
+    <!-- 把责任范围限制在给定患者集合内（IN 查询），避免按角色全量拉取 -->
+    <select id="selectInfoByNames" resultMap="InfoResult">
+        <include refid="selectInfoVo"/>
+        where name in
+        <foreach item="name" collection="names" open="(" separator="," close=")">
+            #{name}
+        </foreach>
+    </select>
+
     <select id="selectInfoById" parameterType="Long" resultMap="InfoResult">
         <include refid="selectInfoVo"/>
         where id = #{id}

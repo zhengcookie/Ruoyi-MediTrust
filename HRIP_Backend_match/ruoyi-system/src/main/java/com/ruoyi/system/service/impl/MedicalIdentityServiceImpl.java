@@ -9,6 +9,7 @@ import javax.annotation.Resource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.ruoyi.common.core.domain.entity.SysRole;
 import com.ruoyi.common.core.domain.entity.SysUser;
@@ -55,6 +56,7 @@ public class MedicalIdentityServiceImpl implements IMedicalIdentityService {
     private ISysRoleService roleService;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public MedicalUserProfile bindAccount(Info account) {
         if (account == null || account.getId() == null) {
             throw new ServiceException("医疗账号不存在，无法绑定身份", HttpStatus.UNAUTHORIZED);

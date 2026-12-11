@@ -1,4 +1,4 @@
-﻿# 项目相关配置
+# 项目相关配置
 ruoyi:
   # 名称
   name: ruoyi
@@ -97,7 +97,7 @@ token:
   header: Authorization
   # 令牌密钥
   # JWT 签名密钥通过环境变量注入，勿写入仓库：JWT_SECRET=xxx（建议 32+ 随机字节）
-  secret: ${JWT_SECRET:please-change-this-to-a-long-random-string}
+  secret: ${JWT_SECRET}
   # 令牌有效期（默认30分钟）
   expireTime: 30
 

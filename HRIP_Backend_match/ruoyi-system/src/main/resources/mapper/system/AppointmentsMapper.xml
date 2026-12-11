@@ -56,6 +56,13 @@
         order by created_at desc
     </select>
 
+    <!-- 医生责任范围内的患者姓名（去重） -->
+    <select id="selectPatientNamesByDoctor" parameterType="String" resultType="String">
+        select distinct patient_name from appointments
+        where doctor_name = #{doctorName}
+        order by patient_name
+    </select>
+
     <insert id="insertAppointment" parameterType="com.ruoyi.system.domain.Appointments" useGeneratedKeys="true" keyProperty="id">
         insert into appointments (
         patient_name,

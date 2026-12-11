@@ -28,4 +28,7 @@ public interface AppointmentsMapper {
 
     /** 按医生姓名精确匹配（鉴权用），理由同上。 */
     public List<Appointments> selectAppointmentsByDoctorExact(String doctorName);
+
+    /** 该医生责任范围内的患者姓名（去重，用于把患者名单收敛到责任范围）。 */
+    public List<String> selectPatientNamesByDoctor(String doctorName);
 }

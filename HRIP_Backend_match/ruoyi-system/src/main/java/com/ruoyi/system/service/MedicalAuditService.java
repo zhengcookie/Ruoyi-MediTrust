@@ -27,6 +27,11 @@ public class MedicalAuditService {
                 maskName(name), success ? "SUCCESS" : "FAILURE");
     }
 
+    /** 存量明文密码首次登录时自动升级为 BCrypt（迁移记录，避免无痕行为） */
+    public void passwordUpgraded(String name) {
+        auditLog.warn("action=PASSWORD_UPGRADED, actor={}, result=SUCCESS", maskName(name));
+    }
+
     public void sensitiveView(String role, String name, String resource) {
         auditLog.info("action=SENSITIVE_VIEW, actor={}, role={}, resource={}",
                 maskName(name), role, resource);

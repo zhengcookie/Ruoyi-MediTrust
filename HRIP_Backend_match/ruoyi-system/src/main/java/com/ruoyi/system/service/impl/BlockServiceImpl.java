@@ -35,6 +35,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
 import java.math.BigInteger;
@@ -59,6 +60,9 @@ public class BlockServiceImpl implements IBlockService {
     private static final Logger log = LoggerFactory.getLogger(BlockServiceImpl.class);
 
     private static final int CODE_OK = 200;
+    private static final int USER_TYPE_PATIENT = 1;
+    private static final int USER_TYPE_DOCTOR = 2;
+    private static final int USER_TYPE_ADMIN = 3;
     private static final int CODE_BAD_REQUEST = 400;
     private static final int CODE_UNAUTHORIZED = 401;
     private static final int CODE_FORBIDDEN = 403;
@@ -93,8 +97,40 @@ public class BlockServiceImpl implements IBlockService {
     // ------------------------------------------------------------------
 
     @Override
-    public JSONObject register(Info info) {
+    public JSONObject register(Info info, String code) {
         JSONObject outPut = new JSONObject();
+        // 自注册只允许患者/医生：管理员角色不能通过公开接口获得，否则任何人可自封超管
+        if (info != null && info.getUserType() != null
+                && info.getUserType().intValue() == USER_TYPE_ADMIN) {
+            auditService.accessDenied("anonymous", "register-admin", "拒绝自注册管理员");
+            outPut.put("code", CODE_FORBIDDEN);
+            outPut.put("msg", "不允许注册管理员账号");
+            return outPut;
+        }
+        if (info == null || info.getUserType() == null
+                || (info.getUserType().intValue() != USER_TYPE_PATIENT
+                    && info.getUserType().intValue() != USER_TYPE_DOCTOR)) {
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "用户类型不合法");
+            return outPut;
+        }
+        if (!isAcceptablePassword(info.getPassword())) {
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "密码需为 8-32 位且同时包含字母和数字");
+            return outPut;
+        }
+        if (StringUtils.isBlank(info.getEmail())) {
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "邮箱不能为空");
+            return outPut;
+        }
+        // 注册同样必须服务端校验验证码：前端本地比对等于没有校验
+        if (!verificationCodeService.verify(info.getEmail(), code)) {
+            auditService.accessDenied("anonymous", "register", "验证码校验失败");
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "验证码错误或已过期");
+            return outPut;
+        }
         try {
             MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
             // Convert UserType from String to BigInteger
@@ -166,6 +202,23 @@ public class BlockServiceImpl implements IBlockService {
         }
     }
 
+    /** 密码强度：长度 8-32，且字母与数字都要有（不引入额外依赖，规则集中在此一处） */
+    private boolean isAcceptablePassword(String password) {
+        if (StringUtils.isBlank(password) || password.length() < 8 || password.length() > 32) {
+            return false;
+        }
+        boolean hasLetter = false;
+        boolean hasDigit = false;
+        for (char c : password.toCharArray()) {
+            if (Character.isLetter(c)) {
+                hasLetter = true;
+            } else if (Character.isDigit(c)) {
+                hasDigit = true;
+            }
+        }
+        return hasLetter && hasDigit;
+    }
+
     /**
      * 校验密码，并在命中存量明文时自动升级为 BCrypt。
      *
@@ -190,6 +243,8 @@ public class BlockServiceImpl implements IBlockService {
             try {
                 info.setPassword(SecurityUtils.encryptPassword(rawPassword));
                 infoMapper.updateInfo(info);
+                auditService.passwordUpgraded(info.getName());
+                log.warn("存量明文密码已升级为 BCrypt: infoId={}", info.getId());
             } catch (Exception e) {
                 // 升级失败不影响本次登录
                 log.warn("明文密码升级为 BCrypt 失败: userId={}", info.getId(), e);
@@ -348,6 +403,7 @@ public class BlockServiceImpl implements IBlockService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public JSONObject forgetPassword(String userName, BigInteger userType, String code, String password) {
         JSONObject outPut = new JSONObject();
         if (StringUtils.isBlank(userName) || StringUtils.isBlank(code) || StringUtils.isBlank(password)) {
@@ -492,22 +548,44 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public List<JSONObject> getPatientsList() {
         List<JSONObject> result = new ArrayList<>();
-        Info query = new Info();
-        query.setUserType(BigInteger.ONE);
-        List<Info> accounts = infoMapper.selectInfoList(query);
+        MedicalUserProfile profile = identityService.currentProfile();
+        String role = profile.getMedicalRole();
+        // 患者只能看到自己；管理员默认不可浏览患者名单（最小权限，禁止全量导出）
+        if (MedicalAccessPolicy.ROLE_PATIENT.equals(role)) {
+            Info self = infoMapper.selectInfoById(profile.getInfoId());
+            if (self != null) {
+                result.add(patientItem(self));
+            }
+            return result;
+        }
+        if (!MedicalAccessPolicy.ROLE_DOCTOR.equals(role)) {
+            auditService.accessDenied(role, profile.getRealName(), "患者名单（管理员默认不可读）");
+            return result;
+        }
+        // 医生只看自己的责任患者：按精确姓名从预约表取，不能按 LIKE 或全量
+        List<String> names = appointmentsMapper.selectPatientNamesByDoctor(profile.getRealName());
+        if (names == null || names.isEmpty()) {
+            return result;
+        }
+        List<Info> accounts = infoMapper.selectInfoByNames(names);
         if (accounts == null) {
             return result;
         }
+        auditService.sensitiveView(role, profile.getRealName(), "患者名单");
         for (Info account : accounts) {
-            JSONObject item = new JSONObject();
-            item.put("userId", account.getId());
-            item.put("name", account.getName());
-            item.put("gender", account.getGender());
-            item.put("age", account.getAge());
-            item.put("email", account.getEmail());
-            result.add(item);
+            result.add(patientItem(account));
         }
         return result;
+    }
+
+    private JSONObject patientItem(Info account) {
+        JSONObject item = new JSONObject();
+        item.put("userId", account.getId());
+        item.put("name", account.getName());
+        item.put("gender", account.getGender());
+        item.put("age", account.getAge());
+        item.put("email", account.getEmail());
+        return item;
     }
 
     // ------------------------------------------------------------------

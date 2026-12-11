@@ -155,6 +155,10 @@ export class Service {
           console.log("登录状态已过期");
           const store = userStore();
           store.LogOut();
+          // 回到登录页，避免停留在没有会话的页面不断发起 401 请求
+          if (window.location.pathname !== "/login") {
+            window.location.href = "/login";
+          }
           return Promise.reject("无效的会话，或者会话已过期，请重新登录。");
         } else if (code === 500) {
           ElMessage({ message: msg, type: "error" });

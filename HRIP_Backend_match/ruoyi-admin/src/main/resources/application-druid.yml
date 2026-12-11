@@ -1,4 +1,4 @@
-﻿# 数据源配置
+# 数据源配置
 spring:
     datasource:
         type: com.alibaba.druid.pool.DruidDataSource
@@ -9,7 +9,7 @@ spring:
                 url: jdbc:mysql://localhost:3306/meditrust?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
                 username: root
                 # 密码通过环境变量注入，勿写入仓库：DB_PASSWORD=xxx
-                password: ${DB_PASSWORD:changeme}
+                password: ${DB_PASSWORD}
             # 从库数据源
             slave:
                 # 从数据源开关/默认关闭
@@ -50,7 +50,7 @@ spring:
                 # 控制台管理用户名和密码
                 login-username: root
                 # 监控页登录密码同样走环境变量：DRUID_PASSWORD=xxx
-            login-password: ${DRUID_PASSWORD:changeme}
+            login-password: ${DRUID_PASSWORD}
             filter:
                 stat:
                     enabled: true

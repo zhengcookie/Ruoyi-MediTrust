@@ -68,7 +68,7 @@ export function sendCode(email: string) {
 }
 
 // 用户注册
-export function register(name: string, gender: string, age: number, password: string, userType: number, email: string) {
+export function register(name: string, gender: string, age: number, password: string, userType: number, email: string, code: string) {
   return server.request({
     url: "/register",
     method: "post",
@@ -76,6 +76,8 @@ export function register(name: string, gender: string, age: number, password: st
       // 设置标志，告诉拦截器这是登录相关请求，不应该进行会话检查
       isLogin: true
     },
+    // 验证码由服务端校验，走 query 参数与后端 @RequestParam 对齐
+    params: { code },
     data: {
       name,
       gender,

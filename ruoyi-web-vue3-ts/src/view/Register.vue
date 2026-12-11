@@ -13,13 +13,9 @@
                         <el-input style="width: 200px" type="text" class="form-control" id="verification-code"
                             placeholder="请输入验证码" autocomplete="off" v-model.trim="registerItem.inputCode">
                         </el-input>
-                        
-                    </div>
-                    <!-- 显示验证码图片 -->
-                    <div v-if="verificationImageUrl" class="verification-image-container">
-                        <img :src="verificationImageUrl" alt="验证码" class="verification-image" 
-                             @click="refreshVerificationCode" 
-                             title="点击刷新验证码" />
+                        <el-button :loading="codeSending" @click="getVerificationCode" style="margin-left: 8px">
+                            发送验证码
+                        </el-button>
                     </div>
                 </el-form-item>
                 <el-form-item label="注册名称" prop="name">
@@ -94,7 +90,8 @@ const rules = {
     ],
     password: [
         { required: true, message: '请输入密码', trigger: 'blur' },
-        { min: 6, max: 12, message: '密码长度应在6到12个字符之间', trigger: 'blur' }
+        { min: 8, max: 32, message: '密码长度应在8到32个字符之间', trigger: 'blur' },
+        { pattern: /^(?=.*[A-Za-z])(?=.*\d).+$/, message: '密码必须同时包含字母和数字', trigger: 'blur' }
     ],
     age: [
         { required: true, message: '请输入年龄', trigger: 'blur' }
@@ -118,60 +115,10 @@ const registerItem = reactive({
     name: "",
     userType: 1, // 默认选择患者
     email: "",
-    code: "",
     inputCode: ""
 })
 
 const codeSending = ref(false);
-
-// 添加验证码图片URL
-const verificationImageUrl = ref('');
-
-// 生成验证码图片的函数
-const generateVerificationCodeImage = (code: string) => {
-    // 创建Canvas元素
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    
-    // 设置Canvas大小
-    canvas.width = 120;
-    canvas.height = 40;
-    
-    if (ctx) {
-        // 设置背景色
-        ctx.fillStyle = '#f0f2f5';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        
-        // 绘制干扰线
-        for (let i = 0; i < 3; i++) {
-            ctx.strokeStyle = `rgb(${Math.floor(Math.random() * 200)}, ${Math.floor(Math.random() * 200)}, ${Math.floor(Math.random() * 200)})`;
-            ctx.beginPath();
-            ctx.moveTo(Math.random() * canvas.width, Math.random() * canvas.height);
-            ctx.lineTo(Math.random() * canvas.width, Math.random() * canvas.height);
-            ctx.stroke();
-        }
-        
-        // 绘制干扰点
-        for (let i = 0; i < 30; i++) {
-            ctx.fillStyle = `rgb(${Math.floor(Math.random() * 200)}, ${Math.floor(Math.random() * 200)}, ${Math.floor(Math.random() * 200)})`;
-            ctx.beginPath();
-            ctx.arc(Math.random() * canvas.width, Math.random() * canvas.height, 1, 0, 2 * Math.PI);
-            ctx.fill();
-        }
-        
-        // 绘制验证码文字
-        ctx.fillStyle = '#4a9e5c';
-        ctx.font = 'bold 24px Arial';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(code, canvas.width / 2, canvas.height / 2);
-        
-        // 返回Canvas数据URL
-        return canvas.toDataURL('image/png');
-    }
-    
-    return '';
-};
 
 const handleEmailBlur = () => {
     // 当邮箱输入完毕并且格式正确时，自动获取验证码
@@ -192,21 +139,16 @@ const getVerificationCode = () => {
     // 调用后端API发送验证码
     sendCode(registerItem.email).then((res: any) => {
         if (res.code == 200){
-            console.log(res.msg);
-            registerItem.code = res.verificationCode;
-            // 生成验证码图片并显示
-            verificationImageUrl.value = generateVerificationCodeImage(registerItem.code);
+            // 验证码只通过邮箱送达，前端不再持有明文（CODE-01）
+            ElMessage.success(res.msg || "验证码已发送，请查收邮箱");
+        } else {
+            ElMessage.error(res.msg || "验证码发送失败");
         }
         codeSending.value = false;
     }).catch((error: any) => {
         console.log(error);
         codeSending.value = false;
     });
-};
-
-// 添加刷新验证码功能
-const refreshVerificationCode = () => {
-    getVerificationCode();
 };
 
 const onRegister = () => {
@@ -219,17 +161,14 @@ const onRegister = () => {
     }
     formRef.value.validate((valid) => {
         if (valid) {
-            // 验证验证码是否正确
-            if (registerItem.inputCode !== registerItem.code) {
-                alert("验证码错误，请重新输入");
-                return;
-            }
             loading.value = true;
+            // 验证码交给服务端校验：前端本地比对等于没有校验
             register(registerItem.name, registerItem.gender, 
                 registerItem.age, 
                 registerItem.password, 
                 registerItem.userType,
-                registerItem.email
+                registerItem.email,
+                registerItem.inputCode
             ).then((res: any) => {
                 setTimeout(() => {
                     if (res.code == 200){
@@ -255,8 +194,7 @@ const clearRegister = () => {
     registerItem.password = '',
     registerItem.userType = 1,
     registerItem.email = '',
-    registerItem.inputCode = '',
-    registerItem.code = ''
+    registerItem.inputCode = ''
 }
 </script>
 

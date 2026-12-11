@@ -1,6 +1,7 @@
 package com.ruoyi.system.mapper;
 
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import com.ruoyi.system.domain.Info;
 
 /**
@@ -33,6 +34,11 @@ public interface InfoMapper {
      * @return 用户信息集合
      */
     public List<Info> selectInfoList(Info info);
+
+    /**
+     * 按姓名集合查询账号（用于把责任范围限制在给定患者内）。
+     */
+    public List<Info> selectInfoByNames(@Param("names") java.util.List<String> names);
 
     /**
      * 新增用户信息

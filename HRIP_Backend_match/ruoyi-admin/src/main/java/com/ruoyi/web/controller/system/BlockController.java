@@ -119,8 +119,9 @@ public class BlockController {
     @ResponseBody
     @CrossOrigin
     @RequestMapping(path = "/register", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
-    public JSONObject register(@RequestBody Info info) {
-        return blockService.register(info);
+    public JSONObject register(@RequestBody Info info,
+                               @RequestParam(name = "code", required = false) String code) {
+        return blockService.register(info, code);
     }
 
     /** 忘记密码：必须携带邮箱验证码（CODE-02） */
@@ -168,6 +169,7 @@ public class BlockController {
 
     @ResponseBody
     @CrossOrigin
+    @PreAuthorize("@ss.hasAnyRoles('patient,doctor')")
     @RequestMapping(path = "/createAppointment", produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject createAppointment(@RequestBody Appointments appointment) {
         return blockService.createAppointment(appointment);
@@ -182,6 +184,7 @@ public class BlockController {
 
     @ResponseBody
     @CrossOrigin
+    @PreAuthorize("@ss.hasAnyRoles('patient,doctor')")
     @RequestMapping(path = "/completeAppointment", produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject completeAppointment(@RequestParam("appointmentId") BigInteger appointmentId) {
         return blockService.completeAppointment(appointmentId);
@@ -210,6 +213,7 @@ public class BlockController {
 
     @ResponseBody
     @CrossOrigin
+    @PreAuthorize("@ss.hasRole('doctor')")
     @RequestMapping(path = "/createMedicalRecord", produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject createMedicalRecord(@RequestBody MedicalRecord medicalRecord) {
         return blockService.createMedicalRecord(medicalRecord);
@@ -217,6 +221,7 @@ public class BlockController {
 
     @ResponseBody
     @CrossOrigin
+    @PreAuthorize("@ss.hasRole('doctor')")
     @RequestMapping(path = "/updateMedicalRecord", produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject updateMedicalRecord(@RequestBody MedicalRecord medicalRecord) {
         return blockService.updateMedicalRecord(medicalRecord);
@@ -224,6 +229,7 @@ public class BlockController {
 
     @ResponseBody
     @CrossOrigin
+    @PreAuthorize("@ss.hasRole('doctor')")
     @RequestMapping(path = "/completeMedicalRecord", produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject completeMedicalRecord(@RequestParam("recordId") BigInteger recordId) {
         return blockService.completeMedicalRecord(recordId);
@@ -231,6 +237,7 @@ public class BlockController {
 
     @ResponseBody
     @CrossOrigin
+    @PreAuthorize("@ss.hasRole('doctor')")
     @RequestMapping(path = "/deleteMedicalRecord", produces = MediaType.APPLICATION_JSON_VALUE)
     public JSONObject deleteMedicalRecord(@RequestParam("recordId") BigInteger recordId) {
         return blockService.deleteMedicalRecord(recordId);
