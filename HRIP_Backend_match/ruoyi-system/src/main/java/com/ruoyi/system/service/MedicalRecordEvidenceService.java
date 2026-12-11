@@ -84,7 +84,7 @@ public class MedicalRecordEvidenceService {
             return out;
         }
         try {
-            MedicalUserProfile doctorProfile = profileMapper.selectProfileByInfoId(record.getDoctorId());
+            MedicalUserProfile doctorProfile = profileMapper.selectByInfoId(record.getDoctorId());
             if (doctorProfile == null) {
                 out.put("code", CODE_BAD_REQUEST);
                 out.put("msg", "未找到医生档案");
@@ -98,7 +98,7 @@ public class MedicalRecordEvidenceService {
 
             Integer versionNo = record.getVersionNo() == null ? 1 : record.getVersionNo();
             record.setContentHash(hash);
-            medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_SIGNED, versionNo, hash, profile.getInfoId());
+            medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_SIGNED, versionNo, hash, String.valueOf(profile.getInfoId()));
             versionMapper.updateContentHashAndSignature(recordId, versionNo, hash, signature);
 
             // upsert evidence row as PENDING/SIGNED (not on-chain yet)
@@ -175,7 +175,7 @@ public class MedicalRecordEvidenceService {
         }
         String signerPubKey = existing != null ? existing.getSignerPubKey() : null;
         if (signerPubKey == null) {
-            MedicalUserProfile doctorProfile = profileMapper.selectProfileByInfoId(record.getDoctorId());
+            MedicalUserProfile doctorProfile = profileMapper.selectByInfoId(record.getDoctorId());
             signerPubKey = doctorProfile != null ? doctorProfile.getSignPubKey() : null;
         }
         if (signature == null || signature.isEmpty()) {
@@ -223,7 +223,7 @@ public class MedicalRecordEvidenceService {
                 evidenceMapper.updateEvidence(ev);
             }
 
-            medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_EVIDENCED, versionNo, hash, profile.getInfoId());
+            medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_EVIDENCED, versionNo, hash, String.valueOf(profile.getInfoId()));
             out.put("code", CODE_OK);
             out.put("msg", "病历已上链存证");
             fillEvidenceOut(out, ev, MedicalRecord.STATUS_EVIDENCED);
@@ -260,15 +260,17 @@ public class MedicalRecordEvidenceService {
             out.put("msg", "病历不存在");
             return out;
         }
-        boolean allowed = MedicalAccessPolicy.canReadMedicalRecord(profile.getMedicalRole(), profile.getInfoId(),
-                record.getPatientId(), record.getDoctorId());
-        if (!allowed && "doctor".equals(profile.getMedicalRole()) && record.getId() != null) {
-            // 授权医生可验真
+        boolean explicitlyAuthorized = false;
+        if ("doctor".equals(profile.getMedicalRole()) && record.getId() != null
+                && !MedicalAccessPolicy.sameId(profile.getInfoId(), record.getDoctorId())) {
             com.ruoyi.system.domain.MedicalRecordAuthorization auth =
                     authorizationMapper == null ? null : authorizationMapper.selectActive(recordId, profile.getInfoId());
-            allowed = auth != null;
+            explicitlyAuthorized = auth != null;
         }
-        if (!allowed && !"admin".equals(profile.getMedicalRole())) {
+        boolean allowed = MedicalAccessPolicy.canViewMedicalRecord(profile.getMedicalRole(), profile.getInfoId(),
+                record.getPatientId(), record.getDoctorId(), explicitlyAuthorized);
+        // 管理员不读病历正文；验真接口返回的是哈希/回执元数据，但计算过程会读取记录内容，默认仍按策略拒绝。
+        if (!allowed) {
             out.put("code", CODE_FORBIDDEN);
             out.put("msg", "无权限查看该病历验真结果");
             return out;
@@ -290,7 +292,7 @@ public class MedicalRecordEvidenceService {
         String signature = ev != null ? ev.getDoctorSignature() : (version != null ? version.getDoctorSignature() : null);
         String pubKey = ev != null ? ev.getSignerPubKey() : null;
         if (pubKey == null && record.getDoctorId() != null) {
-            MedicalUserProfile doctor = profileMapper.selectProfileByInfoId(record.getDoctorId());
+            MedicalUserProfile doctor = profileMapper.selectByInfoId(record.getDoctorId());
             pubKey = doctor != null ? doctor.getSignPubKey() : null;
         }
         boolean signatureValid = signature != null && pubKey != null

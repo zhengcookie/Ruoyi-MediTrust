@@ -15,6 +15,7 @@ import org.fisco.bcos.sdk.abi.datatypes.Utf8String;
 import org.fisco.bcos.sdk.abi.datatypes.generated.Bytes32;
 import org.fisco.bcos.sdk.abi.datatypes.generated.Uint256;
 import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.Tuple1;
+import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.Tuple5;
 import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.Tuple8;
 import org.fisco.bcos.sdk.client.Client;
 import org.fisco.bcos.sdk.contract.Contract;
@@ -148,6 +149,6 @@ public class MedicalEvidence extends Contract {
     }
 
     public static MedicalEvidence deploy(Client client, CryptoKeyPair credential) throws ContractException {
-        return deploy(MedicalEvidence.class, client, credential, getBinary(client.getCryptoSuite()), getABI(), null, null);
+        return deploy(MedicalEvidence.class, client, credential, getBinary(client.getCryptoSuite()), "");
     }
 }

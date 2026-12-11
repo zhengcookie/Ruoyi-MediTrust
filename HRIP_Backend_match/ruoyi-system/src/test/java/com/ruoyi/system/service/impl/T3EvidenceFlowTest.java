@@ -24,6 +24,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Date;
+import java.sql.Timestamp;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -96,7 +97,7 @@ class T3EvidenceFlowTest {
         r.setCurrentMedicalHistory("咳嗽三天");
         r.setPastMedicalHistory("无");
         r.setRegistrationInfo("门诊");
-        r.setCreatedAt(new Date());
+        r.setCreatedAt(new Timestamp(new Date().getTime()));
         return r;
     }
 
@@ -107,7 +108,7 @@ class T3EvidenceFlowTest {
         when(identityService.currentProfile()).thenReturn(doc);
         MedicalRecord rec = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
         when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(rec);
-        when(profileMapper.selectProfileByInfoId(7L)).thenReturn(doc);
+        when(profileMapper.selectByInfoId(7L)).thenReturn(doc);
 
         MedicalRecordEvidence pending = new MedicalRecordEvidence();
         pending.setRecordId(100L);
@@ -136,7 +137,7 @@ class T3EvidenceFlowTest {
 
         JSONObject sign = svc.signRecord(100L);
         assertEquals(200, sign.getIntValue("code"), "sign: " + sign);
-        verify(medicalRecordMapper).updateStatus(eq(100L), eq(MedicalRecord.STATUS_SIGNED), eq(1), anyString(), eq(7L));
+        verify(medicalRecordMapper).updateStatus(eq(100L), eq(MedicalRecord.STATUS_SIGNED), eq(1), anyString(), eq("7"));
         verify(versionMapper).updateContentHashAndSignature(eq(100L), eq(1), anyString(), anyString());
 
         // after sign, record becomes SIGNED
@@ -162,7 +163,7 @@ class T3EvidenceFlowTest {
         assertEquals("0xabc", ev.getString("txHash"));
         verify(gateway, times(1)).storeEvidence(any(EvidenceStoreCommand.class));
         verify(evidenceMapper).updateEvidence(any(MedicalRecordEvidence.class));
-        verify(medicalRecordMapper).updateStatus(eq(100L), eq(MedicalRecord.STATUS_EVIDENCED), eq(1), eq(hash), eq(7L));
+        verify(medicalRecordMapper).updateStatus(eq(100L), eq(MedicalRecord.STATUS_EVIDENCED), eq(1), eq(hash), eq("7"));
 
         // idempotent retry: existing evidenced record should not call gateway again
         MedicalRecord evidenced = record(100L, 3L, 7L, MedicalRecord.STATUS_EVIDENCED);
