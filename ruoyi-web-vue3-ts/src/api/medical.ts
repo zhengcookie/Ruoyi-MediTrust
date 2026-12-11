@@ -24,17 +24,25 @@ export interface AppointmentDetail {
   appointmentId: number;
   patientId: number;
   doctorId: number;
+  hospitalId?: number;
+  departmentId?: number;
   patientName: string;
   doctorName: string;
   hospitalName: string;
   department: string;
   remark: string;
+  status: string;
   createTime: number;
   isCompleted: boolean;
 }
 
 export interface MedicalRecordDetail {
   recordId: number;
+  patientId: number;
+  doctorId: number;
+  hospitalId?: number;
+  departmentId?: number;
+  appointmentId?: number;
   patientName: string;
   doctorName: string;
   hospitalName: string;
@@ -42,8 +50,48 @@ export interface MedicalRecordDetail {
   registrationInfo: string;
   pastMedicalHistory: string;
   currentMedicalHistory: string;
+  status: string;
+  versionNo: number;
+  contentHash?: string;
   createTime: number;
   isFilled: boolean;
+}
+
+export interface HospitalItem {
+  id: number;
+  hospitalName: string;
+  hospitalCode?: string;
+  status?: string;
+}
+
+export interface DepartmentItem {
+  id: number;
+  hospitalId: number;
+  departmentName: string;
+  departmentCode?: string;
+  status?: string;
+}
+
+export interface MedicalRecordAuthorizationItem {
+  id: number;
+  recordId: number;
+  patientId: number;
+  doctorId: number;
+  doctorName?: string;
+  status: string;
+  reason?: string;
+  grantedAt: number;
+  expiresAt?: number;
+}
+
+export interface MedicalRecordVersionItem {
+  id: number;
+  recordId: number;
+  versionNo: number;
+  changeType: string;
+  contentHash?: string;
+  createdBy?: string;
+  createdAt: number;
 }
 
 export interface StatisticsInfo {
@@ -172,25 +220,24 @@ export function getAllPatientsName() {
 
 // 预约管理API
 // 创建预约
-export function createAppointment(
-  patientName: string, 
-  doctorName: string, 
-  hospitalName: string, 
-  department: string, 
-  remark: string, 
-  createdAt: number
-) {
+export interface CreateAppointmentParams {
+  /** 医生稳定 ID（优先生效；仅传姓名时后端按唯一姓名解析） */
+  doctorId?: number;
+  doctorName: string;
+  /** 医院/科室字典 ID；不传则后端按名称解析或自动建档 */
+  hospitalId?: number;
+  hospitalName: string;
+  departmentId?: number;
+  department: string;
+  remark?: string;
+  createdAt: number;
+}
+
+export function createAppointment(params: CreateAppointmentParams) {
   return server.request({
     url: "/createAppointment",
     method: "post",
-    data: {
-      patientName,
-      doctorName,
-      hospitalName,
-      department,
-      remark,
-      createdAt
-    }
+    data: params
   });
 }
 
@@ -251,28 +298,24 @@ export function deleteAppointment(appointmentId: number) {
 
 // 病历管理API
 // 创建病历
+/**
+ * 创建病历：归属与机构快照一律由后端从预约记录读取，
+ * 前端只提交「哪一次预约」与临床内容，避免伪造患者/医生。
+ */
 export function createMedicalRecord(
-  patientName: string, 
-  doctorName: string, 
-  hospitalName: string, 
-  department: string, 
-  registrationInfo: string, 
-  pastMedicalHistory: string, 
-  currentMedicalHistory: string, 
-  createdAt: number
+  appointmentId: number,
+  registrationInfo: string,
+  pastMedicalHistory: string,
+  currentMedicalHistory: string
 ) {
   return server.request({
     url: "/createMedicalRecord",
     method: "post",
     data: {
-      patientName,
-      doctorName,
-      hospitalName,
-      department,
+      appointmentId,
       registrationInfo,
       pastMedicalHistory,
-      currentMedicalHistory,
-      createdAt
+      currentMedicalHistory
     }
   });
 }
@@ -350,5 +393,70 @@ export function getUserStatistics() {
   return server.requestT<StatisticsInfo>({
     url: "/getAll",
     method: "get"
+  });
+}
+
+// 医院 / 科室字典
+export function getHospitals() {
+  return server.requestT<HospitalItem[]>({
+    url: "/hospitals",
+    method: "get"
+  });
+}
+
+export function getDepartments(hospitalId?: number) {
+  return server.requestT<DepartmentItem[]>({
+    url: "/departments",
+    method: "get",
+    params: hospitalId ? { hospitalId } : {}
+  });
+}
+
+export function createHospital(hospitalName: string) {
+  return server.request({
+    url: "/createHospital",
+    method: "post",
+    data: { hospitalName }
+  });
+}
+
+export function createDepartment(hospitalId: number, departmentName: string) {
+  return server.request({
+    url: "/createDepartment",
+    method: "post",
+    data: { hospitalId, departmentName }
+  });
+}
+
+// 病历显式授权（患者授予医生查阅权，可设有效期）
+export function authorizeMedicalRecord(recordId: number, doctorId: number, expiresInHours?: number, reason?: string) {
+  return server.request({
+    url: "/authorizeMedicalRecord",
+    method: "post",
+    data: { recordId, doctorId, expiresInHours, reason }
+  });
+}
+
+export function revokeMedicalRecordAuthorization(recordId: number, doctorId: number) {
+  return server.request({
+    url: "/revokeMedicalRecordAuthorization",
+    method: "post",
+    data: { recordId, doctorId }
+  });
+}
+
+export function getMedicalRecordAuthorizations(recordId: number) {
+  return server.requestT<MedicalRecordAuthorizationItem[]>({
+    url: "/getMedicalRecordAuthorizations",
+    method: "get",
+    params: { recordId }
+  });
+}
+
+export function getMedicalRecordVersions(recordId: number) {
+  return server.requestT<MedicalRecordVersionItem[]>({
+    url: "/getMedicalRecordVersions",
+    method: "get",
+    params: { recordId }
   });
 } 

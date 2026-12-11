@@ -4,73 +4,33 @@ import java.util.List;
 import com.ruoyi.system.domain.MedicalRecord;
 
 /**
- * 医疗记录 数据层
- * 
- * @author ruoyi
+ * 医疗记录 数据层。
+ *
+ * <p>T2 起按稳定 ID 过滤；姓名查询仅保留给历史回填与排查。
  */
-public interface MedicalRecordMapper
-{
-    /**
-     * 查询医疗记录
-     * 
-     * @param id 医疗记录ID
-     * @return 医疗记录
-     */
-    public MedicalRecord selectMedicalRecordById(Integer id);
+public interface MedicalRecordMapper {
 
-    /**
-     * 查询医疗记录列表
-     * 
-     * @param MedicalRecord 医疗记录
-     * @return 医疗记录集合
-     */
-    public List<MedicalRecord> selectMedicalRecordList(MedicalRecord MedicalRecord);
+    MedicalRecord selectMedicalRecordById(Long id);
+    List<MedicalRecord> selectMedicalRecordList(MedicalRecord medicalRecord);
+    List<MedicalRecord> selectMedicalRecordByPatientName(String patientName);
+    List<MedicalRecord> selectMedicalRecordByDoctorName(String doctorName);
+    int insertMedicalRecord(MedicalRecord medicalRecord);
+    int updateMedicalRecord(MedicalRecord medicalRecord);
+    int deleteMedicalRecordById(Long id);
+    int deleteMedicalRecordByIds(Long[] ids);
 
-    /**
-     * 根据患者姓名查询医疗记录
-     * 
-     * @param patientName 患者姓名
-     * @return 医疗记录集合
-     */
-    public List<MedicalRecord> selectMedicalRecordByPatientName(String patientName);
+    List<MedicalRecord> selectByPatientId(Long patientId);
+    List<MedicalRecord> selectByDoctorId(Long doctorId);
+    MedicalRecord selectByAppointmentId(Long appointmentId);
 
-    /**
-     * 根据医生姓名查询医疗记录
-     * 
-     * @param doctorName 医生姓名
-     * @return 医疗记录集合
-     */
-    public List<MedicalRecord> selectMedicalRecordByDoctorName(String doctorName);
+    /** 该医生通过 explicit 授权可查看的病历 */
+    List<MedicalRecord> selectAuthorizedByDoctorId(Long doctorId);
 
-    /**
-     * 新增医疗记录
-     * 
-     * @param MedicalRecord 医疗记录
-     * @return 结果
-     */
-    public int insertMedicalRecord(MedicalRecord MedicalRecord);
+    int updateStatus(@org.apache.ibatis.annotations.Param("id") Long id,
+                     @org.apache.ibatis.annotations.Param("status") String status,
+                     @org.apache.ibatis.annotations.Param("versionNo") Integer versionNo,
+                     @org.apache.ibatis.annotations.Param("contentHash") String contentHash,
+                     @org.apache.ibatis.annotations.Param("updateBy") String updateBy);
 
-    /**
-     * 修改医疗记录
-     * 
-     * @param MedicalRecord 医疗记录
-     * @return 结果
-     */
-    public int updateMedicalRecord(MedicalRecord MedicalRecord);
-
-    /**
-     * 删除医疗记录
-     * 
-     * @param id 医疗记录ID
-     * @return 结果
-     */
-    public int deleteMedicalRecordById(Integer id);
-
-    /**
-     * 批量删除医疗记录
-     * 
-     * @param ids 需要删除的数据ID
-     * @return 结果
-     */
-    public int deleteMedicalRecordByIds(Integer[] ids);
+    int countAll();
 }

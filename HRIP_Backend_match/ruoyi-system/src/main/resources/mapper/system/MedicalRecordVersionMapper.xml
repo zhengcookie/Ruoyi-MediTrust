@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.MedicalRecordVersionMapper">
+    <resultMap type="com.ruoyi.system.domain.MedicalRecordVersion" id="VersionResult">
+        <id property="id" column="id"/>
+        <result property="recordId" column="record_id"/>
+        <result property="versionNo" column="version_no"/>
+        <result property="changeType" column="change_type"/>
+        <result property="snapshot" column="snapshot"/>
+        <result property="contentHash" column="content_hash"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="selectByRecordAndVersion" resultMap="VersionResult">
+        select id, record_id, version_no, change_type, snapshot, content_hash, created_by, created_at
+        from medical_record_version
+        where record_id = #{recordId} and version_no = #{versionNo}
+    </select>
+
+    <select id="selectByRecord" parameterType="Long" resultMap="VersionResult">
+        select id, record_id, version_no, change_type, snapshot, content_hash, created_by, created_at
+        from medical_record_version
+        where record_id = #{recordId}
+        order by version_no desc
+    </select>
+
+    <select id="selectMaxVersionNo" parameterType="Long" resultType="Integer">
+        select max(version_no) from medical_record_version where record_id = #{recordId}
+    </select>
+
+    <insert id="insertVersion" parameterType="com.ruoyi.system.domain.MedicalRecordVersion" useGeneratedKeys="true" keyProperty="id">
+        insert into medical_record_version
+            (record_id, version_no, change_type, snapshot, content_hash, created_by)
+        values
+            (#{recordId}, #{versionNo}, #{changeType}, #{snapshot}, #{contentHash}, #{createdBy})
+    </insert>
+</mapper>

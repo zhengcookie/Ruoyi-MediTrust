@@ -6,6 +6,8 @@ import com.ruoyi.common.core.domain.model.LoginUser;
 import com.ruoyi.framework.web.service.SysPermissionService;
 import com.ruoyi.framework.web.service.TokenService;
 import com.ruoyi.system.domain.Appointments;
+import com.ruoyi.system.domain.Department;
+import com.ruoyi.system.domain.Hospital;
 import com.ruoyi.system.domain.Info;
 import com.ruoyi.system.domain.MedicalRecord;
 import com.ruoyi.system.domain.MedicalUserProfile;
@@ -274,5 +276,85 @@ public class BlockController {
     @GetMapping("/getAll")
     public ResponseEntity<Map<String, Object>> getAll() {
         return ResponseEntity.ok(blockService.getAll());
+    }
+
+    // ------------------------------------------------------------------
+    // 机构字典（T2）：医院/科室有稳定 ID，业务写入只认 ID + 名称快照
+    // ------------------------------------------------------------------
+
+    /** 医院字典：登录即可读（挂号/病历展示需要） */
+    @ResponseBody
+    @CrossOrigin
+    @GetMapping("/hospitals")
+    public List<JSONObject> getHospitals() {
+        return blockService.getHospitals();
+    }
+
+    /** 科室字典：可按医院过滤 */
+    @ResponseBody
+    @CrossOrigin
+    @GetMapping("/departments")
+    public List<JSONObject> getDepartments(@RequestParam(name = "hospitalId", required = false) Long hospitalId) {
+        return blockService.getDepartments(hospitalId);
+    }
+
+    /** 维护医院字典：仅管理员 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @RequestMapping(path = "/createHospital", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject createHospital(@RequestBody Hospital hospital) {
+        return blockService.createHospital(hospital);
+    }
+
+    /** 维护科室字典：仅管理员 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @RequestMapping(path = "/createDepartment", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject createDepartment(@RequestBody Department department) {
+        return blockService.createDepartment(department);
+    }
+
+    // ------------------------------------------------------------------
+    // 记录授权（T2 3.1）：默认按治疗关系放行，单条记录可另行授权/撤销
+    // ------------------------------------------------------------------
+
+    /** 患者为某份病历授权医生查看 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('patient')")
+    @RequestMapping(path = "/authorizeMedicalRecord", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject authorizeMedicalRecord(@RequestParam("recordId") Long recordId,
+                                            @RequestParam("doctorId") Long doctorId,
+                                            @RequestParam(name = "expiresInHours", required = false) Integer expiresInHours,
+                                            @RequestParam(name = "reason", required = false) String reason) {
+        return blockService.authorizeMedicalRecord(recordId, doctorId, expiresInHours, reason);
+    }
+
+    /** 患者撤销某位医生对某份病历的授权 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('patient')")
+    @RequestMapping(path = "/revokeMedicalRecordAuthorization", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject revokeMedicalRecordAuthorization(@RequestParam("recordId") Long recordId,
+                                                      @RequestParam("doctorId") Long doctorId) {
+        return blockService.revokeMedicalRecordAuthorization(recordId, doctorId);
+    }
+
+    /** 某份病历的授权列表：患者本人或主治医生可见 */
+    @ResponseBody
+    @CrossOrigin
+    @GetMapping("/getMedicalRecordAuthorizations")
+    public List<JSONObject> getMedicalRecordAuthorizations(@RequestParam("recordId") Long recordId) {
+        return blockService.getMedicalRecordAuthorizations(recordId);
+    }
+
+    /** 某份病历的版本轨迹：患者本人或主治医生可见（不含快照正文） */
+    @ResponseBody
+    @CrossOrigin
+    @GetMapping("/getMedicalRecordVersions")
+    public List<JSONObject> getMedicalRecordVersions(@RequestParam("recordId") Long recordId) {
+        return blockService.getMedicalRecordVersions(recordId);
     }
 }

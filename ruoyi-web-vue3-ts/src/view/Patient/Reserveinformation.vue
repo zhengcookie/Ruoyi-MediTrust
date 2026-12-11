@@ -170,7 +170,7 @@
 import { onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import type { FormInstance } from 'element-plus';
-import { getSickAppointment, getAppointmentsList, deleteAppointment as apiDeleteAppointment, createAppointment, getAllDoctorsName } from "../../api/medical";
+import { getSickAppointment, getAppointmentsList, deleteAppointment as apiDeleteAppointment, createAppointment, getAllDoctorsName, getHospitals, getDepartments } from "../../api/medical";
 
 const searchText = ref('');
 const dialogVisible = ref(false);
@@ -205,13 +205,44 @@ const patientInfo = reactive({
 const formData = reactive({
     patientName: name,
     patient: accountAddress,
+    doctorId: 0,
     doctorName: '',
     doctor: '',
+    hospitalId: 0,
     hospitalName: '',
+    departmentId: 0,
     department: '',
     createTime: '',
     remark: ''
 });
+
+// 医院 / 科室字典（T2：优先使用稳定 ID，接口不可用时回退内置名称列表）
+const hospitalDict = ref<{ id: number; value: string; label: string }[]>([]);
+const departmentDict = ref<{ id: number; value: string; label: string }[]>([]);
+
+const fetchHospitals = async () => {
+    try {
+        const list = await getHospitals();
+        if (Array.isArray(list) && list.length > 0) {
+            hospitalDict.value = list.map(h => ({ id: h.id, value: h.hospitalName, label: h.hospitalName }));
+        }
+    } catch (error) {
+        console.warn("医院字典加载失败，回退内置列表", error);
+    }
+};
+
+const fetchDepartments = async (hospitalId: number) => {
+    departmentDict.value = [];
+    if (!hospitalId) return;
+    try {
+        const list = await getDepartments(hospitalId);
+        if (Array.isArray(list)) {
+            departmentDict.value = list.map(d => ({ id: d.id, value: d.departmentName, label: d.departmentName }));
+        }
+    } catch (error) {
+        console.warn("科室字典加载失败，回退内置列表", error);
+    }
+};
 
 // 表单验证规则
 const rules = {
@@ -257,27 +288,25 @@ const hospitalOptions = [
 
 // 查询过滤医院
 const queryHospitals = (queryString: string, callback: (suggestions: any[]) => void) => {
-    console.log("查询医院，输入字符:", queryString);
-    
-    // 如果查询字符串为空，返回所有医院
+    // 优先字典（带稳定 ID），字典为空时回退内置名称列表
+    const source = hospitalDict.value.length > 0 ? hospitalDict.value : hospitalOptions;
     if (!queryString) {
-        console.log("返回所有医院");
-        callback(hospitalOptions);
+        callback(source);
         return;
     }
-    
-    // 过滤医院名称，支持单个字符匹配
-    const results = hospitalOptions.filter(
+    const results = source.filter(
         (hospital) => hospital.value.toLowerCase().includes(queryString.toLowerCase())
     );
-    
-    console.log("过滤后的医院数量:", results.length);
     callback(results);
 };
 
-// 选择医院处理
+// 选择医院处理：记录稳定 ID，并加载该院科室
 const handleHospitalSelect = (item: any) => {
     formData.hospitalName = item.value;
+    formData.hospitalId = item.id || 0;
+    formData.department = '';
+    formData.departmentId = 0;
+    fetchDepartments(formData.hospitalId);
 };
 
 // 科室选项列表
@@ -305,27 +334,21 @@ const departmentOptions = [
 
 // 查询过滤科室
 const queryDepartments = (queryString: string, callback: (suggestions: any[]) => void) => {
-    console.log("查询科室，输入字符:", queryString);
-    
-    // 如果查询字符串为空，返回所有科室
+    const source = departmentDict.value.length > 0 ? departmentDict.value : departmentOptions;
     if (!queryString) {
-        console.log("返回所有科室");
-        callback(departmentOptions);
+        callback(source);
         return;
     }
-    
-    // 过滤科室名称，支持单个字符匹配
-    const results = departmentOptions.filter(
+    const results = source.filter(
         (dept) => dept.value.toLowerCase().includes(queryString.toLowerCase())
     );
-    
-    console.log("过滤后的科室数量:", results.length);
     callback(results);
 };
 
 // 选择科室处理
 const handleDepartmentSelect = (item: any) => {
     formData.department = item.value;
+    formData.departmentId = item.id || 0;
 };
 
 // 在输入框获得焦点时也尝试加载数据
@@ -444,9 +467,8 @@ const filterDoctors = (queryString: string, callback: (suggestions: any[]) => vo
 
 // 选择医生处理
 const handleDoctorSelect = (item: any) => {
-    
     formData.doctorName = item.value;
-    console.log('已选择医生:', item);
+    formData.doctorId = item.id || 0;
 };
 
 // 格式化时间戳为本地时间字符串
@@ -658,14 +680,16 @@ const confirmAppointment = async () => {
         // 确保日期格式正确
         const timestamp = new Date(formData.createTime).getTime();
         
-        const response = await createAppointment(
-            formData.patientName,
-            formData.doctorName,
-            formData.hospitalName,
-            formData.department,
-            formData.remark,
-            timestamp
-        );
+        const response = await createAppointment({
+            doctorId: formData.doctorId || undefined,
+            doctorName: formData.doctorName,
+            hospitalId: formData.hospitalId || undefined,
+            hospitalName: formData.hospitalName,
+            departmentId: formData.departmentId || undefined,
+            department: formData.department,
+            remark: formData.remark,
+            createdAt: timestamp
+        });
         
         if (response && response.code === 200) {
             ElMessage.success("挂号预约成功");
@@ -816,7 +840,7 @@ const handleBatchDelete = () => {
 
 onMounted(() => {
     getAppointment();
-  
+    fetchHospitals();
 });
 
 const deleteAppointment = async (row: any) => {

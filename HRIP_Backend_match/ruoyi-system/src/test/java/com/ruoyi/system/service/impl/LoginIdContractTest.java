@@ -60,6 +60,13 @@ class LoginIdContractTest {
         setField(blockService, "profileMapper", mock(com.ruoyi.system.mapper.MedicalUserProfileMapper.class));
         setField(blockService, "identityService", mock(com.ruoyi.system.service.IMedicalIdentityService.class));
         setField(blockService, "verificationCodeService", mock(com.ruoyi.system.service.VerificationCodeService.class));
+        setField(blockService, "sysUserMapper", mock(com.ruoyi.system.mapper.SysUserMapper.class));
+        setField(blockService, "appointmentsMapper", mock(com.ruoyi.system.mapper.AppointmentsMapper.class));
+        setField(blockService, "medicalRecordMapper", mock(com.ruoyi.system.mapper.MedicalRecordMapper.class));
+        setField(blockService, "hospitalMapper", mock(com.ruoyi.system.mapper.HospitalMapper.class));
+        setField(blockService, "departmentMapper", mock(com.ruoyi.system.mapper.DepartmentMapper.class));
+        setField(blockService, "authorizationMapper", mock(com.ruoyi.system.mapper.MedicalRecordAuthorizationMapper.class));
+        setField(blockService, "versionMapper", mock(com.ruoyi.system.mapper.MedicalRecordVersionMapper.class));
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

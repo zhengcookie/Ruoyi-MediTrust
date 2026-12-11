@@ -41,6 +41,11 @@ public interface InfoMapper {
     public List<Info> selectInfoByNames(@Param("names") java.util.List<String> names);
 
     /**
+     * 按 ID 集合查询账号（T2 起名单/归属一律走 ID）。
+     */
+    public List<Info> selectInfoByIds(@Param("ids") java.util.List<Long> ids);
+
+    /**
      * 新增用户信息
      *
      * @param info 用户信息

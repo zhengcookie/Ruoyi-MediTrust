@@ -51,6 +51,13 @@ class PasswordMigrationTest {
         set(svc, "profileMapper", Mockito.mock(com.ruoyi.system.mapper.MedicalUserProfileMapper.class));
         set(svc, "identityService", Mockito.mock(com.ruoyi.system.service.IMedicalIdentityService.class));
         set(svc, "verificationCodeService", Mockito.mock(com.ruoyi.system.service.VerificationCodeService.class));
+        set(svc, "sysUserMapper", Mockito.mock(com.ruoyi.system.mapper.SysUserMapper.class));
+        set(svc, "appointmentsMapper", Mockito.mock(com.ruoyi.system.mapper.AppointmentsMapper.class));
+        set(svc, "medicalRecordMapper", Mockito.mock(com.ruoyi.system.mapper.MedicalRecordMapper.class));
+        set(svc, "hospitalMapper", Mockito.mock(com.ruoyi.system.mapper.HospitalMapper.class));
+        set(svc, "departmentMapper", Mockito.mock(com.ruoyi.system.mapper.DepartmentMapper.class));
+        set(svc, "authorizationMapper", Mockito.mock(com.ruoyi.system.mapper.MedicalRecordAuthorizationMapper.class));
+        set(svc, "versionMapper", Mockito.mock(com.ruoyi.system.mapper.MedicalRecordVersionMapper.class));
     }
 
     private static void set(Object t, String f, Object v) throws Exception {

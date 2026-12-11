@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.MedicalRecordAuthorizationMapper">
+    <resultMap type="com.ruoyi.system.domain.MedicalRecordAuthorization" id="AuthorizationResult">
+        <id property="id" column="id"/>
+        <result property="recordId" column="record_id"/>
+        <result property="patientId" column="patient_id"/>
+        <result property="doctorId" column="doctor_id"/>
+        <result property="grantedBy" column="granted_by"/>
+        <result property="grantedAt" column="granted_at"/>
+        <result property="expiresAt" column="expires_at"/>
+        <result property="revokedAt" column="revoked_at"/>
+        <result property="status" column="status"/>
+        <result property="reason" column="reason"/>
+    </resultMap>
+
+    <sql id="selectAuthorizationVo">
+        select id, record_id, patient_id, doctor_id, granted_by, granted_at, expires_at, revoked_at, status, reason
+        from medical_record_authorization
+    </sql>
+
+    <select id="selectActive" resultMap="AuthorizationResult">
+        <include refid="selectAuthorizationVo"/>
+        where record_id = #{recordId} and doctor_id = #{doctorId}
+          and status = 'ACTIVE' and (expires_at is null or expires_at > sysdate())
+        limit 1
+    </select>
+
+    <select id="selectByRecord" parameterType="Long" resultMap="AuthorizationResult">
+        <include refid="selectAuthorizationVo"/>
+        where record_id = #{recordId}
+        order by granted_at desc
+    </select>
+
+    <select id="selectAuthorizedRecordIds" parameterType="Long" resultType="Long">
+        select distinct record_id from medical_record_authorization
+        where doctor_id = #{doctorId} and status = 'ACTIVE' and (expires_at is null or expires_at > sysdate())
+    </select>
+
+    <insert id="insertAuthorization" parameterType="com.ruoyi.system.domain.MedicalRecordAuthorization" useGeneratedKeys="true" keyProperty="id">
+        insert into medical_record_authorization
+            (record_id, patient_id, doctor_id, granted_by, expires_at, status, reason)
+        values
+            (#{recordId}, #{patientId}, #{doctorId}, #{grantedBy}, #{expiresAt}, ifnull(#{status}, 'ACTIVE'), #{reason})
+    </insert>
+
+    <update id="updateAuthorization" parameterType="com.ruoyi.system.domain.MedicalRecordAuthorization">
+        update medical_record_authorization
+        <set>
+            <if test="expiresAt != null">expires_at = #{expiresAt},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="reason != null">reason = #{reason},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <update id="revoke">
+        update medical_record_authorization
+        set status = 'REVOKED', revoked_at = sysdate()
+        where record_id = #{recordId} and doctor_id = #{doctorId} and status = 'ACTIVE'
+    </update>
+</mapper>

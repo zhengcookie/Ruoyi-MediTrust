@@ -1,0 +1,274 @@
+package com.ruoyi.system.service.impl;
+
+import com.alibaba.fastjson2.JSONObject;
+import com.ruoyi.system.domain.Appointments;
+import com.ruoyi.system.domain.Info;
+import com.ruoyi.system.domain.MedicalRecord;
+import com.ruoyi.system.domain.MedicalUserProfile;
+import com.ruoyi.system.mapper.AppointmentsMapper;
+import com.ruoyi.system.mapper.DepartmentMapper;
+import com.ruoyi.system.mapper.HospitalMapper;
+import com.ruoyi.system.mapper.InfoMapper;
+import com.ruoyi.system.mapper.MedicalRecordAuthorizationMapper;
+import com.ruoyi.system.mapper.MedicalRecordMapper;
+import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
+import com.ruoyi.system.mapper.MedicalUserProfileMapper;
+import com.ruoyi.system.mapper.SysUserMapper;
+import com.ruoyi.system.service.IMedicalIdentityService;
+import com.ruoyi.system.service.MedicalAuditService;
+import com.ruoyi.system.service.VerificationCodeService;
+import org.fisco.bcos.sdk.client.Client;
+import org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.lang.reflect.Field;
+import java.math.BigInteger;
+import java.util.Collections;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * T2 不变量：稳定 ID + 状态机 + 版本轨迹 + 显式授权。
+ *
+ * <p>这些断言锁住「谁的数据归谁」不再依赖姓名：
+ * 同名用户、改名、客户端伪造 ID 都不应改变归属判定结果。
+ */
+@ExtendWith(MockitoExtension.class)
+class T2MedicalModelTest {
+
+    @Mock private InfoMapper infoMapper;
+    @Mock private AppointmentsMapper appointmentsMapper;
+    @Mock private MedicalRecordMapper medicalRecordMapper;
+    @Mock private MedicalUserProfileMapper profileMapper;
+    @Mock private SysUserMapper sysUserMapper;
+    @Mock private IMedicalIdentityService identityService;
+    @Mock private VerificationCodeService verificationCodeService;
+    @Mock private MedicalAuditService auditService;
+    @Mock private HospitalMapper hospitalMapper;
+    @Mock private DepartmentMapper departmentMapper;
+    @Mock private MedicalRecordAuthorizationMapper authorizationMapper;
+    @Mock private MedicalRecordVersionMapper versionMapper;
+    @Mock private Client client;
+    @Mock private CryptoKeyPair cryptoKeyPair;
+
+    private BlockServiceImpl svc;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        svc = new BlockServiceImpl();
+        set("infoMapper", infoMapper);
+        set("appointmentsMapper", appointmentsMapper);
+        set("medicalRecordMapper", medicalRecordMapper);
+        set("profileMapper", profileMapper);
+        set("sysUserMapper", sysUserMapper);
+        set("identityService", identityService);
+        set("verificationCodeService", verificationCodeService);
+        set("auditService", auditService);
+        set("hospitalMapper", hospitalMapper);
+        set("departmentMapper", departmentMapper);
+        set("authorizationMapper", authorizationMapper);
+        set("versionMapper", versionMapper);
+        set("client", client);
+        set("cryptoKeyPair", cryptoKeyPair);
+        set("contractAddress", "0x0");
+    }
+
+    private void set(String name, Object value) throws Exception {
+        Field field = BlockServiceImpl.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(svc, value);
+    }
+
+    private MedicalUserProfile profile(long infoId, String role, String realName) {
+        MedicalUserProfile p = new MedicalUserProfile();
+        p.setSysUserId(7L);
+        p.setInfoId(infoId);
+        p.setMedicalRole(role);
+        p.setRealName(realName);
+        p.setStatus("0");
+        return p;
+    }
+
+    private Info account(long id, String name, int userType) {
+        Info info = new Info();
+        info.setId(id);
+        info.setName(name);
+        info.setUserType(BigInteger.valueOf(userType));
+        return info;
+    }
+
+    @Test
+    @DisplayName("挂号：患者身份与 ID 由服务端强制，客户端传的 patientId 被忽略")
+    void patientAppointmentForcesSelfIdentity() {
+        when(identityService.currentProfile()).thenReturn(profile(3L, "patient", "张三"));
+        when(infoMapper.selectInfoById(5L)).thenReturn(account(5L, "李医生", 2));
+        when(infoMapper.selectInfoById(3L)).thenReturn(account(3L, "张三", 1));
+        com.ruoyi.system.domain.Hospital hospital = new com.ruoyi.system.domain.Hospital();
+        hospital.setId(10L);
+        hospital.setHospitalName("第一医院");
+        when(hospitalMapper.selectByName("第一医院")).thenReturn(hospital);
+        com.ruoyi.system.domain.Department department = new com.ruoyi.system.domain.Department();
+        department.setId(20L);
+        department.setHospitalId(10L);
+        department.setDepartmentName("内科");
+        when(departmentMapper.selectByHospitalAndName(10L, "内科")).thenReturn(department);
+
+        Appointments request = new Appointments();
+        request.setPatientId(999L);
+        request.setPatientName("冒充者");
+        request.setDoctorId(5L);
+        request.setHospitalName("第一医院");
+        request.setDepartment("内科");
+
+        JSONObject out = svc.createAppointment(request);
+
+        assertEquals(200, out.getIntValue("code"), "实际: " + out);
+        verify(appointmentsMapper).insertAppointment(argThat(a ->
+                Long.valueOf(3L).equals(a.getPatientId())
+                        && "张三".equals(a.getPatientName())
+                        && Long.valueOf(5L).equals(a.getDoctorId())
+                        && Long.valueOf(10L).equals(a.getHospitalId())
+                        && Long.valueOf(20L).equals(a.getDepartmentId())
+                        && Appointments.STATUS_SCHEDULED.equals(a.getStatus())));
+    }
+
+    @Test
+    @DisplayName("挂号：医生 ID 指向非医生账号时拒绝")
+    void appointmentRejectsNonDoctorTarget() {
+        when(identityService.currentProfile()).thenReturn(profile(3L, "patient", "张三"));
+        when(infoMapper.selectInfoById(3L)).thenReturn(account(3L, "张三", 1));
+        when(infoMapper.selectInfoById(9L)).thenReturn(account(9L, "其实是患者", 1));
+
+        Appointments request = new Appointments();
+        request.setDoctorId(9L);
+        request.setHospitalName("第一医院");
+        request.setDepartment("内科");
+
+        JSONObject out = svc.createAppointment(request);
+
+        assertEquals(400, out.getIntValue("code"), "实际: " + out);
+        verify(appointmentsMapper, never()).insertAppointment(any());
+    }
+
+    @Test
+    @DisplayName("病历：必须绑定本人预约，归属取预约快照，初始为 DRAFT 且写 CREATE 版本")
+    void createRecordUsesAppointmentOwnership() {
+        when(identityService.currentProfile()).thenReturn(profile(5L, "doctor", "李医生"));
+        Appointments appointment = new Appointments();
+        appointment.setId(11L);
+        appointment.setPatientId(3L);
+        appointment.setDoctorId(5L);
+        appointment.setPatientName("张三");
+        appointment.setDoctorName("李医生");
+        appointment.setHospitalId(10L);
+        appointment.setDepartmentId(20L);
+        appointment.setHospitalName("第一医院");
+        appointment.setDepartment("内科");
+        appointment.setStatus(Appointments.STATUS_SCHEDULED);
+        when(appointmentsMapper.selectAppointmentById(11L)).thenReturn(appointment);
+        when(medicalRecordMapper.selectByAppointmentId(11L)).thenReturn(null);
+        org.mockito.Mockito.doAnswer(inv -> {
+            MedicalRecord r = inv.getArgument(0);
+            r.setId(100L);
+            return 1;
+        }).when(medicalRecordMapper).insertMedicalRecord(any());
+
+        MedicalRecord request = new MedicalRecord();
+        request.setAppointmentId(11L);
+        request.setPatientId(999L);
+        request.setDoctorId(999L);
+        request.setCurrentMedicalHistory("主诉头痛");
+
+        JSONObject out = svc.createMedicalRecord(request);
+
+        assertEquals(200, out.getIntValue("code"), "实际: " + out);
+        verify(medicalRecordMapper).insertMedicalRecord(argThat(r ->
+                Long.valueOf(3L).equals(r.getPatientId())
+                        && Long.valueOf(5L).equals(r.getDoctorId())
+                        && Long.valueOf(10L).equals(r.getHospitalId())
+                        && MedicalRecord.STATUS_DRAFT.equals(r.getStatus())
+                        && Integer.valueOf(1).equals(r.getVersionNo())));
+        verify(versionMapper).insertVersion(argThat(v ->
+                Long.valueOf(100L).equals(v.getRecordId())
+                        && Integer.valueOf(1).equals(v.getVersionNo())
+                        && "CREATE".equals(v.getChangeType())
+                        && v.getSnapshot() != null
+                        && v.getSnapshot().contains("主诉头痛")));
+    }
+
+    @Test
+    @DisplayName("病历：已完成（COMPLETED）不可再编辑，版本不可被覆盖")
+    void completedRecordIsImmutable() {
+        when(identityService.currentProfile()).thenReturn(profile(5L, "doctor", "李医生"));
+        MedicalRecord existing = new MedicalRecord();
+        existing.setId(100L);
+        existing.setPatientId(3L);
+        existing.setDoctorId(5L);
+        existing.setStatus(MedicalRecord.STATUS_COMPLETED);
+        existing.setVersionNo(2);
+        when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(existing);
+
+        MedicalRecord patch = new MedicalRecord();
+        patch.setId(100L);
+        patch.setCurrentMedicalHistory("篡改");
+
+        JSONObject out = svc.updateMedicalRecord(patch);
+
+        assertEquals(403, out.getIntValue("code"), "实际: " + out);
+        verify(medicalRecordMapper, never()).updateMedicalRecord(any());
+    }
+
+    @Test
+    @DisplayName("授权：患者本人可授权医生并设置有效期")
+    void patientCanGrantDoctor() {
+        when(identityService.currentProfile()).thenReturn(profile(3L, "patient", "张三"));
+        MedicalRecord record = new MedicalRecord();
+        record.setId(100L);
+        record.setPatientId(3L);
+        record.setDoctorId(5L);
+        when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(record);
+        when(infoMapper.selectInfoById(7L)).thenReturn(account(7L, "王医生", 2));
+        when(authorizationMapper.selectByRecord(100L)).thenReturn(Collections.emptyList());
+
+        JSONObject out = svc.authorizeMedicalRecord(100L, 7L, 24, "会诊");
+
+        assertEquals(200, out.getIntValue("code"), "实际: " + out);
+        assertNotNull(out.get("expiresAt"));
+        verify(authorizationMapper).insertAuthorization(argThat(a ->
+                Long.valueOf(100L).equals(a.getRecordId())
+                        && Long.valueOf(3L).equals(a.getPatientId())
+                        && Long.valueOf(7L).equals(a.getDoctorId())
+                        && "ACTIVE".equals(a.getStatus())
+                        && a.getExpiresAt() != null));
+    }
+
+    @Test
+    @DisplayName("授权：非本人病历不能授权；管理员看不到版本轨迹")
+    void nonOwnerCannotGrantAndAdminCannotReadVersions() {
+        when(identityService.currentProfile()).thenReturn(profile(4L, "patient", "李四"));
+        MedicalRecord record = new MedicalRecord();
+        record.setId(100L);
+        record.setPatientId(3L);
+        record.setDoctorId(5L);
+        when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(record);
+
+        JSONObject out = svc.authorizeMedicalRecord(100L, 7L, null, null);
+        assertEquals(403, out.getIntValue("code"), "实际: " + out);
+        verify(authorizationMapper, never()).insertAuthorization(any());
+
+        when(identityService.currentProfile()).thenReturn(profile(1L, "admin", "管理员"));
+        assertEquals(0, svc.getMedicalRecordVersions(100L).size());
+        verify(versionMapper, never()).selectByRecord(any());
+    }
+}

@@ -5,17 +5,27 @@
 <mapper namespace="com.ruoyi.system.mapper.AppointmentsMapper">
 
     <resultMap type="com.ruoyi.system.domain.Appointments" id="AppointmentResult">
-        <result property="id" column="id"/>
+        <id property="id" column="id"/>
+        <result property="patientId" column="patient_id"/>
+        <result property="doctorId" column="doctor_id"/>
+        <result property="hospitalId" column="hospital_id"/>
+        <result property="departmentId" column="department_id"/>
         <result property="patientName" column="patient_name"/>
         <result property="doctorName" column="doctor_name"/>
         <result property="hospitalName" column="hospital_name"/>
         <result property="department" column="department"/>
         <result property="remark" column="remark"/>
+        <result property="status" column="status"/>
+        <result property="createBy" column="create_by"/>
+        <result property="updateBy" column="update_by"/>
         <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="update_time"/>
     </resultMap>
 
     <sql id="selectAppointmentVo">
-        select id, patient_name, doctor_name, hospital_name, department, remark, created_at
+        select id, patient_id, doctor_id, hospital_id, department_id,
+               patient_name, doctor_name, hospital_name, department, remark, status,
+               create_by, update_by, created_at, update_time
         from appointments
     </sql>
 
@@ -34,7 +44,9 @@
             <if test="department != null and department != ''">
                 AND department = #{department}
             </if>
-
+            <if test="status != null and status != ''">
+                AND status = #{status}
+            </if>
         </where>
     </select>
 
@@ -43,7 +55,7 @@
         where id = #{id}
     </select>
 
-    <!-- 精确匹配：鉴权路径专用，绝不能用 like，否则姓名包含关系会串数据 -->
+    <!-- 精确匹配：仅历史展示/回填排查使用，鉴权路径必须走 ID -->
     <select id="selectAppointmentsByPatientExact" parameterType="String" resultMap="AppointmentResult">
         <include refid="selectAppointmentVo"/>
         where patient_name = #{patientName}
@@ -56,38 +68,68 @@
         order by created_at desc
     </select>
 
-    <!-- 医生责任范围内的患者姓名（去重） -->
     <select id="selectPatientNamesByDoctor" parameterType="String" resultType="String">
         select distinct patient_name from appointments
         where doctor_name = #{doctorName}
         order by patient_name
     </select>
 
+    <select id="selectAppointmentsByPatientId" parameterType="Long" resultMap="AppointmentResult">
+        <include refid="selectAppointmentVo"/>
+        where patient_id = #{patientId}
+        order by created_at desc
+    </select>
+
+    <select id="selectAppointmentsByDoctorId" parameterType="Long" resultMap="AppointmentResult">
+        <include refid="selectAppointmentVo"/>
+        where doctor_id = #{doctorId}
+        order by created_at desc
+    </select>
+
+    <select id="selectPatientIdsByDoctor" parameterType="Long" resultType="Long">
+        select distinct patient_id from appointments
+        where doctor_id = #{doctorId} and patient_id is not null
+        order by patient_id
+    </select>
+
+    <select id="selectAppointmentsByPatientAndDoctor" resultMap="AppointmentResult">
+        <include refid="selectAppointmentVo"/>
+        where patient_id = #{patientId} and doctor_id = #{doctorId} and status &lt;&gt; 'CANCELLED'
+        order by created_at desc
+    </select>
+
     <insert id="insertAppointment" parameterType="com.ruoyi.system.domain.Appointments" useGeneratedKeys="true" keyProperty="id">
         insert into appointments (
-        patient_name,
-        doctor_name,
-        hospital_name,
-        department,
-        <if test="remark != null">remark,</if>
-        created_at
+            patient_id, doctor_id, hospital_id, department_id,
+            patient_name, doctor_name, hospital_name, department, remark,
+            status, create_by, update_by, created_at, update_time
         ) values (
-        #{patientName},
-        #{doctorName},
-        #{hospitalName},
-        #{department},
-        <if test="remark != null">#{remark},</if>
-        sysdate()
+            #{patientId}, #{doctorId}, #{hospitalId}, #{departmentId},
+            #{patientName}, #{doctorName}, #{hospitalName}, #{department}, #{remark},
+            ifnull(#{status}, 'SCHEDULED'), #{createBy}, #{updateBy}, sysdate(), sysdate()
         )
     </insert>
 
     <update id="updateAppointment" parameterType="com.ruoyi.system.domain.Appointments">
         update appointments
         <set>
+            <if test="hospitalId != null">hospital_id = #{hospitalId},</if>
+            <if test="departmentId != null">department_id = #{departmentId},</if>
             <if test="hospitalName != null">hospital_name = #{hospitalName},</if>
             <if test="department != null">department = #{department},</if>
-            <if test="remark != null">remark = #{remark}</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = sysdate()
         </set>
+        where id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        update appointments
+        set status = #{status},
+            update_by = #{updateBy},
+            update_time = sysdate()
         where id = #{id}
     </update>
 
@@ -105,5 +147,9 @@
     <select id="checkAppointmentUnique" parameterType="com.ruoyi.system.domain.Appointments" resultMap="AppointmentResult">
         <include refid="selectAppointmentVo"/>
         where patient_name = #{patientName} and doctor_name = #{doctorName} limit 1
+    </select>
+
+    <select id="countAll" resultType="int">
+        select count(1) from appointments
     </select>
 </mapper>

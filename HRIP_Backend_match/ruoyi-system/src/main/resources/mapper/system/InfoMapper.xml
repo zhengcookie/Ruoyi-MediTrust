@@ -55,6 +55,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </foreach>
     </select>
 
+    <!-- T2：按 ID 集合取账号，名单/责任范围不再用姓名做关联 -->
+    <select id="selectInfoByIds" resultMap="InfoResult">
+        <include refid="selectInfoVo"/>
+        where id in
+        <foreach item="id" collection="ids" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
     <select id="selectInfoById" parameterType="Long" resultMap="InfoResult">
         <include refid="selectInfoVo"/>
         where id = #{id}

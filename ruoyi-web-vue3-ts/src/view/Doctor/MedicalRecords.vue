@@ -47,6 +47,23 @@
         <el-dialog v-model="dialogVisible" :title="dialogTitle" width="60%" @close="closeDialog">
             <el-form :model="recordForm" :rules="rules" ref="recordFormRef">
                 <el-descriptions :column="2" border>
+                    <el-descriptions-item label="关联预约" v-if="dialogTitle === '填写病历'">
+                        <el-select
+                            v-model="recordForm.appointmentId"
+                            placeholder="请选择本次就诊的预约"
+                            filterable
+                            :loading="appointmentsLoading"
+                            style="width: 100%"
+                            @change="handleAppointmentSelect"
+                        >
+                            <el-option
+                                v-for="item in appointmentOptions"
+                                :key="item.appointmentId"
+                                :label="`#${item.appointmentId} ${item.patientName} · ${item.hospitalName}`"
+                                :value="item.appointmentId"
+                            />
+                        </el-select>
+                    </el-descriptions-item>
                     <el-descriptions-item label="病历编号" v-if="dialogTitle !== '填写病历'">
                         <el-input v-model="recordForm.recordId" :disabled="true" />
                     </el-descriptions-item>
@@ -57,7 +74,7 @@
                             placeholder="请输入患者姓名"
                             :trigger-on-focus="true"
                             clearable
-                            :disabled="viewOnly"
+                            :disabled="viewOnly || dialogTitle === '填写病历'"
                             @select="handlePatientSelect"
                             @focus="onPatientInputFocus"
                         ></el-autocomplete>
@@ -69,7 +86,7 @@
                             :fetch-suggestions="queryHospitals"
                             placeholder="请输入或选择医院"
                             clearable
-                            :disabled="viewOnly"
+                            :disabled="viewOnly || dialogTitle === '填写病历'"
                             @select="handleHospitalSelect"
                         ></el-autocomplete>
                     </el-descriptions-item>
@@ -79,12 +96,12 @@
                             :fetch-suggestions="queryDepartments"
                             placeholder="请输入或选择科室"
                             clearable
-                            :disabled="viewOnly"
+                            :disabled="viewOnly || dialogTitle === '填写病历'"
                             @select="handleDepartmentSelect"
                         ></el-autocomplete>
                     </el-descriptions-item>
                     <el-descriptions-item label="医生姓名">
-                        <el-input v-model="recordForm.doctorName" :disabled="viewOnly" />
+                        <el-input v-model="recordForm.doctorName" :disabled="viewOnly || dialogTitle === '填写病历'" />
                     </el-descriptions-item>
 
                     <el-descriptions-item label="挂号信息">
@@ -142,7 +159,7 @@
 import { ref, reactive, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance } from 'element-plus';
-import {getMedicalRecordByIdentityNumber, getMedicalRecordList, completeMedicalRecord, createMedicalRecord, updateMedicalRecord, deleteMedicalRecord, getAllPatientsName } from "../../api/medical";
+import {getMedicalRecordByIdentityNumber, getMedicalRecordList, completeMedicalRecord, createMedicalRecord, updateMedicalRecord, deleteMedicalRecord, getAllPatientsName, getAppointmentsList } from "../../api/medical";
 
 const searchText = ref('')
 const dialogVisible = ref(false)
@@ -159,6 +176,7 @@ const isDeleting = ref(false)
 // Define recordForm as a reactive object
 const recordForm = reactive({
     recordId: 0,
+    appointmentId: 0,
     patientName: '',
     doctorName: '',
     hospitalName: '',
@@ -172,6 +190,42 @@ const recordForm = reactive({
 
 const recordFormRef = ref<FormInstance>();
 const userId = parseInt(localStorage.getItem("userId") || "0");
+
+// 可写入病历的预约（T2：病历必须绑定一次真实预约，归属由预约快照决定）
+interface AppointmentOption {
+    appointmentId: number;
+    patientName: string;
+    doctorName: string;
+    hospitalName: string;
+    department: string;
+    status: string;
+}
+const appointmentOptions = ref<AppointmentOption[]>([]);
+const appointmentsLoading = ref(false);
+
+const fetchAppointmentOptions = async () => {
+    appointmentsLoading.value = true;
+    try {
+        const list = await getAppointmentsList();
+        appointmentOptions.value = (Array.isArray(list) ? list : []).filter(
+            (item: any) => item.status !== 'CANCELLED' && item.status !== 'COMPLETED'
+        );
+    } catch (error) {
+        console.error('获取可关联预约失败', error);
+        appointmentOptions.value = [];
+    } finally {
+        appointmentsLoading.value = false;
+    }
+};
+
+const handleAppointmentSelect = (appointmentId: number) => {
+    const target = appointmentOptions.value.find(item => item.appointmentId === appointmentId);
+    if (!target) return;
+    recordForm.patientName = target.patientName;
+    recordForm.doctorName = target.doctorName;
+    recordForm.hospitalName = target.hospitalName;
+    recordForm.department = target.department;
+};
 
 // 添加当前流动的时间
 const currentDateTime = ref('');
@@ -473,6 +527,8 @@ const completeRecord = (row: any) => {
 
 const openFillInDialog = () => {
     resetRecordForm();
+    appointmentOptions.value = [];
+    fetchAppointmentOptions();
     dialogTitle.value = '填写病历';
     viewOnly.value = false;
     dialogVisible.value = true;
@@ -520,17 +576,16 @@ const saveRecord = async () => {
                 const currentTimestamp = Date.now();
 
                 if (dialogTitle.value === "填写病历") {
-                    // 创建新病历，使用当前时间戳
-                    recordForm.createdAt = currentTimestamp;
+                    if (!recordForm.appointmentId) {
+                        ElMessage.warning('请先选择要关联的就诊预约');
+                        return;
+                    }
+                    // 归属与机构快照由后端从预约读取，这里只提交预约 ID 与临床内容
                     const response = await createMedicalRecord(
-                        recordForm.patientName,
-                        recordForm.doctorName,
-                        recordForm.hospitalName,
-                        recordForm.department,
+                        recordForm.appointmentId,
                         recordForm.registrationInfo,
                         recordForm.pastMedicalHistory,
-                        recordForm.currentMedicalHistory,
-                        currentTimestamp // 发送时间戳到后端
+                        recordForm.currentMedicalHistory
                     );
                     console.log('创建病历响应:', response); // 查看响应结构
 
@@ -540,7 +595,7 @@ const saveRecord = async () => {
                         getMedicalRecord();
                         resetRecordForm();
                     } else {
-                        ElMessage.error("病历填写失败");
+                        ElMessage.error((response && response.msg) || "病历填写失败");
                     }
                 } else {
                     // 更新现有病历，使用当前时间戳
@@ -662,6 +717,7 @@ const resetRecordForm = () => {
     // Reset form fields
     Object.assign(recordForm, {
         recordId: '',
+        appointmentId: 0,
         patientName: '',
         doctorName: localStorage.getItem("name") || '', // 默认为当前登录医生
         hospitalName: '',

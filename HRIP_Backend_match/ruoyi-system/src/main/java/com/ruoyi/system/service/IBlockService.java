@@ -8,6 +8,8 @@ import org.springframework.http.ResponseEntity;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.system.domain.Appointments;
+import com.ruoyi.system.domain.Department;
+import com.ruoyi.system.domain.Hospital;
 import com.ruoyi.system.domain.Info;
 import com.ruoyi.system.domain.MedicalRecord;
 
@@ -77,4 +79,34 @@ public interface IBlockService {
     JSONObject isCompleteMedicalRecord(BigInteger recordId);
 
     JSONObject isCompletedAppointment(BigInteger appointmentId);
+
+    // ------------------------------------------------------------------
+    // T2：机构/科室字典（稳定 ID 来源）
+    // ------------------------------------------------------------------
+
+    List<JSONObject> getHospitals();
+
+    List<JSONObject> getDepartments(Long hospitalId);
+
+    /** 新增医院（管理员） */
+    JSONObject createHospital(Hospital hospital);
+
+    /** 新增科室（管理员；科室归属医院必须存在） */
+    JSONObject createDepartment(Department department);
+
+    // ------------------------------------------------------------------
+    // T2：病历显式授权与版本留痕
+    // ------------------------------------------------------------------
+
+    /** 患者把自己的病历授权给指定医生（默认仅治疗关系医生可见） */
+    JSONObject authorizeMedicalRecord(Long recordId, Long doctorId, Integer expiresInHours, String reason);
+
+    /** 患者撤销授权 */
+    JSONObject revokeMedicalRecordAuthorization(Long recordId, Long doctorId);
+
+    /** 查看某条病历的授权记录（患者本人或该病历主治医生） */
+    List<JSONObject> getMedicalRecordAuthorizations(Long recordId);
+
+    /** 某条病历的版本轨迹（患者本人、主治医生或获授权医生） */
+    List<JSONObject> getMedicalRecordVersions(Long recordId);
 }

@@ -7,8 +7,12 @@ import com.ruoyi.system.domain.Info;
 import com.ruoyi.system.domain.MedicalRecord;
 import com.ruoyi.system.domain.MedicalUserProfile;
 import com.ruoyi.system.mapper.AppointmentsMapper;
+import com.ruoyi.system.mapper.DepartmentMapper;
+import com.ruoyi.system.mapper.HospitalMapper;
 import com.ruoyi.system.mapper.InfoMapper;
+import com.ruoyi.system.mapper.MedicalRecordAuthorizationMapper;
 import com.ruoyi.system.mapper.MedicalRecordMapper;
+import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
 import com.ruoyi.system.service.IMedicalIdentityService;
@@ -63,6 +67,10 @@ class T1AccessControlTest {
     @Mock private IMedicalIdentityService identityService;
     @Mock private VerificationCodeService verificationCodeService;
     @Mock private MedicalAuditService auditService;
+    @Mock private HospitalMapper hospitalMapper;
+    @Mock private DepartmentMapper departmentMapper;
+    @Mock private MedicalRecordAuthorizationMapper authorizationMapper;
+    @Mock private MedicalRecordVersionMapper versionMapper;
     @Mock private Client client;
     @Mock private CryptoKeyPair cryptoKeyPair;
 
@@ -80,6 +88,10 @@ class T1AccessControlTest {
         set("identityService", identityService);
         set("verificationCodeService", verificationCodeService);
         set("auditService", auditService);
+        set("hospitalMapper", hospitalMapper);
+        set("departmentMapper", departmentMapper);
+        set("authorizationMapper", authorizationMapper);
+        set("versionMapper", versionMapper);
         set("client", client);
         set("cryptoKeyPair", cryptoKeyPair);
         set("contractAddress", "0x0");
@@ -170,9 +182,11 @@ class T1AccessControlTest {
         when(identityService.currentProfile()).thenReturn(me);
         MedicalRecord others = new MedicalRecord();
         others.setId(9L);
+        others.setPatientId(100L);
+        others.setDoctorId(5L);
         others.setPatientName("李四");
         others.setDoctorName("李医生");
-        when(medicalRecordMapper.selectMedicalRecordById(9)).thenReturn(others);
+        when(medicalRecordMapper.selectMedicalRecordById(9L)).thenReturn(others);
 
         JSONObject out = svc.getMedicalRecordByIdentityNumber(BigInteger.valueOf(9));
 
@@ -185,11 +199,11 @@ class T1AccessControlTest {
     void appointmentListUsesTokenIdentity() {
         MedicalUserProfile me = profile(3L, "patient", "张三");
         when(identityService.currentProfile()).thenReturn(me);
-        when(appointmentsMapper.selectAppointmentsByPatientExact("张三")).thenReturn(Collections.emptyList());
+        when(appointmentsMapper.selectAppointmentsByPatientId(3L)).thenReturn(Collections.emptyList());
 
         svc.getAppointmentsList();
 
-        verify(appointmentsMapper).selectAppointmentsByPatientExact("张三");
+        verify(appointmentsMapper).selectAppointmentsByPatientId(3L);
         verify(appointmentsMapper, never()).selectAppointmentList(any());
     }
 
@@ -200,6 +214,8 @@ class T1AccessControlTest {
         when(identityService.currentProfile()).thenReturn(me);
         Appointments appointment = new Appointments();
         appointment.setId(11L);
+        appointment.setPatientId(3L);
+        appointment.setDoctorId(66L);
         appointment.setPatientName("张三");
         appointment.setDoctorName("王医生");
         when(appointmentsMapper.selectAppointmentById(11L)).thenReturn(appointment);

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.HospitalMapper">
+    <resultMap type="com.ruoyi.system.domain.Hospital" id="HospitalResult">
+        <id property="id" column="id"/>
+        <result property="hospitalName" column="hospital_name"/>
+        <result property="hospitalCode" column="hospital_code"/>
+        <result property="status" column="status"/>
+        <result property="sortNo" column="sort_no"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="selectHospitalVo">
+        select id, hospital_name, hospital_code, status, sort_no, create_by, create_time, update_by, update_time
+        from med_hospital
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="HospitalResult">
+        <include refid="selectHospitalVo"/> where id = #{id}
+    </select>
+
+    <select id="selectByName" parameterType="String" resultMap="HospitalResult">
+        <include refid="selectHospitalVo"/> where hospital_name = #{hospitalName} limit 1
+    </select>
+
+    <select id="selectAll" resultMap="HospitalResult">
+        <include refid="selectHospitalVo"/>
+        where status = '0'
+        order by sort_no, id
+    </select>
+
+    <insert id="insertHospital" parameterType="com.ruoyi.system.domain.Hospital" useGeneratedKeys="true" keyProperty="id">
+        insert into med_hospital (hospital_name, hospital_code, status, sort_no)
+        values (#{hospitalName}, #{hospitalCode}, ifnull(#{status}, '0'), ifnull(#{sortNo}, 0))
+    </insert>
+
+    <update id="updateHospital" parameterType="com.ruoyi.system.domain.Hospital">
+        update med_hospital
+        <set>
+            <if test="hospitalName != null and hospitalName != ''">hospital_name = #{hospitalName},</if>
+            <if test="hospitalCode != null">hospital_code = #{hospitalCode},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="sortNo != null">sort_no = #{sortNo},</if>
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">
+        delete from med_hospital where id = #{id}
+    </delete>
+</mapper>

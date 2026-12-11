@@ -4,31 +4,40 @@ import java.util.List;
 import com.ruoyi.system.domain.Appointments;
 
 /**
- * 预约信息 数据层
+ * 预约信息 数据层。
  *
- * @author ruoyi
+ * <p>T2 起鉴权按稳定 ID（patient_id / doctor_id）；按姓名的查询仅保留给历史展示与回填排查。
  */
 public interface AppointmentsMapper {
 
-    public Appointments selectAppointmentById(Long id);
-    public List<Appointments> selectAppointmentList(Appointments Appointments);
-    public int insertAppointment(Appointments Appointments);
-    public int updateAppointment(Appointments Appointments);
-    public int deleteAppointmentById(Long id);
-    public int deleteAppointmentByIds(Long[] ids);
-    public int checkAppointmentUnique(Appointments Appointments);
+    Appointments selectAppointmentById(Long id);
+    List<Appointments> selectAppointmentList(Appointments appointments);
+    int insertAppointment(Appointments appointments);
+    int updateAppointment(Appointments appointments);
+    int deleteAppointmentById(Long id);
+    int deleteAppointmentByIds(Long[] ids);
+    int checkAppointmentUnique(Appointments appointments);
 
-    /**
-     * 按患者姓名精确匹配（鉴权用）。
-     *
-     * <p>不能用 {@link #selectAppointmentList} 代替：后者是 LIKE '%x%' 模糊匹配，
-     * 会把「张三」和「张三丰」混在一起，用它做归属过滤等于把别人的预约发给当前用户。
-     */
-    public List<Appointments> selectAppointmentsByPatientExact(String patientName);
+    List<Appointments> selectAppointmentsByPatientExact(String patientName);
+    List<Appointments> selectAppointmentsByDoctorExact(String doctorName);
+    List<String> selectPatientNamesByDoctor(String doctorName);
 
-    /** 按医生姓名精确匹配（鉴权用），理由同上。 */
-    public List<Appointments> selectAppointmentsByDoctorExact(String doctorName);
+    /** 患者本人的预约（ID 精确匹配） */
+    List<Appointments> selectAppointmentsByPatientId(Long patientId);
 
-    /** 该医生责任范围内的患者姓名（去重，用于把患者名单收敛到责任范围）。 */
-    public List<String> selectPatientNamesByDoctor(String doctorName);
+    /** 挂给该医生的预约（ID 精确匹配） */
+    List<Appointments> selectAppointmentsByDoctorId(Long doctorId);
+
+    /** 该医生责任范围内的患者 ID（去重） */
+    List<Long> selectPatientIdsByDoctor(Long doctorId);
+
+    /** 当前医生与该患者的有效预约（用于校验病历来源） */
+    List<Appointments> selectAppointmentsByPatientAndDoctor(@org.apache.ibatis.annotations.Param("patientId") Long patientId,
+                                                            @org.apache.ibatis.annotations.Param("doctorId") Long doctorId);
+
+    int updateStatus(@org.apache.ibatis.annotations.Param("id") Long id,
+                     @org.apache.ibatis.annotations.Param("status") String status,
+                     @org.apache.ibatis.annotations.Param("updateBy") String updateBy);
+
+    int countAll();
 }
