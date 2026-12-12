@@ -19,10 +19,17 @@
                     </el-tag>
                 </template>
             </el-table-column>
+            <el-table-column label="可信状态" width="160">
+                <template #default="scope">
+                    <el-tag :type="trustTagType(scope.row)" size="small">{{ statusText(scope.row) }}</el-tag>
+                    <div class="evidence-text">{{ evidenceText(scope.row) }}</div>
+                </template>
+            </el-table-column>
             <el-table-column prop="createTime" label="创建时间" width="180" />
-            <el-table-column label="操作" width="180">
+            <el-table-column label="操作" width="200">
                 <template #default="scope">
                     <el-button type="primary" size="small" @click="viewRecord(scope.row)">查看</el-button>
+                    <el-button size="small" @click="handleVerify(scope.row)">验真</el-button>
                 </template>
             </el-table-column>
         </el-table>
@@ -72,11 +79,46 @@
                 <el-button @click="dialogVisible = false">关闭</el-button>
             </template>
         </el-dialog>
+
+        <el-dialog v-model="verifyDialogVisible" title="病历验真结果" width="60%">
+            <template v-if="verifyResult">
+                <el-alert :title="verifyResult.trusted ? '三项校验全部通过，病历可信' : '存在未通过的校验项，请核对'"
+                    :type="verifyResult.trusted ? 'success' : 'warning'" :closable="false" show-icon />
+                <el-descriptions :column="1" border style="margin-top: 16px">
+                    <el-descriptions-item label="哈希一致">
+                        <el-tag :type="verifyResult.hashMatch ? 'success' : 'danger'" size="small">
+                            {{ verifyResult.hashMatch ? '通过' : '不通过' }}
+                        </el-tag>
+                    </el-descriptions-item>
+                    <el-descriptions-item label="签名有效">
+                        <el-tag :type="verifyResult.signatureValid ? 'success' : 'danger'" size="small">
+                            {{ verifyResult.signatureValid ? '通过' : '不通过' }}
+                        </el-tag>
+                    </el-descriptions-item>
+                    <el-descriptions-item label="链上回执">
+                        <el-tag :type="verifyResult.chainReceipt ? 'success' : 'danger'" size="small">
+                            {{ verifyResult.chainReceipt ? '通过' : '不通过' }}
+                        </el-tag>
+                    </el-descriptions-item>
+                    <el-descriptions-item label="存证哈希">{{ verifyResult.contentHash }}</el-descriptions-item>
+                    <el-descriptions-item label="交易哈希">{{ verifyResult.txHash || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="区块高度">{{ verifyResult.blockNumber || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="存证合约">{{ verifyResult.contractAddress || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="存证时间">
+                        {{ verifyResult.evidenceTime ? formatEvidenceTime(verifyResult.evidenceTime) : '—' }}
+                    </el-descriptions-item>
+                </el-descriptions>
+            </template>
+            <template #footer>
+                <el-button @click="verifyDialogVisible = false">关闭</el-button>
+            </template>
+        </el-dialog>
     </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, reactive } from 'vue'
+import { ElMessage } from 'element-plus'
 import { getMedicalRecordList, getMedicalRecordByIdentityNumber, verifyMedicalRecord, type MedicalVerifyResult } from "../../api/medical";
 
 interface MedicalRecord {
@@ -90,6 +132,11 @@ interface MedicalRecord {
     createTime: string;
     isFilled: boolean;
     registrationInfo: string;
+    status?: string;
+    evidenceStatus?: string;
+    txHash?: string;
+    blockNumber?: string;
+    evidenceTime?: number;
 }
 
 const searchText = ref('')
@@ -120,7 +167,7 @@ const total = ref(0)
 
 const handleVerify = async (record: any) => {
     try {
-        const res = await verifyMedicalRecord({ recordId: Number(record.recordId) });
+        const res = await verifyMedicalRecord(Number(record.recordId));
         verifyResult.value = res;
         verifyDialogVisible.value = true;
         if (res && res.code !== 200) ElMessage.warning(res.msg || '验真返回异常');
@@ -135,10 +182,18 @@ const statusText = (row: any) => {
 };
 const evidenceText = (row: any) => {
     if (row?.evidenceStatus === 'FAILED') return '存证失败';
-    if (row?.status === 'EVIDENCED' || row?.evidenceStatus === 'EVIDENCED') return '已存证';
-    if (row?.status === 'SIGNED') return '待存证';
+    if (row?.status === 'EVIDENCED' || row?.evidenceStatus === 'EVIDENCED') return '已上链存证';
+    if (row?.status === 'SIGNED') return '已签名，待存证';
     return '未存证';
 };
+const trustTagType = (row: any) => {
+    if (row?.status === 'EVIDENCED') return 'success';
+    if (row?.status === 'SIGNED') return 'warning';
+    if (row?.status === 'VOID') return 'danger';
+    if (row?.evidenceStatus === 'FAILED') return 'danger';
+    return 'info';
+};
+const formatEvidenceTime = (ts: number) => new Date(ts * 1000).toLocaleString();
 
 const formatDateTime = (timestamp: number): string => {
     if (!timestamp) return '';

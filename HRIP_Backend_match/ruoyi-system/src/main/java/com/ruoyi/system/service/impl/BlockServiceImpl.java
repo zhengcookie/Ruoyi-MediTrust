@@ -13,6 +13,7 @@ import com.ruoyi.system.domain.Hospital;
 import com.ruoyi.system.domain.Info;
 import com.ruoyi.system.domain.MedicalRecord;
 import com.ruoyi.system.domain.MedicalRecordAuthorization;
+import com.ruoyi.system.domain.MedicalRecordEvidence;
 import com.ruoyi.system.domain.MedicalRecordVersion;
 import com.ruoyi.system.domain.MedicalUserProfile;
 import com.ruoyi.system.mapper.AppointmentsMapper;
@@ -20,6 +21,7 @@ import com.ruoyi.system.mapper.DepartmentMapper;
 import com.ruoyi.system.mapper.HospitalMapper;
 import com.ruoyi.system.mapper.InfoMapper;
 import com.ruoyi.system.mapper.MedicalRecordAuthorizationMapper;
+import com.ruoyi.system.mapper.MedicalRecordEvidenceMapper;
 import com.ruoyi.system.mapper.MedicalRecordMapper;
 import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
@@ -29,6 +31,7 @@ import com.ruoyi.system.service.IMedicalIdentityService;
 import com.ruoyi.system.service.MedicalAccessPolicy;
 import com.ruoyi.system.service.MedicalAuditService;
 import com.ruoyi.system.service.MedicalRecordEvidenceService;
+import com.ruoyi.system.service.MedicalRecordHasher;
 import com.ruoyi.system.service.VerificationCodeService;
 
 import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.*;
@@ -103,8 +106,8 @@ public class BlockServiceImpl implements IBlockService {
     private MedicalRecordVersionMapper versionMapper;
     @Resource
     private MedicalRecordEvidenceService evidenceService;
-    @Autowired(required = false)
-    private com.ruoyi.system.mapper.MedicalRecordEvidenceMapper evidenceMapper;
+    @Resource
+    private MedicalRecordEvidenceMapper evidenceMapper;
 
     @Autowired
     private Client client;
@@ -1278,12 +1281,11 @@ public class BlockServiceImpl implements IBlockService {
         json.put("contentHash", row.getContentHash());
         // T3：轻量暴露证据状态（不查链，只查本地证据表）
         try {
-            com.ruoyi.system.domain.MedicalRecordVersion v = versionMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
+            MedicalRecordVersion v = versionMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
             if (v != null) {
                 json.put("doctorSignature", v.getDoctorSignature());
             }
-            com.ruoyi.system.domain.MedicalRecordEvidence ev = evidenceMapper == null ? null
-                    : evidenceMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
+            MedicalRecordEvidence ev = evidenceMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
             if (ev != null) {
                 json.put("evidenceStatus", ev.getStatus());
                 json.put("txHash", ev.getTxHash());
@@ -1299,12 +1301,26 @@ public class BlockServiceImpl implements IBlockService {
         // 是否可写：只有主治医生本人且仍是草稿。患者/被授权医生即使能看也只读。
         json.put("canEdit", MedicalAccessPolicy.canWriteMedicalRecord(profile.getMedicalRole(), profile.getInfoId(),
                 row.getDoctorId(), row.getStatus()));
+        // T3：签署/存证的动作权限同样只认「主治医生本人 + 状态」，由后端算好给前端，
+        // 避免前端各自复制一份状态机（复制出来的那份迟早和后端不一致）。
+        boolean ownerDoctor = MedicalAccessPolicy.ROLE_DOCTOR.equals(profile.getMedicalRole())
+                && MedicalAccessPolicy.sameId(profile.getInfoId(), row.getDoctorId());
+        String evidenceStatus = json.getString("evidenceStatus");
+        json.put("canSign", ownerDoctor && (MedicalRecord.STATUS_COMPLETED.equals(row.getStatus())
+                || MedicalRecord.STATUS_SIGNED.equals(row.getStatus())));
+        // 已上链存证的版本不再提供「再存证」按钮：一个版本只能有一条链上存证，
+        // 只有「已签署但存证失败」才需要重试。
+        json.put("canEvidence", ownerDoctor
+                && (MedicalRecord.STATUS_SIGNED.equals(row.getStatus())
+                    || MedicalRecordEvidence.STATUS_FAILED.equals(evidenceStatus)));
         return json;
     }
 
     /**
-     * 写一份版本快照。T2 只保证「每次写都有迹可循」；规范化序列化与 SHA-256 在 T3 统一实现，
-     * 因此这里 content_hash 留空，避免出现两套互不兼容的哈希口径。
+     * 写一份版本快照。
+     *
+     * <p>T3 起每个版本都带规范化 SHA-256（与签名、链上存证同一口径）：否则「历史版本有没有被改」
+     * 无从判断，签署时才发现当前版本那一行没有哈希，签名就只剩在存证表里一份孤证。
      */
     private void writeVersion(MedicalRecord record, String changeType, Long operatorInfoId) {
         MedicalRecordVersion version = new MedicalRecordVersion();
@@ -1312,7 +1328,7 @@ public class BlockServiceImpl implements IBlockService {
         version.setVersionNo(record.getVersionNo() == null ? 1 : record.getVersionNo());
         version.setChangeType(changeType);
         version.setSnapshot(snapshotOf(record));
-        version.setContentHash(null);
+        version.setContentHash(MedicalRecordHasher.hash(record));
         version.setCreatedBy(operatorInfoId);
         versionMapper.insertVersion(version);
     }
@@ -1635,6 +1651,7 @@ public class BlockServiceImpl implements IBlockService {
             json.put("versionNo", row.getVersionNo());
             json.put("changeType", row.getChangeType());
             json.put("contentHash", row.getContentHash());
+            json.put("doctorSignature", row.getDoctorSignature());
             json.put("createdBy", row.getCreatedBy());
             json.put("createdAt", row.getCreatedAt() == null ? null : row.getCreatedAt().getTime());
             outPut.add(json);

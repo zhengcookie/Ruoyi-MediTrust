@@ -7,7 +7,10 @@ public interface BlockchainEvidenceGateway {
 
     EvidenceOnChainReceipt storeEvidence(EvidenceStoreCommand command) throws Exception;
 
-    default EvidenceOnChainReceipt queryEvidence(Long recordId, Integer versionNo, String contentHash) throws Exception {
-        throw new UnsupportedOperationException("queryEvidence not implemented");
-    }
+    /**
+     * 按存证键查链上实际存储的内容。验真必须走这条路，否则「可信」只是本地库的自述。
+     *
+     * <p>实现方在查不到时应返回 status = NOT_FOUND 的回执，而不是抛异常。
+     */
+    EvidenceOnChainReceipt queryEvidence(Long recordId, Integer versionNo, String contentHash) throws Exception;
 }

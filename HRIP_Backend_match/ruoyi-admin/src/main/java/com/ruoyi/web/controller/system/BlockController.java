@@ -382,7 +382,7 @@ public class BlockController {
     /** 某份病历的授权列表：患者本人或主治医生可见 */
     @ResponseBody
     @CrossOrigin
-    @PreAuthorize("@ss.hasAnyRoles('patient','doctor')")
+    @PreAuthorize("@ss.hasAnyRoles('patient,doctor')")
     @GetMapping("/getMedicalRecordAuthorizations")
     public List<JSONObject> getMedicalRecordAuthorizations(@RequestParam("recordId") Long recordId) {
         return blockService.getMedicalRecordAuthorizations(recordId);
@@ -391,7 +391,7 @@ public class BlockController {
     /** 某份病历的版本轨迹：患者本人或主治医生可见（不含快照正文） */
     @ResponseBody
     @CrossOrigin
-    @PreAuthorize("@ss.hasAnyRoles('patient','doctor')")
+    @PreAuthorize("@ss.hasAnyRoles('patient,doctor')")
     @GetMapping("/getMedicalRecordVersions")
     public List<JSONObject> getMedicalRecordVersions(@RequestParam("recordId") Long recordId) {
         return blockService.getMedicalRecordVersions(recordId);

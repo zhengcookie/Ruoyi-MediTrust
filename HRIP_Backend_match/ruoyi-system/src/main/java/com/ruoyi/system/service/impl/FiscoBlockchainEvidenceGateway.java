@@ -55,6 +55,9 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
         out.setContractAddress(addr);
         out.setEvidenceTime(resolveBlockTimestamp(receipt.getBlockNumber()));
         out.setStatus("EVIDENCED");
+        out.setContentHash(command.getContentHash());
+        out.setDoctorSignature(command.getDoctorSignature());
+        out.setSignerPubKey(command.getSignerPubKey());
         return out;
     }
 
@@ -71,7 +74,13 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
             return out;
         }
         out.setStatus("EVIDENCED");
-        out.setEvidenceTime(t.getValue7() != null ? t.getValue7().longValue() : null);
+        // 链上实际存了什么，就回什么：验真要比对的是链上值，不是本地库的自述
+        out.setContentHash(t.getValue3());
+        out.setDoctorSignature(t.getValue4());
+        out.setSignerPubKey(t.getValue5());
+        // 合约里存的是毫秒时间戳，对外统一成秒，和 storeEvidence 的口径一致
+        Long chainTs = t.getValue7() != null ? t.getValue7().longValue() : null;
+        out.setEvidenceTime(chainTs == null ? null : (chainTs > 10_000_000_000L ? chainTs / 1000L : chainTs));
         return out;
     }
 

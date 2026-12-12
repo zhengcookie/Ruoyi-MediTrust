@@ -487,14 +487,46 @@ export interface MedicalVerifyResult {
   trusted?: boolean
 }
 
-export function signMedicalRecord(params: { recordId: number }) {
-  return defHttp.post<any>({ url: Api.signMedicalRecord, params })
+export interface MedicalEvidenceResult {
+  code?: number
+  msg?: string
+  recordId?: number
+  versionNo?: number
+  status?: string
+  contentHash?: string
+  signature?: string
+  txHash?: string
+  blockNumber?: string
+  contractAddress?: string
+  evidenceTime?: number
+  evidenceStatus?: string
+  /** 仅存证接口返回：命中既有存证时 true，表示没有重复上链 */
+  idempotent?: boolean
 }
 
-export function evidenceMedicalRecord(params: { recordId: number }) {
-  return defHttp.post<any>({ url: Api.evidenceMedicalRecord, params })
+// 签署：COMPLETED -> SIGNED，由责任医生本人发起
+export function signMedicalRecord(recordId: number) {
+  return server.requestT<MedicalEvidenceResult>({
+    url: "/signMedicalRecord",
+    method: "post",
+    params: { recordId }
+  });
 }
 
-export function verifyMedicalRecord(params: { recordId: number }) {
-  return defHttp.get<MedicalVerifyResult>({ url: Api.verifyMedicalRecord, params })
+// 存证：SIGNED -> EVIDENCED，幂等可重试
+export function evidenceMedicalRecord(recordId: number) {
+  return server.requestT<MedicalEvidenceResult>({
+    url: "/evidenceMedicalRecord",
+    method: "post",
+    params: { recordId }
+  });
+}
+
+// 验真：返回 hashMatch / signatureValid / chainReceipt 三项独立结论
+export function verifyMedicalRecord(recordId: number) {
+  return server.requestT<MedicalVerifyResult>({
+    url: "/verifyMedicalRecord",
+    method: "get",
+    params: { recordId }
+  });
 }

@@ -2,9 +2,9 @@ package com.ruoyi.system.service.impl;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.system.domain.MedicalRecord;
+import com.ruoyi.system.domain.MedicalRecordEvidence;
 import com.ruoyi.system.domain.MedicalRecordVersion;
 import com.ruoyi.system.domain.MedicalUserProfile;
-import com.ruoyi.system.domain.MedicalRecordEvidence;
 import com.ruoyi.system.mapper.MedicalRecordEvidenceMapper;
 import com.ruoyi.system.mapper.MedicalRecordMapper;
 import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
@@ -13,9 +13,6 @@ import com.ruoyi.system.service.DoctorSignatureService;
 import com.ruoyi.system.service.IMedicalIdentityService;
 import com.ruoyi.system.service.MedicalAuditService;
 import com.ruoyi.system.service.MedicalRecordEvidenceService;
-import com.ruoyi.system.service.blockchain.BlockchainEvidenceGateway;
-import com.ruoyi.system.service.blockchain.EvidenceOnChainReceipt;
-import com.ruoyi.system.service.blockchain.EvidenceStoreCommand;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,15 +20,28 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Date;
 import java.sql.Timestamp;
+import java.util.Date;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
- * T3 缝 S3：存证网关 + 状态机（唯一链边界，可 fake）。
+ * T3 缝 S3：签名 + 存证 + 验真（唯一链边界 = BlockchainEvidenceGateway，测试里用内存 fake）。
+ *
+ * <p>这些断言锁住三件不能退让的事：
+ * 一个版本只上链一次；验真必须问链而不是只信本地库；已上链的版本不能再改签名。
  */
 @ExtendWith(MockitoExtension.class)
 class T3EvidenceFlowTest {
@@ -42,17 +52,24 @@ class T3EvidenceFlowTest {
     @Mock private MedicalUserProfileMapper profileMapper;
     @Mock private IMedicalIdentityService identityService;
     @Mock private MedicalAuditService auditService;
-    @Mock private BlockchainEvidenceGateway gateway;
 
+    private FakeBlockchainEvidenceGateway gateway;
     private DoctorSignatureService signatureService;
     private MedicalRecordEvidenceService svc;
     private final String masterKey = "0123456789abcdef0123456789abcdef";
 
+    /** 假库里当前那一行存证（service 每次都会重新查库，所以这里跟着状态走） */
+    private MedicalRecordEvidence stored;
+    /** 假库里当前版本的快照 */
+    private MedicalRecordVersion storedVersion;
+    /** 假库里当前病历 */
+    private MedicalRecord storedRecord;
+
     @BeforeEach
     void setUp() throws Exception {
+        gateway = new FakeBlockchainEvidenceGateway();
         signatureService = new DoctorSignatureService();
         svc = new MedicalRecordEvidenceService();
-        // inject
         set("medicalRecordMapper", medicalRecordMapper);
         set("versionMapper", versionMapper);
         set("evidenceMapper", evidenceMapper);
@@ -62,6 +79,41 @@ class T3EvidenceFlowTest {
         set("gateway", gateway);
         set("signatureService", signatureService);
         set("signMasterKey", masterKey);
+
+        lenient().when(medicalRecordMapper.selectMedicalRecordById(anyLong()))
+                .thenAnswer(inv -> storedRecord != null && storedRecord.getId().equals(inv.getArgument(0))
+                        ? storedRecord : null);
+        lenient().when(evidenceMapper.selectByRecordAndVersion(anyLong(), anyInt()))
+                .thenAnswer(inv -> stored);
+        lenient().when(versionMapper.selectByRecordAndVersion(anyLong(), anyInt()))
+                .thenAnswer(inv -> storedVersion);
+        lenient().when(medicalRecordMapper.updateStatus(anyLong(), anyString(), anyInt(), any(), anyString()))
+                .thenAnswer(inv -> {
+                    if (storedRecord != null) {
+                        storedRecord.setStatus(inv.getArgument(1));
+                        storedRecord.setVersionNo(inv.getArgument(2));
+                        storedRecord.setContentHash(inv.getArgument(3));
+                    }
+                    return 1;
+                });
+        lenient().when(versionMapper.updateContentHashAndSignature(anyLong(), anyInt(), anyString(), anyString()))
+                .thenAnswer(inv -> {
+                    if (storedVersion != null) {
+                        storedVersion.setContentHash(inv.getArgument(2));
+                        storedVersion.setDoctorSignature(inv.getArgument(3));
+                    }
+                    return 1;
+                });
+        lenient().when(evidenceMapper.insertEvidence(any(MedicalRecordEvidence.class)))
+                .thenAnswer(inv -> {
+                    stored = inv.getArgument(0);
+                    return 1;
+                });
+        lenient().when(evidenceMapper.updateEvidence(any(MedicalRecordEvidence.class)))
+                .thenAnswer(inv -> {
+                    stored = inv.getArgument(0);
+                    return 1;
+                });
     }
 
     private void set(String name, Object value) throws Exception {
@@ -106,82 +158,123 @@ class T3EvidenceFlowTest {
     void signEvidenceVerifyAndIdempotent() throws Exception {
         MedicalUserProfile doc = doctor(7L);
         when(identityService.currentProfile()).thenReturn(doc);
-        MedicalRecord rec = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
-        when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(rec);
-        when(profileMapper.selectByInfoId(7L)).thenReturn(doc);
-
-        MedicalRecordEvidence pending = new MedicalRecordEvidence();
-        pending.setRecordId(100L);
-        pending.setVersionNo(1);
-        pending.setStatus(MedicalRecordEvidence.STATUS_PENDING);
-
-        MedicalRecordEvidence evidencedRow = new MedicalRecordEvidence();
-        evidencedRow.setRecordId(100L);
-        evidencedRow.setVersionNo(1);
-        evidencedRow.setTxHash("0xabc");
-        evidencedRow.setBlockNumber("88");
-        evidencedRow.setContractAddress("0xevidence");
-        evidencedRow.setEvidenceTime(1710000000L);
-        evidencedRow.setStatus(MedicalRecordEvidence.STATUS_EVIDENCED);
-
-        // sign() reads once (null), evidence() reads once (pending), idempotent retry reads once (evidenced), verify reads once (evidenced)
-        when(evidenceMapper.selectByRecordAndVersion(eq(100L), eq(1))).thenReturn(null, pending, evidencedRow, evidencedRow);
-
-        EvidenceOnChainReceipt receipt = new EvidenceOnChainReceipt();
-        receipt.setTxHash("0xabc");
-        receipt.setBlockNumber("88");
-        receipt.setContractAddress("0xevidence");
-        receipt.setEvidenceTime(1710000000L);
-        receipt.setStatus(MedicalRecordEvidence.STATUS_EVIDENCED);
-        when(gateway.storeEvidence(any(EvidenceStoreCommand.class))).thenReturn(receipt);
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doc);
+        storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
+        storedVersion = new MedicalRecordVersion();
+        storedVersion.setRecordId(100L);
+        storedVersion.setVersionNo(1);
+        storedVersion.setChangeType(MedicalRecordVersion.CHANGE_COMPLETE);
 
         JSONObject sign = svc.signRecord(100L);
         assertEquals(200, sign.getIntValue("code"), "sign: " + sign);
-        verify(medicalRecordMapper).updateStatus(eq(100L), eq(MedicalRecord.STATUS_SIGNED), eq(1), anyString(), eq("7"));
-        verify(versionMapper).updateContentHashAndSignature(eq(100L), eq(1), anyString(), anyString());
-
-        // after sign, record becomes SIGNED
-        MedicalRecord signed = record(100L, 3L, 7L, MedicalRecord.STATUS_SIGNED);
-        // compute hash same way as service will
-        String hash = svc.computeRecordHash(signed);
-        signed.setContentHash(hash);
-        when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(signed);
-        MedicalRecordVersion v = new MedicalRecordVersion();
-        v.setRecordId(100L); v.setVersionNo(1); v.setContentHash(hash);
-        v.setDoctorSignature(sign.getString("signature"));
-        when(versionMapper.selectByRecordAndVersion(100L, 1)).thenReturn(v);
-
-        pending.setContentHash(hash);
-        pending.setDoctorSignature(sign.getString("signature"));
-        pending.setSignerPubKey(doc.getSignPubKey());
-        evidencedRow.setContentHash(hash);
-        evidencedRow.setDoctorSignature(sign.getString("signature"));
-        evidencedRow.setSignerPubKey(doc.getSignPubKey());
+        String hash = sign.getString("contentHash");
+        assertNotNull(hash);
+        assertEquals(MedicalRecord.STATUS_SIGNED, storedRecord.getStatus());
+        assertEquals(hash, storedVersion.getContentHash(), "签名时要把哈希写回版本快照");
+        assertEquals(sign.getString("signature"), storedVersion.getDoctorSignature());
 
         JSONObject ev = svc.evidenceRecord(100L);
         assertEquals(200, ev.getIntValue("code"), "evidence: " + ev);
-        assertEquals("0xabc", ev.getString("txHash"));
-        verify(gateway, times(1)).storeEvidence(any(EvidenceStoreCommand.class));
-        verify(evidenceMapper).updateEvidence(any(MedicalRecordEvidence.class));
-        verify(medicalRecordMapper).updateStatus(eq(100L), eq(MedicalRecord.STATUS_EVIDENCED), eq(1), eq(hash), eq("7"));
+        assertEquals("0xtx1", ev.getString("txHash"));
+        assertEquals(MedicalRecord.STATUS_EVIDENCED, storedRecord.getStatus());
+        assertEquals(1, gateway.storeCalls(), "一个版本只能上链一次");
 
-        // idempotent retry: existing evidenced record should not call gateway again
-        MedicalRecord evidenced = record(100L, 3L, 7L, MedicalRecord.STATUS_EVIDENCED);
-        evidenced.setContentHash(hash);
-        when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(evidenced);
+        // 幂等重试：本地已有 EVIDENCED 且哈希一致 -> 直接返回，不再问链也不再上链
+        int queriesBefore = gateway.queryCalls();
+        JSONObject again = svc.evidenceRecord(100L);
+        assertEquals(200, again.getIntValue("code"), "idempotent: " + again);
+        assertTrue(again.getBooleanValue("idempotent"));
+        assertEquals(1, gateway.storeCalls(), "重复提交不能产生第二笔链上存证");
+        assertEquals(queriesBefore, gateway.queryCalls(), "本地已确证时无需再查链");
 
-        JSONObject ev2 = svc.evidenceRecord(100L);
-        assertEquals(200, ev2.getIntValue("code"), "idempotent: " + ev2);
-        assertEquals(Boolean.TRUE, ev2.getBoolean("idempotent"));
-        verify(gateway, times(1)).storeEvidence(any(EvidenceStoreCommand.class)); // still once
-
-        // verify: hash match + signature valid + receipt present
         JSONObject verify = svc.verifyRecord(100L);
         assertEquals(200, verify.getIntValue("code"), "verify: " + verify);
         assertTrue(verify.getBooleanValue("hashMatch"));
         assertTrue(verify.getBooleanValue("signatureValid"));
         assertTrue(verify.getBooleanValue("chainReceipt"));
-        assertEquals("0xabc", verify.getString("txHash"));
+        assertTrue(verify.getBooleanValue("trusted"));
+        assertEquals("0xtx1", verify.getString("txHash"));
+    }
+
+    @Test
+    @DisplayName("S3: 链上没有这笔存证时 chainReceipt=false，不能只凭本地库判可信")
+    void verifyRequiresChainReceipt() throws Exception {
+        MedicalUserProfile doc = doctor(7L);
+        when(identityService.currentProfile()).thenReturn(doc);
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doc);
+        storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
+        storedVersion = new MedicalRecordVersion();
+        storedVersion.setRecordId(100L);
+        storedVersion.setVersionNo(1);
+
+        assertEquals(200, svc.signRecord(100L).getIntValue("code"));
+        assertEquals(200, svc.evidenceRecord(100L).getIntValue("code"));
+        // 链被清空（模拟只改本地库伪造「已存证」）
+        gateway.forgetAll();
+
+        JSONObject verify = svc.verifyRecord(100L);
+        assertEquals(200, verify.getIntValue("code"), "verify: " + verify);
+        assertTrue(verify.getBooleanValue("hashMatch"), "本地内容哈希仍然对得上");
+        assertTrue(verify.getBooleanValue("signatureValid"), "本地签名仍然有效");
+        assertFalse(verify.getBooleanValue("chainReceipt"), "链上查不到就不能算有回执");
+        assertFalse(verify.getBooleanValue("trusted"), "三项不全即不可信");
+    }
+
+    @Test
+    @DisplayName("S3: 病历内容被改过 -> hashMatch=false，不可信")
+    void tamperedContentFailsHashMatch() throws Exception {
+        MedicalUserProfile doc = doctor(7L);
+        when(identityService.currentProfile()).thenReturn(doc);
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doc);
+        storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
+        storedVersion = new MedicalRecordVersion();
+        storedVersion.setRecordId(100L);
+        storedVersion.setVersionNo(1);
+
+        assertEquals(200, svc.signRecord(100L).getIntValue("code"));
+        assertEquals(200, svc.evidenceRecord(100L).getIntValue("code"));
+
+        storedRecord.setCurrentMedicalHistory("咳嗽三天，已改成别的病史");
+
+        JSONObject verify = svc.verifyRecord(100L);
+        assertFalse(verify.getBooleanValue("hashMatch"));
+        assertFalse(verify.getBooleanValue("trusted"));
+    }
+
+    @Test
+    @DisplayName("S3: 已上链的版本不能再重新签署（否则本地签名与链上永久不一致）")
+    void cannotReSignEvidencedRecord() throws Exception {
+        MedicalUserProfile doc = doctor(7L);
+        when(identityService.currentProfile()).thenReturn(doc);
+        storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_EVIDENCED);
+        storedRecord.setContentHash("deadbeef");
+
+        JSONObject sign = svc.signRecord(100L);
+        assertEquals(400, sign.getIntValue("code"), "sign: " + sign);
+        verify(versionMapper, never()).updateContentHashAndSignature(anyLong(), anyInt(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("S3: 同一版本号已被另一份内容占用时拒绝重复上链")
+    void rejectsSecondHashForSameVersion() throws Exception {
+        MedicalUserProfile doc = doctor(7L);
+        when(identityService.currentProfile()).thenReturn(doc);
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doc);
+        storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_SIGNED);
+        storedRecord.setContentHash("hash-of-something-else");
+        stored = new MedicalRecordEvidence();
+        stored.setRecordId(100L);
+        stored.setVersionNo(1);
+        stored.setContentHash("hash-already-on-chain");
+        stored.setStatus(MedicalRecordEvidence.STATUS_EVIDENCED);
+        storedVersion = new MedicalRecordVersion();
+        storedVersion.setRecordId(100L);
+        storedVersion.setVersionNo(1);
+        storedVersion.setDoctorSignature("sig");
+
+        JSONObject ev = svc.evidenceRecord(100L);
+        assertEquals(400, ev.getIntValue("code"), "evidence: " + ev);
+        assertEquals(0, gateway.storeCalls());
     }
 
     @Test
@@ -189,12 +282,14 @@ class T3EvidenceFlowTest {
     void nonOwnerDoctorForbidden() throws Exception {
         MedicalUserProfile other = doctor(99L);
         when(identityService.currentProfile()).thenReturn(other);
-        MedicalRecord rec = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
-        when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(rec);
+        storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
 
         JSONObject sign = svc.signRecord(100L);
         assertEquals(403, sign.getIntValue("code"), "sign: " + sign);
-        verify(gateway, never()).storeEvidence(any());
+        JSONObject ev = svc.evidenceRecord(100L);
+        assertEquals(403, ev.getIntValue("code"), "evidence: " + ev);
+        assertEquals(0, gateway.storeCalls());
         verify(versionMapper, never()).updateContentHashAndSignature(anyLong(), anyInt(), anyString(), anyString());
+        verify(medicalRecordMapper, never()).updateStatus(anyLong(), anyString(), anyInt(), any(), anyString());
     }
 }

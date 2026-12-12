@@ -1,6 +1,8 @@
 package com.ruoyi.system.service.impl;
 
+import com.ruoyi.system.domain.MedicalRecord;
 import com.ruoyi.system.service.MedicalRecordCanonicalizer;
+import com.ruoyi.system.service.MedicalRecordHasher;
 import com.ruoyi.system.service.DoctorSignatureService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -49,6 +51,30 @@ class T3EvidenceCryptoTest {
         b.put("patientId", 3L);
         b.put("recordId", 100L);
         assertEquals(MedicalRecordCanonicalizer.sha256Hex(a), MedicalRecordCanonicalizer.sha256Hex(b));
+    }
+
+    @Test
+    @DisplayName("S1: 病历哈希只有一套口径——改内容才变，改状态不变")
+    void recordHashCoversContentNotWorkflowState() {
+        MedicalRecord record = new MedicalRecord();
+        record.setId(100L);
+        record.setVersionNo(2);
+        record.setPatientId(3L);
+        record.setDoctorId(7L);
+        record.setPatientName("张三");
+        record.setDoctorName("王医生");
+        record.setCurrentMedicalHistory("咳嗽三天");
+
+        String h1 = MedicalRecordHasher.hash(record);
+        assertEquals(h1, MedicalRecordHasher.hash(record), "同一份病历必须算出同一个哈希");
+        assertEquals(64, h1.length());
+
+        // 状态流转不属于病历内容：DRAFT -> COMPLETED 不该把自己判成篡改
+        record.setStatus(MedicalRecord.STATUS_COMPLETED);
+        assertEquals(h1, MedicalRecordHasher.hash(record));
+
+        record.setCurrentMedicalHistory("咳嗽三天，已加用抗生素");
+        assertNotEquals(h1, MedicalRecordHasher.hash(record), "内容变了哈希必须变");
     }
 
     @Test
