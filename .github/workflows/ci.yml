@@ -2,7 +2,7 @@ name: CI
 
 # 门禁范围（对应 docs/retro/2026-12-12-spec-15-rollout.md 建议 1）：
 #   后端：mvn test（91 个 JUnit 用例，纯单元测试，不需要 MySQL / 链节点）
-#   前端：lint:check（不带 --fix）、type-check、test（vitest run）
+#   前端：lint:check（不带 --fix）、type-check、test（vitest run）、build-only:prod
 # 不在门禁内：e2e/（Playwright，需要同时拉起后端 + 前端 + MySQL + FISCO-BCOS，
 #   见 e2e/README 的本地跑法），保持手工执行。
 
@@ -67,3 +67,9 @@ jobs:
 
       - name: 单元测试
         run: npm run test
+
+      # 只跑 vite build，不重复 type-check（上面已有）。
+      # 加这一步的原因：Dependabot 的 #36（vite 4.5 → 8.4）在"lint+type-check+test"全绿，
+      # 但这三项都不覆盖打包器本身；本地实测 build 13s 通过（附录 C），既然这么便宜就该进闸。
+      - name: 生产构建
+        run: npm run build-only:prod

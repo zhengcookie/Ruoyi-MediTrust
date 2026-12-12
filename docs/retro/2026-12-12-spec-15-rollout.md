@@ -362,4 +362,7 @@ docs/ 里提到这些脚本     →  0 次（仅本文复盘提到；2026-12-12 
 
   `open-pull-requests-limit: 5` 也确实生效了（maven 停在 5 个、npm 3 个、actions 1 个）。
 - **#27 的根因不是"大版本随便就坏"，是拉进了另一条技术栈**：`pagehelper-spring-boot-starter:4.1.1` 会带入 `mybatis-spring:4.0.0`，后者的 class 文件是 Java 17 编译的，本仓（Java 8 target / CI JDK 11）在编译 `ruoyi-framework` 时就报 `bad class file: .../mybatis-spring-4.0.0.jar` 与 `cannot access org.mybatis.spring.annotation.MapperScan`（run `48969013306`）。注意顺序：91 个测试是先跑完的，崩在后续模块编译——**只看"测试通过"会漏判**。处理：`dependabot.yml` 对该 artifact 的 major 加 `ignore` 并写明原因，PR #27 已带说明关闭；升 4.x 的前置条件是整仓迁 Spring Boot 3 + Java 17。
+- **安全更新会绕过 `ignore`，#36 就是实例**：`ignore` 里的 `vite` 大版本只拦「版本更新」；该告警触发的是 security update，于是又开了一个 `vite 4.5.13→8.4.2` + `@vitejs/plugin-vue 3.2.0→6.1.1` + `vitest 0.18.1→5.1.2` 的四连跳 PR（#36）。**这条门禁里 lint + type-check + test 全绿，但它一个都没覆盖打包器本身。**
+- 于是本地在 PR 分支上实测了一次：`npm ci --legacy-peer-deps` 50s、`npm run build-only:prod` **13s 通过**（vite v8.4.2，`✓ built in 9.91s`）——说明 #36 至少能打包，不是假绿。但这不改变"四连跳要人工烟测"的结论（vue 仍是 3.3，peer 是靠 `--legacy-peer-deps` 硬过的）。
+- 顺手补掉这个洞：`.github/workflows/ci.yml` 前端 job 加了 `npm run build-only:prod`（只跑 `vite build`，不重复 type-check）。理由就是 #36——打包器大版本升级，只有 build 能证伪，而它只要 13s。
 - **教训**：跨大版本别看 CI 绿就合。#30 之所以绿，是因为测试真跑了 91 个（换更高 JDK 要求的版本在本仓 Java 11 上可能直接 `UnsupportedClassVersionError`）；#27 已经证明大版本会破坏。合并前先读 PR 说明、必要时跑一遍本地 `mvn test`。
