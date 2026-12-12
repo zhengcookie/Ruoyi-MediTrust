@@ -27,5 +27,7 @@ declare module "vue-router" {
     query?: string;
     // 链接
     link?: string;
+    // 该入口尚未实施（管理台占位页使用）
+    pending?: boolean;
   }
 }

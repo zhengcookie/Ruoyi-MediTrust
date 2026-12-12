@@ -88,6 +88,53 @@ const constantRoutes: Array<RouteRecordRaw> = [
         ]
     },
     {
+        // 管理台骨架（T4）：路由与导航先落地，业务页由 T5/T7/T8/T9 填充。
+        // 未实现的入口指向明确的「待实施」说明页，不放任何示例数据。
+        path: '/admin',
+        name: 'adminHome',
+        component: () => import("../view/Admin/AdminHome.vue"),
+        redirect: '/admin/index',
+        meta: { roles: ['admin'] },
+        children: [
+            {
+                path: 'index',
+                name: 'adminIndex',
+                component: () => import("../view/Admin/AdminIndex.vue"),
+                meta: { roles: ['admin'], title: '概览' }
+            },
+            {
+                path: 'users',
+                name: 'adminUserRole',
+                component: () => import("../view/Admin/UserRoleManagement.vue"),
+                meta: { roles: ['admin'], title: '用户角色' }
+            },
+            {
+                path: 'hospital',
+                name: 'adminHospitalDict',
+                component: () => import("../view/Admin/HospitalDict.vue"),
+                meta: { roles: ['admin'], title: '机构字典' }
+            },
+            {
+                path: 'record-meta',
+                name: 'adminRecordMetadata',
+                component: () => import("../view/Admin/RecordMetadata.vue"),
+                meta: { roles: ['admin'], title: '病历元数据', pending: true }
+            },
+            {
+                path: 'audit',
+                name: 'adminAuditLog',
+                component: () => import("../view/Admin/AuditLog.vue"),
+                meta: { roles: ['admin'], title: '审计日志', pending: true }
+            },
+            {
+                path: 'summary',
+                name: 'adminOperationSummary',
+                component: () => import("../view/Admin/OperationSummary.vue"),
+                meta: { roles: ['admin'], title: '运营汇总', pending: true }
+            }
+        ]
+    },
+    {
         path: '/',
         redirect: '/login'
     }

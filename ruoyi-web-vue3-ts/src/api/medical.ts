@@ -9,6 +9,8 @@ export interface UserDetail {
   userType: number;
   email: string;
   avatar: string;
+  /** 医疗角色：patient / doctor / admin（后端 /getInfo 返回，用于前端分流与守卫） */
+  medicalRole?: string;
 }
 
 export interface UserUpdateParams {
