@@ -102,10 +102,12 @@
         insert into appointments (
             patient_id, doctor_id, hospital_id, department_id,
             patient_name, doctor_name, hospital_name, department, remark,
+            patient, doctor,
             status, create_by, update_by, created_at, update_time
         ) values (
             #{patientId}, #{doctorId}, #{hospitalId}, #{departmentId},
             #{patientName}, #{doctorName}, #{hospitalName}, #{department}, #{remark},
+            #{patientName}, #{doctorName},
             ifnull(#{status}, 'SCHEDULED'), #{createBy}, #{updateBy}, sysdate(), sysdate()
         )
     </insert>
