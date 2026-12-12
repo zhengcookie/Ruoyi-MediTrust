@@ -5,6 +5,10 @@ require("@rushstack/eslint-patch/modern-module-resolution");
 
 module.exports = {
   root: true,
+  // medical_code_export/ 是设计稿导出物而非手写源码，其中两个 .vue 有真实语法错误；
+  // 修它不是本轮目标，但留在 lint 范围里会让门禁长期红（详见
+  // docs/retro/2026-12-12-spec-15-rollout.md §3.7）。
+  ignorePatterns: ["medical_code_export/**", "dist/**", "coverage/**"],
   extends: [
     "plugin:vue/vue3-essential",
     "plugin:vue/vue3-recommended",

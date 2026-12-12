@@ -1,6 +1,7 @@
 # 复盘：spec #15「可信医疗数据平台收口」的实施过程
 
 > 修订：2026-12-12 第二轮核对——校正 5 条事实、补 3 条新发现（§3.7 检查接线表、§4 建议追踪表、附录 A 复核记录），并更正本文初稿里一条错误建议（换行符不能靠一次 `--fix` 解决，见 §3.7）。
+> 落地：2026-12-12 晚——建议 1（接门禁）已执行，实测结果与两处新发现见附录 B。
 > 复盘对象：2026-12-12 按 `/implement-spec` 实现 issue #15 下全部六张实施票（#19–#24）的全过程。
 > 结论先行：交付是完整的、验证是真的；但**整个过程靠"我记得要跑"在维持质量**。仓库有测试、有类型检查、有 lint 脚本，**检查也接了线——接在构建上**，却没有任何一个**自动门**（CI / hook / 脚本入口）会替人跑它们。结果是 91 个测试和类型检查的全部 20 次执行都发生在我的手工调用里，累计 12.2 分钟墙钟。这条建议在四天前的复盘里已经提过一次，这是第二次。
 
@@ -300,3 +301,28 @@ docs/ 里提到这些脚本     →  0 次（仅本文复盘提到；2026-12-12 
 | `GLOSSARY.md` / `docs/adr/` | `Test-Path` | 均不存在（符合惰性创建） |
 | `gh` 鉴权状态 | `gh auth status` | 已登录 `zhengcookie` |
 | 工具链路径 | `Test-Path` | `mvn.cmd` 与 `jdk-11.0.2` 均存在；`JAVA_HOME` 当前已设为该 JDK |
+
+## 附录 B：落地记录（2026-12-12 晚）
+
+建议 1 从"第二次提出"变成"已接线"的实际动作：
+
+| 动作 | 落点 | 结果 |
+| --- | --- | --- |
+| 接上门禁 | `.github/workflows/ci.yml`（新增） | 后端 `mvn test`（91 用例）、前端 `lint:check` / `type-check` / `test`；push `main` 与 PR 触发 |
+| 让 lint 能当门禁 | `package.json` 新增 `lint:check`（不带 `--fix`）与 `test`（`vitest run --passWithNoTests`） | 原 `lint` 保留 `--fix`，给开发自用 |
+| 换行符方向二选一 | `.prettierrc.json` 加 `"endOfLine": "auto"` | 选 A：不动 `.gitattributes`、不做全库 renormalize，避免 3 万行级 diff |
+| 清掉 5 个 error | `Breadcrumb/index.vue`、`Doctor/MedicalRecords.vue`、`e2e/tests/record-evidence.spec.ts`；`medical_code_export/**` 走 `eslintrc` 的 `ignorePatterns` 排除 | lint error 5 → 0 |
+| 一次性格式归一 | `npm run lint`（`--fix`） | 全量问题 31568 → 5811（改 `endOfLine` 后）→ **109 warnings / 0 errors** |
+| 限定单测范围 | 新增 `vitest.config.ts`，`include: ["src/**/*.{test,spec}.{js,ts,jsx,tsx}"]` | 见"新发现 2" |
+
+复核时未预见、随本次一并修掉的三处：
+
+1. `Breadcrumb/index.vue:15` 的 `// @ts-ignore` 是**承重**的：删掉后 `type-check` 立刻报 `TS2305: Module '"vue-router"' has no exported member 'useRoute'`。根因是 `src/vue-router.d.ts` 里 `declare module "vue-router"` 重声明了 `RouteLocationRaw` / `RouteRecordName`，把 value 导出遮蔽了。已改成带说明的 `@ts-expect-error`，类型遮蔽本身留作后续单独处理（不属本轮）。
+2. `vitest` 默认 `include` 会把 `e2e/tests/*.spec.ts`（Playwright 用例）当单元测试跑，直接 `Test Files 1 failed`。**这恰好是本文"检查存在但没接进门禁"的又一实例：`test:unit` 从来没有真正可用过。**
+3. `npm ci` 因 `@vitejs/plugin-vue@3` 声明 `peer vite@^3` 而 `ERESOLVE` 失败，门禁里用 `npm ci --legacy-peer-deps`；正解是把插件升到 `^4`，单列后续项。
+
+仍未做（不假装已做）：
+
+- **CI 尚未真实跑过**——工作流刚推上去，首次运行结果待观察，绿了才算建议 1 闭环。
+- `e2e/` 不在门禁内（需要同时拉起后端 + 前端 + MySQL + FISCO-BCOS，属独立议题）。
+- §4 里的 `alert`、logback 硬编码路径、`taffy T?`、迁移脚本无登记等其余建议均未动。
