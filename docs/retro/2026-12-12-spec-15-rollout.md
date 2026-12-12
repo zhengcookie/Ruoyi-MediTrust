@@ -366,3 +366,14 @@ docs/ 里提到这些脚本     →  0 次（仅本文复盘提到；2026-12-12 
 - 于是本地在 PR 分支上实测了一次：`npm ci --legacy-peer-deps` 50s、`npm run build-only:prod` **13s 通过**（vite v8.4.2，`✓ built in 9.91s`）——说明 #36 至少能打包，不是假绿。但这不改变"四连跳要人工烟测"的结论（vue 仍是 3.3，peer 是靠 `--legacy-peer-deps` 硬过的）。
 - 顺手补掉这个洞：`.github/workflows/ci.yml` 前端 job 加了 `npm run build-only:prod`（只跑 `vite build`，不重复 type-check）。理由就是 #36——打包器大版本升级，只有 build 能证伪，而它只要 13s。
 - **教训**：跨大版本别看 CI 绿就合。#30 之所以绿，是因为测试真跑了 91 个（换更高 JDK 要求的版本在本仓 Java 11 上可能直接 `UnsupportedClassVersionError`）；#27 已经证明大版本会破坏。合并前先读 PR 说明、必要时跑一遍本地 `mvn test`。
+
+### 首轮的 3 条红 PR（已定位，不是"随机失败"）
+
+| PR | 依赖变化 | 失败点 | 根因 | 处置建议 |
+| --- | --- | --- | --- | --- |
+| #39 | `axios` 1.8.4→1.20.0 | `type-check`：`src/utils/request.ts(212,7) TS2322` `Promise<AxiosResponseResult<…>>` 不能赋给 `Promise<ResponseData<T>>` | axios 新版类型签名变了 | 改 `request.ts` 那处封装返回值；一行级改动 |
+| #40 | `tinypool` + `vitest` | `npm run test`：`ERR_PACKAGE_PATH_NOT_EXPORTED: './module-runner' not defined by "exports" in vite/package.json` | vitest 新版本要求 vite ≥5，而本仓 vite 还是 4 | **必须与 #36（vite 8）成对合**，单独升必红 |
+| #42 | `@vue/server-renderer` + `vue` | `type-check`：大量 `TS7026 JSX.IntrinsicElements 不存在` | `vue-tsc@0.38` 太老，配不上新 vue 的 JSX 类型 | 升 vue 时同步升 `vue-tsc`（会牵动 type-check 那一串历史 `@ts-expect-error`，需单独立项） |
+
+其余 15 条（#25/#26/#28/#29/#30/#31/#32/#33/#34/#35/#36/#37/#38/#41/#43）门禁全绿，可按依赖树分批合。
+**注意 `open-pull-requests-limit: 5` 只管版本更新**——security updates 不受这个上限约束，于是短时间堆到 18 个 open PR；这是预期行为，不是配置没生效。
