@@ -34,7 +34,7 @@
              junit 5.7.2 与 spring-boot-dependencies 2.5.15 管理版本一致，避免版本错配；
              mockito 4.x 是最后一个支持 Java 8 的大版本（5.x 需要 Java 11+）。 -->
         <junit.jupiter.version>5.7.2</junit.jupiter.version>
-        <mockito.version>4.5.1</mockito.version>
+        <mockito.version>5.2.0</mockito.version>
         <bytebuddy.version>1.12.22</bytebuddy.version>
     </properties>
 
