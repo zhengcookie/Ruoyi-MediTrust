@@ -15,6 +15,8 @@ import com.ruoyi.system.mapper.InfoMapper;
 import com.ruoyi.system.service.IBlockService;
 import com.ruoyi.system.service.IMedicalIdentityService;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -41,6 +43,8 @@ import java.util.Map;
 @Controller
 @CrossOrigin
 public class BlockController {
+
+    private static final Logger log = LoggerFactory.getLogger(BlockController.class);
 
     @Autowired
     private IBlockService blockService;
@@ -103,7 +107,9 @@ public class BlockController {
             result.put("medicalRole", profile.getMedicalRole());
             return result;
         } catch (Exception e) {
-            // 绑定失败不能给用户一个「登录成功但没有身份」的半成品状态
+            // 绑定失败不能给用户一个「登录成功但没有身份」的半成品状态；
+            // 必须留日志，否则真实原因（SQL/权限/角色脚本）会被这句提示吞掉
+            log.error("登录绑定医疗身份失败: infoId={}", account.getId(), e);
             result.put("code", 400);
             result.put("msg", "登录状态建立失败，请联系管理员检查角色初始化脚本");
             return result;

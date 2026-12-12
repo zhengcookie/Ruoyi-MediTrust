@@ -20,6 +20,7 @@ import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.system.domain.Info;
 import com.ruoyi.system.domain.MedicalUserProfile;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
+import com.ruoyi.system.mapper.SysRoleMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
 import com.ruoyi.system.mapper.SysUserRoleMapper;
 import com.ruoyi.system.service.IMedicalIdentityService;
@@ -53,6 +54,8 @@ public class MedicalIdentityServiceImpl implements IMedicalIdentityService {
     @Resource
     private SysUserRoleMapper sysUserRoleMapper;
     @Resource
+    private SysRoleMapper roleMapper;
+    @Resource
     private ISysRoleService roleService;
 
     @Override
@@ -69,6 +72,9 @@ public class MedicalIdentityServiceImpl implements IMedicalIdentityService {
                 existing.setRealName(account.getName());
                 profileMapper.updateProfile(existing);
             }
+            // 档案存在不代表角色已授权（历史数据、初始化脚本缺失、插入曾失败都可能造成缺角色），
+            // 每次登录都做一次幂等补齐，否则 @PreAuthorize 会一直 403
+            ensureRoleGranted(existing.getSysUserId(), existing.getMedicalRole());
             return existing;
         }
 
@@ -122,7 +128,9 @@ public class MedicalIdentityServiceImpl implements IMedicalIdentityService {
         if (user == null) {
             throw new ServiceException("认证主体不存在", HttpStatus.UNAUTHORIZED);
         }
-        List<SysRole> roles = roleService.selectRolesByUserId(sysUserId);
+        // 登录阶段还没有认证上下文，不能用带 @DataScope 的 roleService（会因取不到当前用户而抛异常）；
+        // 这里只取该用户自己的角色，与认证后 user.getRoles() 的语义一致
+        List<SysRole> roles = roleMapper.selectRolePermissionByUserId(sysUserId);
         user.setRoles(roles);
         return user;
     }
@@ -189,23 +197,27 @@ public class MedicalIdentityServiceImpl implements IMedicalIdentityService {
         if (roleId == null) {
             throw new ServiceException("角色未初始化，请先执行 sql/upgrade_t1_identity.sql");
         }
-        try {
-            sysUserRoleMapper.insertUserRole(sysUserId, roleId);
-        } catch (Exception dup) {
-            // 已授权：主键冲突视为成功，保持幂等
-            log.debug("角色已存在，忽略重复授权: sysUserId={}, roleId={}", sysUserId, roleId);
+        // 先查后插：显式判断是否已授权，避免用「捕获一切异常」把真正的 SQL 故障当成幂等成功
+        List<SysRole> granted = roleMapper.selectRolePermissionByUserId(sysUserId);
+        if (granted != null) {
+            for (SysRole role : granted) {
+                if (roleId.equals(role.getRoleId())) {
+                    log.debug("角色已存在，跳过重复授权: sysUserId={}, roleId={}", sysUserId, roleId);
+                    return;
+                }
+            }
         }
+        sysUserRoleMapper.insertUserRole(sysUserId, roleId);
     }
 
     private Long findRoleId(String roleKey) {
-        SysRole query = new SysRole();
-        query.setRoleKey(roleKey);
-        List<SysRole> roles = roleService.selectRoleList(query);
+        // 同上：登录绑定阶段没有认证上下文，@DataScope 切面会抛异常，这里直接查角色表
+        List<SysRole> roles = roleMapper.selectRoleAll();
         if (roles == null || roles.isEmpty()) {
             return null;
         }
         for (SysRole role : roles) {
-            if (roleKey.equals(role.getRoleKey())) {
+            if (roleKey.equals(role.getRoleKey()) && "0".equals(role.getStatus())) {
                 return role.getRoleId();
             }
         }

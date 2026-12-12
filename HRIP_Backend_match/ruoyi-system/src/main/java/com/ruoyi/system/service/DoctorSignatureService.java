@@ -10,12 +10,15 @@ import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 
+import org.springframework.stereotype.Service;
+
 /**
  * T3 S2：医生独立签名密钥对（与链账户无关）+ 私钥加密托管。
  *
  * <p>私钥用 AES-256-GCM 加密后存库（sign_priv_key_cipher），master key 来自环境变量/配置，
  * 不入库、不入 git。签名对象是病历内容哈希（content_hash）。
  */
+@Service
 public class DoctorSignatureService {
 
     public static final String MASTER_KEY_ENV = "MEDTRUST_SIGN_MASTER_KEY";

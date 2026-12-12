@@ -4,7 +4,7 @@
 -- 说明：可重复执行；不写明文私钥，不写业务密钥。
 -- ============================================================
 
-USE mediTrust-match;
+USE meditrust;
 
 DROP PROCEDURE IF EXISTS med_add_column_if_missing;
 DELIMITER $$

@@ -11,7 +11,6 @@
         <result property="txHash" column="tx_hash"/>
         <result property="blockNumber" column="block_number"/>
         <result property="contractAddress" column="contract_address"/>
-        <result property="evidenceTimeRaw" column="evidence_time_raw"/>
         <result property="evidenceTime" column="evidence_time"/>
         <result property="status" column="status"/>
         <result property="failReason" column="fail_reason"/>
@@ -22,7 +21,7 @@
 
     <sql id="selectVo">
         select id, record_id, version_no, content_hash, doctor_signature, signer_pub_key,
-               tx_hash, block_number, contract_address, evidence_time_raw, evidence_time,
+               tx_hash, block_number, contract_address, evidence_time,
                status, fail_reason, operator_id, created_at, updated_at
         from medical_record_evidence
     </sql>
@@ -36,11 +35,11 @@
     <insert id="insertEvidence" parameterType="com.ruoyi.system.domain.MedicalRecordEvidence" useGeneratedKeys="true" keyProperty="id">
         insert into medical_record_evidence (
             record_id, version_no, content_hash, doctor_signature, signer_pub_key,
-            tx_hash, block_number, contract_address, evidence_time_raw, evidence_time,
+            tx_hash, block_number, contract_address, evidence_time,
             status, fail_reason, operator_id, created_at, updated_at
         ) values (
             #{recordId}, #{versionNo}, #{contentHash}, #{doctorSignature}, #{signerPubKey},
-            #{txHash}, #{blockNumber}, #{contractAddress}, #{evidenceTimeRaw}, #{evidenceTime},
+            #{txHash}, #{blockNumber}, #{contractAddress}, #{evidenceTime},
             #{status}, #{failReason}, #{operatorId}, sysdate(), sysdate()
         )
     </insert>
@@ -54,7 +53,6 @@
             <if test="txHash != null">tx_hash = #{txHash},</if>
             <if test="blockNumber != null">block_number = #{blockNumber},</if>
             <if test="contractAddress != null">contract_address = #{contractAddress},</if>
-            <if test="evidenceTimeRaw != null">evidence_time_raw = #{evidenceTimeRaw},</if>
             <if test="evidenceTime != null">evidence_time = #{evidenceTime},</if>
             <if test="status != null">status = #{status},</if>
             <if test="failReason != null">fail_reason = #{failReason},</if>
