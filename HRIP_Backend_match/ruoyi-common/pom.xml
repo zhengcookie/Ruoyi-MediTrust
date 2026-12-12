@@ -136,6 +136,20 @@
             <version>2.9.1</version>
         </dependency>
 
+        <!-- 测试：JUnit 5（版本由根 pom dependencyManagement 管理） -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- 测试：MockHttpServletResponse，用于验证 Excel 导出走响应流这条真实路径 -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
     </dependencies>
 
 </project>
