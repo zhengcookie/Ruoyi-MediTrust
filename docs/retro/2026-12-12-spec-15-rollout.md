@@ -346,5 +346,19 @@ docs/ 里提到这些脚本     →  0 次（仅本文复盘提到；2026-12-12 
 
 未验证（不假装已做）：
 
-- ~~首次版本更新 PR 要等下个周一才会出现~~ → **已证伪**：配置推上去约 3 分钟后，Dependabot 就开了两个 PR（#25 Actions 分组升级、#26 `maven-war-plugin` 3.1.0→3.5.1），说明配置文件被接受，不必等周一。其中 #25 的 CI（后端单测 + 前端门禁）已 SUCCESS——附录 B 的门禁在这里第一次拦住了别人的 PR。
-- 并入告警后才知道的事：首轮扫描报了 100+ 条 open 告警，**全部挂在 `ruoyi-web-vue3-ts/pnpm-lock.yaml` 上**。该文件自 2025-07-04 起没再动过，仓库里没有任何脚本 / workflow / 文档使用 pnpm，CI 用的是 `package-lock.json`（432 KB，pnpm 那份只有 204 KB）。也就是说这些告警评测的是一个**没人安装的依赖树**——典型的两份 lockfile 并存。已删除 `pnpm-lock.yaml`，让 Dependabot 改为扫描真实使用的那份。
+- ~~首次版本更新 PR 要等下个周一才会出现~~ → **已证伪**：配置推上去约 3 分钟后，Dependabot 就开了 PR，说明配置文件被接受，不必等周一。几分钟内一共开了 9 个（见下表）。
+- **"两份 lockfile"只对了一半，这里更正一次**：开启告警后的首轮 100+ 条 open 告警（分页上限，实际可能更多）**全部挂在 `ruoyi-web-vue3-ts/pnpm-lock.yaml`** 上；该文件自 2025-07-04 起没动过，仓库里没有任何脚本 / workflow / 文档使用 pnpm，CI 用的是 `package-lock.json`（432 KB，pnpm 那份只有 204 KB）。于是删掉了 `pnpm-lock.yaml`，以为告警会消失——**重扫后告警一条没少**，还是 100 条（上限），manifest 全部变成 `package-lock.json`，严重度 6 critical / 46 high / 44 medium / 4 low。结论修正为：删 pnpm 那份的价值是**去掉一份没人用的假依赖树、单一事实来源**，不是降数字；真实依赖树本身就烂到这个程度，得靠逐个升级解决。
+- **首轮 PR 战果**（门禁第一次在别人的 PR 上起作用）：
+
+| PR | 内容 | CI |
+| --- | --- | --- |
+| #25 | Actions 分组升级（3 个 action） | 绿 |
+| #26 | `maven-war-plugin` 3.1.0→3.5.1 | 绿 |
+| #27 | `pagehelper-spring-boot-starter` 1.4.7→**4.1.1** | **红**（4.x 是破坏性大版本，别合） |
+| #28 | `velocity-engine-core` 2.3→2.5 | 绿 |
+| #29 | `fastjson2` 2.0.43→2.0.66 | 绿 |
+| #30 | `junit-jupiter` 5.7.2→**6.1.3** | 绿，且核过日志：`Tests run: 91, Failures: 0`（没静默跳过） |
+| #31–#33 | `lodash-es` / `minimatch` / `postcss-selector-parser` | 绿 / 进行中 |
+
+  `open-pull-requests-limit: 5` 也确实生效了（maven 停在 5 个、npm 3 个、actions 1 个）。
+- **教训**：跨大版本别看 CI 绿就合。#30 之所以绿，是因为测试真跑了 91 个（换更高 JDK 要求的版本在本仓 Java 11 上可能直接 `UnsupportedClassVersionError`）；#27 已经证明大版本会破坏。合并前先读 PR 说明、必要时跑一遍本地 `mvn test`。
