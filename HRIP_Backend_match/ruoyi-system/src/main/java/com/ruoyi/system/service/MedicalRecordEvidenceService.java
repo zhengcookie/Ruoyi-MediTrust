@@ -64,7 +64,7 @@ public class MedicalRecordEvidenceService {
     private DoctorSignatureService signatureService;
 
     /** 患者可把病历显式授权给其他医生；授权医生可以验真但不能签名/存证 */
-    @Autowired(required = false)
+    @Resource
     private MedicalRecordAuthorizationMapper authorizationMapper;
 
     @Value("${meditrust.evidence.sign-master-key:}")
@@ -298,8 +298,7 @@ public class MedicalRecordEvidenceService {
         boolean explicitlyAuthorized = false;
         if (MedicalAccessPolicy.ROLE_DOCTOR.equals(profile.getMedicalRole())
                 && !MedicalAccessPolicy.sameId(profile.getInfoId(), record.getDoctorId())) {
-            MedicalRecordAuthorization auth = authorizationMapper == null ? null
-                    : authorizationMapper.selectActive(recordId, profile.getInfoId());
+            MedicalRecordAuthorization auth = authorizationMapper.selectActive(recordId, profile.getInfoId());
             explicitlyAuthorized = auth != null;
         }
         // 管理员不读病历正文；验真需要重算正文哈希，所以仍按读权限判定

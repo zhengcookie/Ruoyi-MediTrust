@@ -2,32 +2,27 @@
 -- T3 记录可信与可验证：存证表 + 版本签名字段 + 幂等约束
 -- 依赖：已执行 upgrade_t2_medical_model.sql（medical_record/medical_record_version 已存在）
 -- 说明：可重复执行；不写明文私钥，不写业务密钥。
+-- 注：早期版本用存储过程接收 DDL 文本，客户端字符集为 latin1 时会报
+--     ERROR 1366 Incorrect string value ... for column 'p_ddl'（中文注释写不进去）。
+--     这里改成会话级 PREPARE，不再把 DDL 当参数传递。
 -- ============================================================
 
+SET NAMES utf8mb4;
 USE meditrust;
 
-DROP PROCEDURE IF EXISTS med_add_column_if_missing;
-DELIMITER $$
-CREATE PROCEDURE med_add_column_if_missing(
-    IN p_table VARCHAR(64),
-    IN p_column VARCHAR(64),
-    IN p_ddl TEXT
-)
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = p_table AND COLUMN_NAME = p_column
-    ) THEN
-        SET @ddl = CONCAT('ALTER TABLE `', p_table, '` ADD COLUMN ', p_ddl);
-        PREPARE stmt FROM @ddl;
-        EXECUTE stmt;
-        DEALLOCATE PREPARE stmt;
-    END IF;
-END$$
-DELIMITER ;
-
 -- T3：版本快照补充医生签名（内容哈希已在 T2 预留）
-CALL med_add_column_if_missing('medical_record_version', 'doctor_signature', 'TEXT NULL COMMENT ''责任医生对 content_hash 的签名（T3）'' AFTER content_hash');
+SET @has_doctor_signature := (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'medical_record_version'
+      AND COLUMN_NAME = 'doctor_signature'
+);
+SET @ddl := IF(@has_doctor_signature = 0,
+    'ALTER TABLE `medical_record_version` ADD COLUMN `doctor_signature` TEXT NULL COMMENT ''责任医生对 content_hash 的签名（T3）'' AFTER `content_hash`',
+    'DO 0');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 -- T3：存证记录表（链上回执 + 本地验真材料；幂等键 record_id+version_no+content_hash）
 CREATE TABLE IF NOT EXISTS medical_record_evidence (
@@ -51,8 +46,6 @@ CREATE TABLE IF NOT EXISTS medical_record_evidence (
     KEY idx_evidence_record (record_id),
     KEY idx_evidence_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='病历上链存证记录（T3，幂等）';
-
-DROP PROCEDURE IF EXISTS med_add_column_if_missing;
 
 -- 验证
 SHOW COLUMNS FROM medical_record_version LIKE 'doctor_signature';

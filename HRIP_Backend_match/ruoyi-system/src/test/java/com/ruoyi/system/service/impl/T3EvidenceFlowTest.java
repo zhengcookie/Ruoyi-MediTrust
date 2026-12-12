@@ -5,6 +5,7 @@ import com.ruoyi.system.domain.MedicalRecord;
 import com.ruoyi.system.domain.MedicalRecordEvidence;
 import com.ruoyi.system.domain.MedicalRecordVersion;
 import com.ruoyi.system.domain.MedicalUserProfile;
+import com.ruoyi.system.mapper.MedicalRecordAuthorizationMapper;
 import com.ruoyi.system.mapper.MedicalRecordEvidenceMapper;
 import com.ruoyi.system.mapper.MedicalRecordMapper;
 import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
@@ -52,6 +53,7 @@ class T3EvidenceFlowTest {
     @Mock private MedicalUserProfileMapper profileMapper;
     @Mock private IMedicalIdentityService identityService;
     @Mock private MedicalAuditService auditService;
+    @Mock private MedicalRecordAuthorizationMapper authorizationMapper;
 
     private FakeBlockchainEvidenceGateway gateway;
     private DoctorSignatureService signatureService;
@@ -76,6 +78,7 @@ class T3EvidenceFlowTest {
         set("profileMapper", profileMapper);
         set("identityService", identityService);
         set("auditService", auditService);
+        set("authorizationMapper", authorizationMapper);
         set("gateway", gateway);
         set("signatureService", signatureService);
         set("signMasterKey", masterKey);
