@@ -397,3 +397,22 @@ docs/ 里提到这些脚本     →  0 次（仅本文复盘提到；2026-12-12 
 | `#45` | `echarts` 5.6.0→6.1.0 | 门禁全绿 | 大版本，图表在运行时的行为门禁测不到；本仓又没有 e2e，合了只能靠人眼 |
 | `#56` | `poi-ooxml` 4.1.2→5.4.0 | 门禁全绿 | 同上，Excel 导出是真实业务路径，后端单测没覆盖导出 |
 | `#42` | `@vue/server-renderer` + `vue` | 红（`TS7026 JSX.IntrinsicElements` 大片） | 根因是 `vue-tsc@0.38` 配不上新 vue；升 vue 必须连 `vue-tsc` 一起升，会牵动 `Breadcrumb` 那串历史 `@ts-expect-error`，属独立立项 |
+
+**更新（同日 20:2x）**：`#56` 按上表判断补了测试后已合入，见下节；剩 `#45`、`#42`。
+
+### #56：poi 5.4 的隐性断裂，绿门禁拦不住
+
+门禁全绿，但补了一个导出测试后发现真实运行时会崩：
+
+```
+java.lang.NoSuchMethodError:
+  org.apache.commons.io.input.BoundedInputStream$Builder
+  org.apache.commons.io.input.BoundedInputStream.builder()
+```
+
+- 根因：poi **5.4.0** 的 Excel 导出走 `BoundedInputStream.builder()`，该 API **commons-io 2.16 才引入**；本仓 `commons.io.version` 当时是 2.13.0（main 上后来被 #59 抬到 2.14.0，仍低于下限）。这类"上游库自己升了、但它的下限依赖被 BOM 压着"的情况，编译和单测都发现不了。
+- 补的测试：`ruoyi-common/src/test/java/com/ruoyi/common/utils/poi/ExcelExportImportTest.java` —— 用 `MockHttpServletResponse` 走真实导出路径（`exportExcel(response, list, sheetName)`），校验响应体前两字节是 `PK`（xlsx 是 zip）、表头有「字典标签」，再用 `importExcel(InputStream)` 回读比对两行数据。
+- 配套改动：`ruoyi-common` 加 `junit-jupiter` + `spring-test`（test 作用域）；`commons.io.version` 2.13.0 → **2.18.0**（注释写明 2.16 才有的 API）。
+- 本地证据：`mvn -pl ruoyi-system -am test`（JDK 17）→ `Tests run: 91, Failures: 0`，其中包含新测试；PR CI run `48973718328` 两项全绿后 squash 合入（`2d2c04f`）。
+- **教训**：升一个库之前先问一句"它的**运行时下限**变了吗"——BOM 里给的是上限/推荐值，不是该库要求的最低值；遇到 `NoSuchMethodError` 优先查 `dependency:tree`，而不是怀疑自己的代码。
+- 顺带一个数字：PR 批量合入后，default branch 的 Dependabot 告警从"100 条（分页上限）"降到 **25 条（10 high / 15 moderate）**——之前的 100 有上限截断，现在这个才是收敛后的真值。
