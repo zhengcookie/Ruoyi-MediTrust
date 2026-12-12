@@ -39,7 +39,7 @@
     "file-saver": "^2.0.5",
     "fuse.js": "7.0.0",
     "gm-crypto": "^0.1.8",
-    "js-cookie": "^3.0.5",
+    "js-cookie": "^3.0.8",
     "jsencrypt": "^3.3.2",
     "nprogress": "^0.2.0",
     "pinia": "^2.0.29",
