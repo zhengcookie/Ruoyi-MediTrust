@@ -154,4 +154,9 @@
     <select id="countAll" resultType="int">
         select count(1) from appointments
     </select>
+    <!-- T9 运营汇总：预约状态分布 -->
+    <select id="countByStatus" resultType="int">
+        select count(1) from appointments where status = #{status}
+    </select>
+
 </mapper>

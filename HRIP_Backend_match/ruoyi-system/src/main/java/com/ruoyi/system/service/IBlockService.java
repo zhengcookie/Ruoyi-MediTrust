@@ -86,6 +86,7 @@ public interface IBlockService {
 
     List<JSONObject> getHospitals();
 
+    /** 患者端科室下拉；指定 hospitalId 时只返回启用医院的启用科室（医院不存在/已停用返回空表） */
     List<JSONObject> getDepartments(Long hospitalId);
 
     /** 新增医院（管理员） */
@@ -93,6 +94,24 @@ public interface IBlockService {
 
     /** 新增科室（管理员；科室归属医院必须存在） */
     JSONObject createDepartment(Department department);
+
+    /** 编辑医院（管理员；改名/编码/排序，不负责启停） */
+    JSONObject updateHospital(Hospital hospital);
+
+    /** 编辑科室（管理员；改名/编码/排序，不负责启停） */
+    JSONObject updateDepartment(Department department);
+
+    /** 启用/停用医院（管理员；status 0 启用 1 停用，重复调用幂等） */
+    JSONObject changeHospitalStatus(Long hospitalId, String status);
+
+    /** 启用/停用科室（管理员；status 0 启用 1 停用，重复调用幂等） */
+    JSONObject changeDepartmentStatus(Long departmentId, String status);
+
+    /** 管理台医院字典（含停用项，管理员；患者端 {@link #getHospitals()} 只出启用项） */
+    List<JSONObject> getHospitalsForAdmin();
+
+    /** 管理台科室字典（含停用项，管理员；患者端 {@link #getDepartments(Long)} 只出启用项） */
+    List<JSONObject> getDepartmentsForAdmin(Long hospitalId);
 
     // ------------------------------------------------------------------
     // T2：病历显式授权与版本留痕
@@ -109,6 +128,24 @@ public interface IBlockService {
 
     /** 某条病历的版本轨迹（患者本人、主治医生或获授权医生） */
     List<JSONObject> getMedicalRecordVersions(Long recordId);
+
+    /** 管理员病历元数据视图（T7）：仅元数据，不含病历正文/患者姓名 */
+    List<JSONObject> getMedicalRecordMetadataForAdmin();
+
+    /**
+     * 审计日志查询（T8，管理员）：按动作 / 操作者 / 时间范围过滤并分页。
+     *
+     * @param from 起始时间（epoch 毫秒，含），可为 null
+     * @param to   结束时间（epoch 毫秒，含），可为 null
+     */
+    Map<String, Object> getAuditLogs(String action, String actor, Long from, Long to,
+                                     Integer pageNum, Integer pageSize);
+
+    /**
+     * 运营汇总（T9，管理员）：存证统计（PENDING/EVIDENCED/FAILED、成功率、最近存证时间）
+     * + 按角色的用户数 + 挂号/病历状态分布。链不可用时降级 {@code available=false}，不抛异常。
+     */
+    Map<String, Object> getEvidenceSummary();
 
     // ------------------------------------------------------------------
     // T3：签名 / 存证 / 验真

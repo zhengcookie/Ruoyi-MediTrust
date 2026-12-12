@@ -22,6 +22,8 @@ import com.ruoyi.system.mapper.HospitalMapper;
 import com.ruoyi.system.mapper.InfoMapper;
 import com.ruoyi.system.mapper.MedicalRecordAuthorizationMapper;
 import com.ruoyi.system.mapper.MedicalRecordEvidenceMapper;
+import com.ruoyi.system.domain.MedicalAuditLog;
+import com.ruoyi.system.mapper.MedicalAuditLogMapper;
 import com.ruoyi.system.mapper.MedicalRecordMapper;
 import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
@@ -45,6 +47,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -79,6 +82,9 @@ public class BlockServiceImpl implements IBlockService {
     private static final int CODE_UNAUTHORIZED = 401;
     private static final int CODE_FORBIDDEN = 403;
     private static final int CODE_NOT_FOUND = 404;
+    /** 机构字典状态：0 正常 1 停用（med_hospital.status / med_department.status） */
+    private static final String DICTIONARY_STATUS_ENABLED = "0";
+    private static final String DICTIONARY_STATUS_DISABLED = "1";
 
     @Resource
     private AppointmentsMapper appointmentsMapper;
@@ -108,10 +114,14 @@ public class BlockServiceImpl implements IBlockService {
     private MedicalRecordEvidenceService evidenceService;
     @Resource
     private MedicalRecordEvidenceMapper evidenceMapper;
+    @Resource
+    private MedicalAuditLogMapper auditLogMapper;
 
     @Autowired
+    @Lazy
     private Client client;
     @Autowired
+    @Lazy
     private CryptoKeyPair cryptoKeyPair;
     @Value("${fisco.contractAddress.asset}")
     private String contractAddress;
@@ -1375,6 +1385,15 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public List<JSONObject> getDepartments(Long hospitalId) {
         List<JSONObject> outPut = new ArrayList<>();
+        if (hospitalId != null) {
+            // 科室的 SQL 只过滤 department.status，不看所属医院；停用医院的启用科室
+            // 仍会被查出来。患者挂号下拉按医院取科室，所以这里先校验医院本身：
+            // 医院不存在或已停用都返回空表（不抛异常，前端按「暂无科室」展示）。
+            Hospital hospital = hospitalMapper.selectById(hospitalId);
+            if (hospital == null || !DICTIONARY_STATUS_ENABLED.equals(hospital.getStatus())) {
+                return outPut;
+            }
+        }
         List<Department> rows = hospitalId == null
                 ? departmentMapper.selectAll() : departmentMapper.selectByHospital(hospitalId);
         if (rows == null) {
@@ -1455,6 +1474,261 @@ public class BlockServiceImpl implements IBlockService {
         outPut.put("code", CODE_OK);
         outPut.put("msg", "科室已创建");
         outPut.put("departmentId", department.getId());
+        return outPut;
+    }
+
+    // ------------------------------------------------------------------
+    // 机构字典维护（T5）：编辑与启停。
+    // 停用只改字典行的 status，不动 appointments / medical_record 上的
+    // hospital_id / department_id / 名称快照 —— 历史挂号与病历因此不受影响。
+    // ------------------------------------------------------------------
+
+    @Override
+    public JSONObject updateHospital(Hospital hospital) {
+        JSONObject outPut = new JSONObject();
+        JSONObject denied = requireAdmin("机构字典维护");
+        if (denied != null) {
+            return denied;
+        }
+        if (hospital == null || hospital.getId() == null) {
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "医院ID不能为空");
+            return outPut;
+        }
+        Hospital existing = hospitalMapper.selectById(hospital.getId());
+        if (existing == null) {
+            outPut.put("code", CODE_NOT_FOUND);
+            outPut.put("msg", "医院不存在");
+            return outPut;
+        }
+        String name = existing.getHospitalName();
+        if (StringUtils.isNotBlank(hospital.getHospitalName())) {
+            name = hospital.getHospitalName().trim();
+            Hospital sameName = hospitalMapper.selectByName(name);
+            if (sameName != null && !hospital.getId().equals(sameName.getId())) {
+                outPut.put("code", CODE_BAD_REQUEST);
+                outPut.put("msg", "医院已存在：" + name);
+                return outPut;
+            }
+        }
+        MedicalUserProfile profile = identityService.currentProfile();
+        // 只挑编辑范围内的字段：启停走 changeHospitalStatus，避免一个接口两种语义
+        Hospital update = new Hospital();
+        update.setId(existing.getId());
+        update.setHospitalName(name);
+        if (hospital.getHospitalCode() != null) {
+            update.setHospitalCode(hospital.getHospitalCode().trim());
+        }
+        if (hospital.getSortNo() != null) {
+            update.setSortNo(hospital.getSortNo());
+        }
+        update.setUpdateBy(profile.getRealName());
+        hospitalMapper.updateHospital(update);
+        auditService.adminWrite(profile.getMedicalRole(), profile.getRealName(),
+                "UPDATE_HOSPITAL", "hospital:" + existing.getId());
+        outPut.put("code", CODE_OK);
+        outPut.put("msg", "医院已更新");
+        outPut.put("hospitalId", existing.getId());
+        return outPut;
+    }
+
+    @Override
+    public JSONObject updateDepartment(Department department) {
+        JSONObject outPut = new JSONObject();
+        JSONObject denied = requireAdmin("科室字典维护");
+        if (denied != null) {
+            return denied;
+        }
+        if (department == null || department.getId() == null) {
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "科室ID不能为空");
+            return outPut;
+        }
+        Department existing = departmentMapper.selectById(department.getId());
+        if (existing == null) {
+            outPut.put("code", CODE_NOT_FOUND);
+            outPut.put("msg", "科室不存在");
+            return outPut;
+        }
+        String name = existing.getDepartmentName();
+        if (StringUtils.isNotBlank(department.getDepartmentName())) {
+            name = department.getDepartmentName().trim();
+            Department sameName = departmentMapper.selectByHospitalAndName(existing.getHospitalId(), name);
+            if (sameName != null && !department.getId().equals(sameName.getId())) {
+                outPut.put("code", CODE_BAD_REQUEST);
+                outPut.put("msg", "该医院下已存在科室：" + name);
+                return outPut;
+            }
+        }
+        MedicalUserProfile profile = identityService.currentProfile();
+        Department update = new Department();
+        update.setId(existing.getId());
+        update.setDepartmentName(name);
+        if (department.getDepartmentCode() != null) {
+            update.setDepartmentCode(department.getDepartmentCode().trim());
+        }
+        if (department.getSortNo() != null) {
+            update.setSortNo(department.getSortNo());
+        }
+        update.setUpdateBy(profile.getRealName());
+        departmentMapper.updateDepartment(update);
+        auditService.adminWrite(profile.getMedicalRole(), profile.getRealName(),
+                "UPDATE_DEPARTMENT", "department:" + existing.getId());
+        outPut.put("code", CODE_OK);
+        outPut.put("msg", "科室已更新");
+        outPut.put("departmentId", existing.getId());
+        return outPut;
+    }
+
+    @Override
+    public JSONObject changeHospitalStatus(Long hospitalId, String status) {
+        JSONObject outPut = new JSONObject();
+        JSONObject denied = requireAdmin("机构字典维护");
+        if (denied != null) {
+            return denied;
+        }
+        if (hospitalId == null) {
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "医院ID不能为空");
+            return outPut;
+        }
+        String target = normalizeDictionaryStatus(status);
+        if (target == null) {
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "状态只能为 0（启用）或 1（停用）");
+            return outPut;
+        }
+        Hospital existing = hospitalMapper.selectById(hospitalId);
+        if (existing == null) {
+            outPut.put("code", CODE_NOT_FOUND);
+            outPut.put("msg", "医院不存在");
+            return outPut;
+        }
+        // 幂等：已经是目标状态就不再写库，重复点击不会产生第二次更新
+        if (target.equals(existing.getStatus())) {
+            outPut.put("code", CODE_OK);
+            outPut.put("msg", DICTIONARY_STATUS_DISABLED.equals(target) ? "医院已是停用状态" : "医院已是启用状态");
+            outPut.put("hospitalId", existing.getId());
+            return outPut;
+        }
+        MedicalUserProfile profile = identityService.currentProfile();
+        Hospital update = new Hospital();
+        update.setId(existing.getId());
+        update.setStatus(target);
+        update.setUpdateBy(profile.getRealName());
+        hospitalMapper.updateHospital(update);
+        boolean disabled = DICTIONARY_STATUS_DISABLED.equals(target);
+        auditService.adminWrite(profile.getMedicalRole(), profile.getRealName(),
+                disabled ? "DISABLE_HOSPITAL" : "ENABLE_HOSPITAL", "hospital:" + existing.getId());
+        outPut.put("code", CODE_OK);
+        outPut.put("msg", disabled ? "医院已停用" : "医院已启用");
+        outPut.put("hospitalId", existing.getId());
+        outPut.put("status", target);
+        return outPut;
+    }
+
+    @Override
+    public JSONObject changeDepartmentStatus(Long departmentId, String status) {
+        JSONObject outPut = new JSONObject();
+        JSONObject denied = requireAdmin("科室字典维护");
+        if (denied != null) {
+            return denied;
+        }
+        if (departmentId == null) {
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "科室ID不能为空");
+            return outPut;
+        }
+        String target = normalizeDictionaryStatus(status);
+        if (target == null) {
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "状态只能为 0（启用）或 1（停用）");
+            return outPut;
+        }
+        Department existing = departmentMapper.selectById(departmentId);
+        if (existing == null) {
+            outPut.put("code", CODE_NOT_FOUND);
+            outPut.put("msg", "科室不存在");
+            return outPut;
+        }
+        if (target.equals(existing.getStatus())) {
+            outPut.put("code", CODE_OK);
+            outPut.put("msg", DICTIONARY_STATUS_DISABLED.equals(target) ? "科室已是停用状态" : "科室已是启用状态");
+            outPut.put("departmentId", existing.getId());
+            return outPut;
+        }
+        MedicalUserProfile profile = identityService.currentProfile();
+        Department update = new Department();
+        update.setId(existing.getId());
+        update.setStatus(target);
+        update.setUpdateBy(profile.getRealName());
+        departmentMapper.updateDepartment(update);
+        boolean disabled = DICTIONARY_STATUS_DISABLED.equals(target);
+        auditService.adminWrite(profile.getMedicalRole(), profile.getRealName(),
+                disabled ? "DISABLE_DEPARTMENT" : "ENABLE_DEPARTMENT", "department:" + existing.getId());
+        outPut.put("code", CODE_OK);
+        outPut.put("msg", disabled ? "科室已停用" : "科室已启用");
+        outPut.put("departmentId", existing.getId());
+        outPut.put("status", target);
+        return outPut;
+    }
+
+    /** 启停入参归一化：只接受 0/1，其它（含 null）返回 null 由调用方报 400 */
+    private String normalizeDictionaryStatus(String status) {
+        if (status == null) {
+            return null;
+        }
+        String trimmed = status.trim();
+        if (DICTIONARY_STATUS_ENABLED.equals(trimmed) || DICTIONARY_STATUS_DISABLED.equals(trimmed)) {
+            return trimmed;
+        }
+        return null;
+    }
+
+    @Override
+    public List<JSONObject> getHospitalsForAdmin() {
+        List<JSONObject> outPut = new ArrayList<>();
+        JSONObject denied = requireAdmin("机构字典维护");
+        if (denied != null) {
+            return outPut;
+        }
+        List<Hospital> rows = hospitalMapper.selectAllIncludingDisabled();
+        if (rows == null) {
+            return outPut;
+        }
+        for (Hospital row : rows) {
+            JSONObject json = new JSONObject();
+            json.put("hospitalId", row.getId());
+            json.put("hospitalName", row.getHospitalName());
+            json.put("hospitalCode", row.getHospitalCode());
+            json.put("status", row.getStatus());
+            json.put("sortNo", row.getSortNo());
+            outPut.add(json);
+        }
+        return outPut;
+    }
+
+    @Override
+    public List<JSONObject> getDepartmentsForAdmin(Long hospitalId) {
+        List<JSONObject> outPut = new ArrayList<>();
+        JSONObject denied = requireAdmin("科室字典维护");
+        if (denied != null) {
+            return outPut;
+        }
+        List<Department> rows = departmentMapper.selectAllIncludingDisabled(hospitalId);
+        if (rows == null) {
+            return outPut;
+        }
+        for (Department row : rows) {
+            JSONObject json = new JSONObject();
+            json.put("departmentId", row.getId());
+            json.put("hospitalId", row.getHospitalId());
+            json.put("departmentName", row.getDepartmentName());
+            json.put("departmentCode", row.getDepartmentCode());
+            json.put("status", row.getStatus());
+            json.put("sortNo", row.getSortNo());
+            outPut.add(json);
+        }
         return outPut;
     }
 
@@ -1656,6 +1930,179 @@ public class BlockServiceImpl implements IBlockService {
             json.put("createdAt", row.getCreatedAt() == null ? null : row.getCreatedAt().getTime());
             outPut.add(json);
         }
+        return outPut;
+    }
+
+    /**
+     * 管理员病历元数据视图（T7）。
+     *
+     * <p>只返回元数据，刻意<b>不</b>复用 {@link #medicalRecordToJson}：
+     * 那个投影会带出 registrationInfo / pastMedicalHistory / currentMedicalHistory 与患者姓名。
+     * 管理员「病历正文破窗」保持关闭：这里查询的 SQL 本身就不取正文字段。
+     */
+    @Override
+    public List<JSONObject> getMedicalRecordMetadataForAdmin() {
+        List<JSONObject> outPut = new ArrayList<>();
+        JSONObject denied = requireAdmin("病历元数据视图");
+        if (denied != null) {
+            return outPut;
+        }
+        MedicalUserProfile profile = identityService.currentProfile();
+        List<MedicalRecord> rows = medicalRecordMapper.selectMetadataForAdmin();
+        if (rows == null) {
+            return outPut;
+        }
+        for (MedicalRecord row : rows) {
+            JSONObject json = new JSONObject();
+            json.put("recordId", row.getId());
+            json.put("patientId", row.getPatientId());
+            json.put("doctorId", row.getDoctorId());
+            json.put("hospitalId", row.getHospitalId());
+            json.put("departmentId", row.getDepartmentId());
+            json.put("appointmentId", row.getAppointmentId());
+            json.put("status", row.getStatus());
+            json.put("versionNo", row.getVersionNo());
+            json.put("contentHash", row.getContentHash());
+            try {
+                MedicalRecordEvidence ev = evidenceMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
+                if (ev != null) {
+                    json.put("evidenceStatus", ev.getStatus());
+                    json.put("txHash", ev.getTxHash());
+                    json.put("blockNumber", ev.getBlockNumber());
+                    json.put("evidenceTime", ev.getEvidenceTime());
+                }
+            } catch (Exception ignored) {
+                // 元数据视图不因证据表异常整体失败
+            }
+            json.put("createTime", row.getCreatedAt() == null ? null : row.getCreatedAt().getTime());
+            json.put("updateTime", row.getUpdatedAt() == null ? null : row.getUpdatedAt().getTime());
+            outPut.add(json);
+        }
+        auditService.sensitiveView(profile.getMedicalRole(), profile.getRealName(), "medical-record-metadata");
+        return outPut;
+    }
+
+    /**
+     * 审计日志查询（T8，管理员）。
+     *
+     * <p>审计记录本身已经脱敏：actor 是「王*」这种形式，resource 只放业务 ID，
+     * 不含病历正文 / 明文密码 / 验证码。这里再按动作、操作者、时间范围过滤并分页，
+     * 让管理员在事故复盘时可以「按时间窗 + 按动作」拉出完整链路。
+     */
+    @Override
+    public Map<String, Object> getAuditLogs(String action, String actor, Long from, Long to,
+                                            Integer pageNum, Integer pageSize) {
+        Map<String, Object> outPut = new HashMap<>();
+        JSONObject denied = requireAdmin("审计日志查询");
+        if (denied != null) {
+            outPut.put("code", CODE_FORBIDDEN);
+            outPut.put("msg", denied.getString("msg"));
+            outPut.put("total", 0);
+            outPut.put("rows", Collections.emptyList());
+            return outPut;
+        }
+        int page = (pageNum == null || pageNum.intValue() < 1) ? 1 : pageNum.intValue();
+        int size = (pageSize == null || pageSize.intValue() < 1) ? 20 : Math.min(pageSize.intValue(), 200);
+        Date fromDate = from == null ? null : new Date(from.longValue());
+        Date toDate = to == null ? null : new Date(to.longValue());
+
+        int total = auditLogMapper.countLogs(action, actor, fromDate, toDate);
+        List<MedicalAuditLog> rows = auditLogMapper.selectLogList(action, actor, fromDate, toDate,
+                (page - 1) * size, size);
+        List<JSONObject> items = new ArrayList<>();
+        if (rows != null) {
+            for (MedicalAuditLog row : rows) {
+                JSONObject json = new JSONObject();
+                json.put("id", row.getId());
+                json.put("action", row.getAction());
+                json.put("actor", row.getActor());
+                json.put("role", row.getRole());
+                json.put("resource", row.getResource());
+                json.put("operation", row.getOperation());
+                json.put("result", row.getResult());
+                json.put("createTime", row.getCreatedAt() == null ? null : row.getCreatedAt().getTime());
+                items.add(json);
+            }
+        }
+        outPut.put("code", CODE_OK);
+        outPut.put("total", total);
+        outPut.put("pageNum", page);
+        outPut.put("pageSize", size);
+        outPut.put("rows", items);
+        return outPut;
+    }
+
+    /**
+     * 运营汇总（T9，管理员）。
+     *
+     * <p>口径说明：<br>
+     * - 存证成功率 = EVIDENCED / (EVIDENCED + FAILED)。FAILED 既不计入分子，也不稀释成
+     *   「未完成」；PENDING 在分母之外，所以「刚提交还没上链」不会把成功率拉低。<br>
+     * - 最近存证时间取 {@code MAX(evidence_time)}（epoch 秒），全部来自聚合查询，不加载病历正文。<br>
+     * - 链探活失败只把 {@code available} 置 false，接口本身仍返回 200 与本地聚合结果。
+     */
+    @Override
+    public Map<String, Object> getEvidenceSummary() {
+        Map<String, Object> outPut = new HashMap<>();
+        JSONObject denied = requireAdmin("运营汇总");
+        if (denied != null) {
+            outPut.put("code", CODE_FORBIDDEN);
+            outPut.put("msg", denied.getString("msg"));
+            outPut.put("available", false);
+            return outPut;
+        }
+
+        int pending = evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_PENDING);
+        int evidenced = evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_EVIDENCED);
+        int failed = evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_FAILED);
+        long total = (long) pending + evidenced + failed;
+
+        Map<String, Object> evidence = new HashMap<>();
+        evidence.put("pending", pending);
+        evidence.put("evidenced", evidenced);
+        evidence.put("failed", failed);
+        evidence.put("total", total);
+        int finished = evidenced + failed;
+        double successRate = finished == 0 ? 0.0
+                : Math.round(evidenced * 10000.0 / finished) / 100.0;
+        evidence.put("successRate", successRate);
+        evidence.put("latestEvidenceTime", evidenceMapper.selectLatestEvidenceTime());
+
+        Map<String, Object> users = new HashMap<>();
+        users.put("patient", profileMapper.countByMedicalRole(MedicalAccessPolicy.ROLE_PATIENT));
+        users.put("doctor", profileMapper.countByMedicalRole(MedicalAccessPolicy.ROLE_DOCTOR));
+        users.put("admin", profileMapper.countByMedicalRole(MedicalAccessPolicy.ROLE_ADMIN));
+
+        Map<String, Object> appointmentStatus = new HashMap<>();
+        appointmentStatus.put(Appointments.STATUS_SCHEDULED, appointmentsMapper.countByStatus(Appointments.STATUS_SCHEDULED));
+        appointmentStatus.put(Appointments.STATUS_COMPLETED, appointmentsMapper.countByStatus(Appointments.STATUS_COMPLETED));
+        appointmentStatus.put(Appointments.STATUS_CANCELLED, appointmentsMapper.countByStatus(Appointments.STATUS_CANCELLED));
+
+        Map<String, Object> recordStatus = new HashMap<>();
+        recordStatus.put(MedicalRecord.STATUS_DRAFT, medicalRecordMapper.countByStatus(MedicalRecord.STATUS_DRAFT));
+        recordStatus.put(MedicalRecord.STATUS_COMPLETED, medicalRecordMapper.countByStatus(MedicalRecord.STATUS_COMPLETED));
+        recordStatus.put(MedicalRecord.STATUS_SIGNED, medicalRecordMapper.countByStatus(MedicalRecord.STATUS_SIGNED));
+        recordStatus.put(MedicalRecord.STATUS_EVIDENCED, medicalRecordMapper.countByStatus(MedicalRecord.STATUS_EVIDENCED));
+        recordStatus.put(MedicalRecord.STATUS_VOID, medicalRecordMapper.countByStatus(MedicalRecord.STATUS_VOID));
+
+        Map<String, Object> operations = new HashMap<>();
+        operations.put("users", users);
+        operations.put("appointmentStatus", appointmentStatus);
+        operations.put("medicalRecordStatus", recordStatus);
+
+        boolean available;
+        try {
+            client.getBlockNumber();
+            available = true;
+        } catch (Exception e) {
+            available = false;
+            log.warn("运营汇总链探活失败，降级 available=false: {}", e.getClass().getSimpleName());
+        }
+
+        outPut.put("code", CODE_OK);
+        outPut.put("available", available);
+        outPut.put("evidence", evidence);
+        outPut.put("operations", operations);
         return outPut;
     }
 

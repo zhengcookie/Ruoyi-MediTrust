@@ -10,4 +10,10 @@ public interface MedicalRecordEvidenceMapper {
     int insertEvidence(MedicalRecordEvidence evidence);
 
     int updateEvidence(MedicalRecordEvidence evidence);
+
+    /** 按存证状态计数（T9 运营汇总，聚合查询不加载正文） */
+    int countByStatus(@Param("status") String status);
+
+    /** 最近一次成功存证时间（epoch 秒，T9 运营汇总） */
+    Long selectLatestEvidenceTime();
 }

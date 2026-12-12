@@ -353,6 +353,62 @@ public class BlockController {
         return blockService.createDepartment(department);
     }
 
+    /** 管理台医院字典：含停用项（患者端 /hospitals 只出启用项）：仅管理员 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @GetMapping("/hospitalsForAdmin")
+    public List<JSONObject> getHospitalsForAdmin() {
+        return blockService.getHospitalsForAdmin();
+    }
+
+    /** 管理台科室字典：含停用项（患者端 /departments 只出启用项）：仅管理员 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @GetMapping("/departmentsForAdmin")
+    public List<JSONObject> getDepartmentsForAdmin(@RequestParam(name = "hospitalId", required = false) Long hospitalId) {
+        return blockService.getDepartmentsForAdmin(hospitalId);
+    }
+
+    /** 编辑医院（改名/编码/排序）：仅管理员 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @RequestMapping(path = "/updateHospital", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject updateHospital(@RequestBody Hospital hospital) {
+        return blockService.updateHospital(hospital);
+    }
+
+    /** 编辑科室（改名/编码/排序）：仅管理员 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @RequestMapping(path = "/updateDepartment", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject updateDepartment(@RequestBody Department department) {
+        return blockService.updateDepartment(department);
+    }
+
+    /** 启用/停用医院（status 0 启用 1 停用，重复调用幂等）：仅管理员 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @RequestMapping(path = "/changeHospitalStatus", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject changeHospitalStatus(@RequestParam("hospitalId") Long hospitalId,
+                                           @RequestParam("status") String status) {
+        return blockService.changeHospitalStatus(hospitalId, status);
+    }
+
+    /** 启用/停用科室（status 0 启用 1 停用，重复调用幂等）：仅管理员 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @RequestMapping(path = "/changeDepartmentStatus", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject changeDepartmentStatus(@RequestParam("departmentId") Long departmentId,
+                                             @RequestParam("status") String status) {
+        return blockService.changeDepartmentStatus(departmentId, status);
+    }
+
     // ------------------------------------------------------------------
     // 记录授权（T2 3.1）：默认按治疗关系放行，单条记录可另行授权/撤销
     // ------------------------------------------------------------------
@@ -386,6 +442,56 @@ public class BlockController {
     @GetMapping("/getMedicalRecordAuthorizations")
     public List<JSONObject> getMedicalRecordAuthorizations(@RequestParam("recordId") Long recordId) {
         return blockService.getMedicalRecordAuthorizations(recordId);
+    }
+
+    // ------------------------------------------------------------------
+    // T7：管理员病历元数据视图（不含正文，破窗保持关闭）
+    // ------------------------------------------------------------------
+
+    /**
+     * 管理员病历元数据列表：只出元数据（ID/状态/版本/哈希/存证回执/时间）。
+     *
+     * <p>响应体刻意不含 registrationInfo / pastMedicalHistory / currentMedicalHistory 与患者姓名；
+     * 管理员查看病历正文仍需走治疗关系或显式授权，破窗不在这里打开。
+     */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @GetMapping("/admin/medicalRecordMetadata")
+    public List<JSONObject> getMedicalRecordMetadataForAdmin() {
+        return blockService.getMedicalRecordMetadataForAdmin();
+    }
+
+    /**
+     * 审计日志查询（T8）：按动作 / 操作者 / 时间范围过滤并分页。
+     *
+     * <p>只暴露已经脱敏的结构化字段（actor 形如「王*」、resource 只含业务 ID），
+     * 不返回病历正文、明文密码或验证码。
+     */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @GetMapping("/admin/auditLogs")
+    public Map<String, Object> getAuditLogs(@RequestParam(value = "action", required = false) String action,
+                                            @RequestParam(value = "actor", required = false) String actor,
+                                            @RequestParam(value = "from", required = false) Long from,
+                                            @RequestParam(value = "to", required = false) Long to,
+                                            @RequestParam(value = "pageNum", required = false) Integer pageNum,
+                                            @RequestParam(value = "pageSize", required = false) Integer pageSize) {
+        return blockService.getAuditLogs(action, actor, from, to, pageNum, pageSize);
+    }
+
+    /**
+     * 运营汇总（T9）：存证统计 + 用户/挂号/病历分布。
+     *
+     * <p>链不可用时返回 200 且 {@code available=false}，由页面展示降级提示，不抛 500。
+     */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @GetMapping("/admin/evidenceSummary")
+    public Map<String, Object> getEvidenceSummary() {
+        return blockService.getEvidenceSummary();
     }
 
     /** 某份病历的版本轨迹：患者本人或主治医生可见（不含快照正文） */

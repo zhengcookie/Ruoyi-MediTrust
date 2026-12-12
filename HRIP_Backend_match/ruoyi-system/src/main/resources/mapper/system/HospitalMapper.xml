@@ -32,6 +32,11 @@
         order by sort_no, id
     </select>
 
+    <select id="selectAllIncludingDisabled" resultMap="HospitalResult">
+        <include refid="selectHospitalVo"/>
+        order by sort_no, id
+    </select>
+
     <insert id="insertHospital" parameterType="com.ruoyi.system.domain.Hospital" useGeneratedKeys="true" keyProperty="id">
         insert into med_hospital (hospital_name, hospital_code, status, sort_no)
         values (#{hospitalName}, #{hospitalCode}, ifnull(#{status}, '0'), ifnull(#{sortNo}, 0))

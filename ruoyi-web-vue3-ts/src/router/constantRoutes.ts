@@ -49,12 +49,9 @@ const constantRoutes: Array<RouteRecordRaw> = [
                 path: 'myMedical',
                 name: 'myMedical',
                 component: () => import("../view/Patient/MyMedical.vue")
-            },
-            // {
-            //     path: 'permission',
-            //     name: 'patientPermission',
-            //     component: () => import("../view/Patient/Permission.vue")
-            // }
+            }
+            // 病历授权已并入 MyMedical.vue 的「授权管理」弹窗，
+            // 旧的假数据 Permission.vue 及其路由一并删除（T6 判据 5）。
         ]
     },
     {
@@ -87,6 +84,52 @@ const constantRoutes: Array<RouteRecordRaw> = [
                 path: 'records',
                 name: 'medicalRecords',
                 component: () => import("../view/Doctor/MedicalRecords.vue") 
+            }
+        ]
+    },
+    {
+        // 管理台骨架（T4）：T5/T7/T8/T9 的业务页均已落地，数据全部来自后端接口。
+        path: '/admin',
+        name: 'adminHome',
+        component: () => import("../view/Admin/AdminHome.vue"),
+        redirect: '/admin/index',
+        meta: { roles: ['admin'] },
+        children: [
+            {
+                path: 'index',
+                name: 'adminIndex',
+                component: () => import("../view/Admin/AdminIndex.vue"),
+                meta: { roles: ['admin'], title: '概览' }
+            },
+            {
+                path: 'users',
+                name: 'adminUserRole',
+                component: () => import("../view/Admin/UserRoleManagement.vue"),
+                meta: { roles: ['admin'], title: '用户角色' }
+            },
+            {
+                path: 'hospital',
+                name: 'adminHospitalDict',
+                component: () => import("../view/Admin/HospitalDict.vue"),
+                meta: { roles: ['admin'], title: '机构字典' }
+            },
+            {
+                path: 'record-meta',
+                name: 'adminRecordMetadata',
+                component: () => import("../view/Admin/RecordMetadata.vue"),
+                meta: { roles: ['admin'], title: '病历元数据' }
+            },
+            {
+                path: 'audit',
+                name: 'adminAuditLog',
+                component: () => import("../view/Admin/AuditLog.vue"),
+                meta: { roles: ['admin'], title: '审计日志' }
+            },
+            {
+                path: 'summary',
+                name: 'adminOperationSummary',
+                component: () => import("../view/Admin/OperationSummary.vue"),
+                meta: { roles: ['admin'], title: '运营汇总' }
             }
         ]
     },

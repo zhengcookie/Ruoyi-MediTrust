@@ -9,6 +9,8 @@ export interface UserDetail {
   userType: number;
   email: string;
   avatar: string;
+  /** 医疗角色：patient / doctor / admin（后端 /getInfo 返回，用于前端分流与守卫） */
+  medicalRole?: string;
 }
 
 export interface UserUpdateParams {
@@ -431,6 +433,85 @@ export function createDepartment(hospitalId: number, departmentName: string) {
   });
 }
 
+// 机构字典维护（管理台，T5）：含停用项；患者端 getHospitals/getDepartments 只出启用项
+export interface HospitalAdminItem {
+  hospitalId: number;
+  hospitalName: string;
+  hospitalCode?: string;
+  status?: string;
+  sortNo?: number;
+}
+
+export interface DepartmentAdminItem {
+  departmentId: number;
+  hospitalId: number;
+  departmentName: string;
+  departmentCode?: string;
+  status?: string;
+  sortNo?: number;
+}
+
+export function getHospitalsForAdmin() {
+  return server.requestT<HospitalAdminItem[]>({
+    url: "/hospitalsForAdmin",
+    method: "get"
+  });
+}
+
+export function getDepartmentsForAdmin(hospitalId?: number) {
+  return server.requestT<DepartmentAdminItem[]>({
+    url: "/departmentsForAdmin",
+    method: "get",
+    params: hospitalId ? { hospitalId } : {}
+  });
+}
+
+/** 后端是 @RequestBody，走 JSON body */
+export function updateHospital(payload: {
+  id: number;
+  hospitalName?: string;
+  hospitalCode?: string;
+  sortNo?: number;
+}) {
+  return server.request({
+    url: "/updateHospital",
+    method: "post",
+    data: payload
+  });
+}
+
+/** 后端是 @RequestBody，走 JSON body */
+export function updateDepartment(payload: {
+  id: number;
+  departmentName?: string;
+  departmentCode?: string;
+  sortNo?: number;
+}) {
+  return server.request({
+    url: "/updateDepartment",
+    method: "post",
+    data: payload
+  });
+}
+
+/** 后端是 @RequestParam，必须走 query 而非 JSON body */
+export function changeHospitalStatus(hospitalId: number, status: string) {
+  return server.request({
+    url: "/changeHospitalStatus",
+    method: "post",
+    params: { hospitalId, status }
+  });
+}
+
+/** 后端是 @RequestParam，必须走 query 而非 JSON body */
+export function changeDepartmentStatus(departmentId: number, status: string) {
+  return server.request({
+    url: "/changeDepartmentStatus",
+    method: "post",
+    params: { departmentId, status }
+  });
+}
+
 // 病历显式授权（患者授予医生查阅权，可设有效期）
 export function authorizeMedicalRecord(recordId: number, doctorId: number, expiresInHours?: number, reason?: string) {
   return server.request({
@@ -520,6 +601,102 @@ export function evidenceMedicalRecord(recordId: number) {
     method: "post",
     params: { recordId }
   });
+}
+
+// ==================== T7：管理员病历元数据（不含正文） ====================
+
+export interface MedicalRecordMetadataItem {
+  recordId: number
+  patientId: number
+  doctorId: number
+  hospitalId?: number
+  departmentId?: number
+  appointmentId?: number
+  status: string
+  versionNo: number
+  contentHash?: string
+  evidenceStatus?: string
+  txHash?: string
+  blockNumber?: string
+  evidenceTime?: number
+  createTime?: number
+  updateTime?: number
+}
+
+/** 管理员病历元数据：后端只返元数据，响应体不含病历正文与患者姓名 */
+export function getMedicalRecordMetadata() {
+  return server.requestT<MedicalRecordMetadataItem[]>({
+    url: "/admin/medicalRecordMetadata",
+    method: "get"
+  })
+}
+
+// ==================== T8：审计日志查询（管理员） ====================
+
+export interface AuditLogItem {
+  id: number
+  action: string
+  actor: string
+  role?: string
+  resource?: string
+  operation?: string
+  result: string
+  createTime?: number
+}
+
+export interface AuditLogPage {
+  code: number
+  total: number
+  pageNum: number
+  pageSize: number
+  rows: AuditLogItem[]
+}
+
+export interface AuditLogQuery {
+  action?: string
+  actor?: string
+  from?: number
+  to?: number
+  pageNum?: number
+  pageSize?: number
+}
+
+/** 审计日志查询：后端全部走 @RequestParam，必须放 query */
+export function getAuditLogs(query: AuditLogQuery) {
+  return server.requestT<AuditLogPage>({
+    url: "/admin/auditLogs",
+    method: "get",
+    params: query
+  })
+}
+
+// ==================== T9：运营汇总（管理员） ====================
+
+export interface EvidenceSummary {
+  code: number
+  available: boolean
+  evidence: {
+    pending: number
+    evidenced: number
+    failed: number
+    total: number
+    /** EVIDENCED / (EVIDENCED + FAILED)，百分数，保留两位小数；FAILED 不计入成功率 */
+    successRate: number
+    latestEvidenceTime?: number
+  }
+  operations: {
+    users: { patient: number; doctor: number; admin: number }
+    appointmentStatus: Record<string, number>
+    medicalRecordStatus: Record<string, number>
+  }
+}
+
+/** 运营汇总：存证统计 + 用户/挂号/病历分布；链不可用时 available=false 而非 500 */
+export function getEvidenceSummary() {
+  return server.requestT<EvidenceSummary>({
+    url: "/admin/evidenceSummary",
+    method: "get"
+  })
 }
 
 // 验真：返回 hashMatch / signatureValid / chainReceipt 三项独立结论

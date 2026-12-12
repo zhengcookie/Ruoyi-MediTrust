@@ -8,6 +8,8 @@ public interface HospitalMapper {
     Hospital selectById(Long id);
     Hospital selectByName(String hospitalName);
     List<Hospital> selectAll();
+    /** 管理台视图：含停用项（患者端 selectAll 只出 status='0'） */
+    List<Hospital> selectAllIncludingDisabled();
     int insertHospital(Hospital hospital);
     int updateHospital(Hospital hospital);
     int deleteById(Long id);
