@@ -42,26 +42,41 @@ netstat -ano | findstr ":3306" | findstr "LISTENING" >nul 2>&1
 if %errorlevel% equ 0 (echo [OK] MySQL running) else (echo [WARN] MySQL not listening on 3306. Start MySQL80 service first.)
 
 rem ---- Redis ----
+rem NOTE: keep this section free of nested ( ) blocks and of ( ) inside echo.
+rem An unescaped ")" in echo closes the enclosing block early and cmd aborts
+rem the whole batch with "else was unexpected at this time".
 netstat -ano | findstr ":6379" | findstr "LISTENING" >nul 2>&1
-if %errorlevel% equ 0 (
-  echo [OK] Redis running
-) else (
-  rem Prefer the per-user logon scheduled task: a plain "start" dies with this window.
-  schtasks /run /tn RedisMediTrust >nul 2>&1
-  timeout /t 3 /nobreak >nul
-  netstat -ano | findstr ":6379" | findstr "LISTENING" >nul 2>&1
-  if %errorlevel% equ 0 (
-    echo [START] Redis (scheduled task RedisMediTrust)
-  ) else if exist "C:\Users\ZHENG\redis-win\redis-server.exe" (
-    start "Redis" "C:\Users\ZHENG\redis-win\redis-server.exe"
-    echo [START] Redis (C:\Users\ZHENG\redis-win)
-  ) else if exist "D:\tools\redis\redis-server.exe" (
-    start "Redis" "D:\tools\redis\redis-server.exe"
-    echo [START] Redis (D:\tools\redis)
-  ) else (
-    echo [WARN] Redis not running and redis-server.exe not found. Install/start Redis on 6379.
-  )
-)
+if %errorlevel% equ 0 goto REDIS_RUNNING
+
+rem Prefer the per-user logon scheduled task: a plain "start" dies with this window.
+schtasks /run /tn RedisMediTrust >nul 2>&1
+timeout /t 3 /nobreak >nul
+netstat -ano | findstr ":6379" | findstr "LISTENING" >nul 2>&1
+if %errorlevel% equ 0 goto REDIS_TASK_STARTED
+
+if exist "C:\Users\ZHENG\redis-win\redis-server.exe" goto REDIS_START_USER
+if exist "D:\tools\redis\redis-server.exe" goto REDIS_START_TOOLS
+echo [WARN] Redis not running and redis-server.exe not found. Install/start Redis on 6379.
+goto REDIS_DONE
+
+:REDIS_RUNNING
+echo [OK] Redis running
+goto REDIS_DONE
+
+:REDIS_TASK_STARTED
+echo [START] Redis - scheduled task RedisMediTrust
+goto REDIS_DONE
+
+:REDIS_START_USER
+start "Redis" "C:\Users\ZHENG\redis-win\redis-server.exe"
+echo [START] Redis - C:\Users\ZHENG\redis-win
+goto REDIS_DONE
+
+:REDIS_START_TOOLS
+start "Redis" "D:\tools\redis\redis-server.exe"
+echo [START] Redis - D:\tools\redis
+
+:REDIS_DONE
 
 rem ---- FISCO (WSL node) ----
 netstat -ano | findstr ":20200" | findstr "LISTENING" >nul 2>&1
@@ -77,7 +92,7 @@ goto FISCO_DONE
 :FISCO_START
 where wsl >nul 2>&1
 if %errorlevel% neq 0 (
-  echo [WARN] WSL not found. Start FISCO node manually (port 20200).
+  echo [WARN] WSL not found. Start FISCO node manually - port 20200.
   goto FISCO_DONE
 )
 start "FISCO Node" wsl -d Ubuntu -e bash -c "cd ~/fisco/home/zheng/fisco/nodes/127.0.0.1 && (ss -ltnp | grep -q 20200 || bash start_all.sh)"
@@ -92,7 +107,7 @@ if %errorlevel% equ 0 (
   echo [OK] Backend running
 ) else (
   start "Backend-SpringBoot" /D "D:\RUOYI_medical_trust\Ruoyi-MediTrust\HRIP_Backend_match" cmd /k "call "%PROJ%\local.env.bat" && "%JAVA_EXE%" -jar ruoyi-admin\target\ruoyi-admin.jar"
-  echo [START] Backend Spring Boot (with local.env.bat)
+  echo [START] Backend Spring Boot - env from local.env.bat
 )
 
 rem ---- Frontend ----
