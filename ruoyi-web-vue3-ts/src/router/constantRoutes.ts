@@ -49,12 +49,9 @@ const constantRoutes: Array<RouteRecordRaw> = [
                 path: 'myMedical',
                 name: 'myMedical',
                 component: () => import("../view/Patient/MyMedical.vue")
-            },
-            // {
-            //     path: 'permission',
-            //     name: 'patientPermission',
-            //     component: () => import("../view/Patient/Permission.vue")
-            // }
+            }
+            // 病历授权已并入 MyMedical.vue 的「授权管理」弹窗，
+            // 旧的假数据 Permission.vue 及其路由一并删除（T6 判据 5）。
         ]
     },
     {
