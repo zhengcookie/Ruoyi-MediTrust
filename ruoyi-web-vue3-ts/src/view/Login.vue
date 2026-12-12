@@ -21,6 +21,7 @@
                     <el-radio-group v-model="loginItem.userType">
                         <el-radio label="1">病人</el-radio>
                         <el-radio label="2">医生</el-radio>
+                        <el-radio label="3">管理员</el-radio>
                     </el-radio-group>
                 </el-form-item>
             </el-form>
@@ -131,8 +132,12 @@ const onLogin = () => {
                             localStorage.setItem("medicalRole", res.medicalRole);
                         }
                         
-                        // 根据用户类型跳转
-                        if (loginItem.userType === '2') {
+                        // 根据用户类型跳转：1 患者 / 2 医生 / 3 管理员
+                        // 管理员进管理台（/admin），不再被送进患者端。
+                        if (loginItem.userType === '3') {
+                            localStorage.setItem("userType", "3");
+                            router.push("/admin");
+                        } else if (loginItem.userType === '2') {
                             localStorage.setItem("userType", "2");
                             router.push("/doctor");
                         } else {
