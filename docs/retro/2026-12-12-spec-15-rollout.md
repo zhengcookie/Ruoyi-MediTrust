@@ -416,3 +416,15 @@ java.lang.NoSuchMethodError:
 - 本地证据：`mvn -pl ruoyi-system -am test`（JDK 17）→ `Tests run: 91, Failures: 0`，其中包含新测试；PR CI run `48973718328` 两项全绿后 squash 合入（`2d2c04f`）。
 - **教训**：升一个库之前先问一句"它的**运行时下限**变了吗"——BOM 里给的是上限/推荐值，不是该库要求的最低值；遇到 `NoSuchMethodError` 优先查 `dependency:tree`，而不是怀疑自己的代码。
 - 顺带一个数字：PR 批量合入后，default branch 的 Dependabot 告警从"100 条（分页上限）"降到 **25 条（10 high / 15 moderate）**——之前的 100 有上限截断，现在这个才是收敛后的真值。
+
+### 收口（同日 20:35）：3 个压着的都有自己的结论了
+
+| PR | 结论 | 证据 |
+| --- | --- | --- |
+| `#56` poi 5.4 | **已合**（`2d2c04f`） | 补导出测试后暴露 commons-io 下限断裂，`commons.io.version` 抬到 2.18.0；本地 `mvn -pl ruoyi-system -am test` 91 tests 全过 |
+| `#45` echarts 6.1 | **已合**（`1c9c1ab`） | 本地 vite dev + 浏览器实跑：首页 5 个图表 canvas 全部渲染（折线/柱状/饼图/柱+折混合），无 vite error overlay；四门禁本地复跑：type-check 10.6s、lint 0 error/109 warnings、test 0 用例、build 23.3s |
+| `#42` vue 3.5 | **关闭，转 issue #60 立项** | 根因 `vue-tsc@0.38` 配不上 vue 3.5，升 vue 必须连 `vue-tsc@2.x` + `TypeScript 5.6` 一起升，并重新判断 `Breadcrumb/index.vue:15` 那条历史 `@ts-expect-error` |
+
+#45 的烟测做法值得记：`/` 路由本来是 `redirect: "/login"`，而后端本地没起（8085 拒连），所以临时把 `/` 指向 `src/views/index.vue` 这一个组件跑（只改本地工作树、测完 `git checkout` 还原，没进 PR）。判断标准不是"看起来对"，而是 `document.querySelectorAll('canvas').length === 5` 且每个 canvas 尺寸非 0，再用截图复核图形语义。
+
+**收口状态：dependabot 的 open PR 归零。** 25 条告警（10 high / 15 moderate）里剩下的都不是"自动升级能解"的，归到 issue 跟踪。
