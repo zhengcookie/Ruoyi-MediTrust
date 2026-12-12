@@ -28,7 +28,7 @@
         <commons.io.version>2.13.0</commons.io.version>
         <commons.collections.version>3.2.2</commons.collections.version>
         <poi.version>4.1.2</poi.version>
-        <velocity.version>2.3</velocity.version>
+        <velocity.version>2.5</velocity.version>
         <jwt.version>0.9.1</jwt.version>
         <!-- 测试栈版本：
              junit 5.7.2 与 spring-boot-dependencies 2.5.15 管理版本一致，避免版本错配；
