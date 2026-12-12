@@ -22,6 +22,8 @@ import com.ruoyi.system.mapper.HospitalMapper;
 import com.ruoyi.system.mapper.InfoMapper;
 import com.ruoyi.system.mapper.MedicalRecordAuthorizationMapper;
 import com.ruoyi.system.mapper.MedicalRecordEvidenceMapper;
+import com.ruoyi.system.domain.MedicalAuditLog;
+import com.ruoyi.system.mapper.MedicalAuditLogMapper;
 import com.ruoyi.system.mapper.MedicalRecordMapper;
 import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
@@ -112,6 +114,8 @@ public class BlockServiceImpl implements IBlockService {
     private MedicalRecordEvidenceService evidenceService;
     @Resource
     private MedicalRecordEvidenceMapper evidenceMapper;
+    @Resource
+    private MedicalAuditLogMapper auditLogMapper;
 
     @Autowired
     @Lazy
@@ -1966,6 +1970,56 @@ public class BlockServiceImpl implements IBlockService {
             outPut.add(json);
         }
         auditService.sensitiveView(profile.getMedicalRole(), profile.getRealName(), "medical-record-metadata");
+        return outPut;
+    }
+
+    /**
+     * 审计日志查询（T8，管理员）。
+     *
+     * <p>审计记录本身已经脱敏：actor 是「王*」这种形式，resource 只放业务 ID，
+     * 不含病历正文 / 明文密码 / 验证码。这里再按动作、操作者、时间范围过滤并分页，
+     * 让管理员在事故复盘时可以「按时间窗 + 按动作」拉出完整链路。
+     */
+    @Override
+    public Map<String, Object> getAuditLogs(String action, String actor, Long from, Long to,
+                                            Integer pageNum, Integer pageSize) {
+        Map<String, Object> outPut = new HashMap<>();
+        JSONObject denied = requireAdmin("审计日志查询");
+        if (denied != null) {
+            outPut.put("code", CODE_FORBIDDEN);
+            outPut.put("msg", denied.getString("msg"));
+            outPut.put("total", 0);
+            outPut.put("rows", Collections.emptyList());
+            return outPut;
+        }
+        int page = (pageNum == null || pageNum.intValue() < 1) ? 1 : pageNum.intValue();
+        int size = (pageSize == null || pageSize.intValue() < 1) ? 20 : Math.min(pageSize.intValue(), 200);
+        Date fromDate = from == null ? null : new Date(from.longValue());
+        Date toDate = to == null ? null : new Date(to.longValue());
+
+        int total = auditLogMapper.countLogs(action, actor, fromDate, toDate);
+        List<MedicalAuditLog> rows = auditLogMapper.selectLogList(action, actor, fromDate, toDate,
+                (page - 1) * size, size);
+        List<JSONObject> items = new ArrayList<>();
+        if (rows != null) {
+            for (MedicalAuditLog row : rows) {
+                JSONObject json = new JSONObject();
+                json.put("id", row.getId());
+                json.put("action", row.getAction());
+                json.put("actor", row.getActor());
+                json.put("role", row.getRole());
+                json.put("resource", row.getResource());
+                json.put("operation", row.getOperation());
+                json.put("result", row.getResult());
+                json.put("createTime", row.getCreatedAt() == null ? null : row.getCreatedAt().getTime());
+                items.add(json);
+            }
+        }
+        outPut.put("code", CODE_OK);
+        outPut.put("total", total);
+        outPut.put("pageNum", page);
+        outPut.put("pageSize", size);
+        outPut.put("rows", items);
         return outPut;
     }
 

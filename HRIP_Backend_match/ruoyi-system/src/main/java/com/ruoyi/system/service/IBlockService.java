@@ -131,6 +131,15 @@ public interface IBlockService {
     /** 管理员病历元数据视图（T7）：仅元数据，不含病历正文/患者姓名 */
     List<JSONObject> getMedicalRecordMetadataForAdmin();
 
+    /**
+     * 审计日志查询（T8，管理员）：按动作 / 操作者 / 时间范围过滤并分页。
+     *
+     * @param from 起始时间（epoch 毫秒，含），可为 null
+     * @param to   结束时间（epoch 毫秒，含），可为 null
+     */
+    Map<String, Object> getAuditLogs(String action, String actor, Long from, Long to,
+                                     Integer pageNum, Integer pageSize);
+
     // ------------------------------------------------------------------
     // T3：签名 / 存证 / 验真
     // ------------------------------------------------------------------

@@ -124,7 +124,7 @@ const constantRoutes: Array<RouteRecordRaw> = [
                 path: 'audit',
                 name: 'adminAuditLog',
                 component: () => import("../view/Admin/AuditLog.vue"),
-                meta: { roles: ['admin'], title: '审计日志', pending: true }
+                meta: { roles: ['admin'], title: '审计日志' }
             },
             {
                 path: 'summary',

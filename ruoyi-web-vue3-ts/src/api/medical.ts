@@ -631,6 +631,45 @@ export function getMedicalRecordMetadata() {
   })
 }
 
+// ==================== T8：审计日志查询（管理员） ====================
+
+export interface AuditLogItem {
+  id: number
+  action: string
+  actor: string
+  role?: string
+  resource?: string
+  operation?: string
+  result: string
+  createTime?: number
+}
+
+export interface AuditLogPage {
+  code: number
+  total: number
+  pageNum: number
+  pageSize: number
+  rows: AuditLogItem[]
+}
+
+export interface AuditLogQuery {
+  action?: string
+  actor?: string
+  from?: number
+  to?: number
+  pageNum?: number
+  pageSize?: number
+}
+
+/** 审计日志查询：后端全部走 @RequestParam，必须放 query */
+export function getAuditLogs(query: AuditLogQuery) {
+  return server.requestT<AuditLogPage>({
+    url: "/admin/auditLogs",
+    method: "get",
+    params: query
+  })
+}
+
 // 验真：返回 hashMatch / signatureValid / chainReceipt 三项独立结论
 export function verifyMedicalRecord(recordId: number) {
   return server.requestT<MedicalVerifyResult>({

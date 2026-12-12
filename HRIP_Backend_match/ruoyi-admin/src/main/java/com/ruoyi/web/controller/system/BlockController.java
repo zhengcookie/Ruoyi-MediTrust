@@ -462,6 +462,25 @@ public class BlockController {
         return blockService.getMedicalRecordMetadataForAdmin();
     }
 
+    /**
+     * 审计日志查询（T8）：按动作 / 操作者 / 时间范围过滤并分页。
+     *
+     * <p>只暴露已经脱敏的结构化字段（actor 形如「王*」、resource 只含业务 ID），
+     * 不返回病历正文、明文密码或验证码。
+     */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @GetMapping("/admin/auditLogs")
+    public Map<String, Object> getAuditLogs(@RequestParam(value = "action", required = false) String action,
+                                            @RequestParam(value = "actor", required = false) String actor,
+                                            @RequestParam(value = "from", required = false) Long from,
+                                            @RequestParam(value = "to", required = false) Long to,
+                                            @RequestParam(value = "pageNum", required = false) Integer pageNum,
+                                            @RequestParam(value = "pageSize", required = false) Integer pageSize) {
+        return blockService.getAuditLogs(action, actor, from, to, pageNum, pageSize);
+    }
+
     /** 某份病历的版本轨迹：患者本人或主治医生可见（不含快照正文） */
     @ResponseBody
     @CrossOrigin

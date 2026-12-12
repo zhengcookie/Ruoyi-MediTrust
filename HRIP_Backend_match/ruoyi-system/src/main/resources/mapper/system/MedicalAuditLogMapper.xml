@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.MedicalAuditLogMapper">
+    <resultMap type="com.ruoyi.system.domain.MedicalAuditLog" id="AuditLogResult">
+        <id property="id" column="id"/>
+        <result property="action" column="action"/>
+        <result property="actor" column="actor"/>
+        <result property="role" column="role"/>
+        <result property="resource" column="resource"/>
+        <result property="operation" column="operation"/>
+        <result property="result" column="result"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <sql id="selectAuditLogVo">
+        select id, action, actor, role, resource, operation, result, created_at
+        from medical_audit_log
+    </sql>
+
+    <sql id="auditLogWhere">
+        <where>
+            <if test="action != null and action != ''">
+                AND action = #{action}
+            </if>
+            <if test="actor != null and actor != ''">
+                AND actor like concat('%', #{actor}, '%')
+            </if>
+            <if test="from != null">
+                AND created_at &gt;= #{from}
+            </if>
+            <if test="to != null">
+                AND created_at &lt;= #{to}
+            </if>
+        </where>
+    </sql>
+
+    <insert id="insertLog" parameterType="com.ruoyi.system.domain.MedicalAuditLog" useGeneratedKeys="true" keyProperty="id">
+        insert into medical_audit_log (action, actor, role, resource, operation, result, created_at)
+        values (#{action}, #{actor}, #{role}, #{resource}, #{operation}, #{result}, ifnull(#{createdAt}, sysdate()))
+    </insert>
+
+    <select id="selectLogList" resultMap="AuditLogResult">
+        <include refid="selectAuditLogVo"/>
+        <include refid="auditLogWhere"/>
+        order by created_at desc, id desc
+        limit #{offset}, #{limit}
+    </select>
+
+    <select id="countLogs" resultType="int">
+        select count(1) from medical_audit_log
+        <include refid="auditLogWhere"/>
+    </select>
+</mapper>
