@@ -42,6 +42,13 @@ updates:
         update-types:
           - minor
           - patch
+    # 4.x 依赖 mybatis-spring 4.0.0，其 class 文件要求 Java 17（本仓 Java 8 target / CI JDK 11），
+    # 编译直接 "bad class file ... mybatis-spring-4.0.0.jar"。实测见 PR #27 与复盘附录 C。
+    # 真要升 pagehelper 4.x，得先整仓迁到 Spring Boot 3 + Java 17。
+    ignore:
+      - dependency-name: com.github.pagehelper:pagehelper-spring-boot-starter
+        update-types:
+          - version-update:semver-major
 
   # ---------------- 前端主工程 ----------------
   - package-ecosystem: npm
