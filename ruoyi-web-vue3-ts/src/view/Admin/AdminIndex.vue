@@ -61,7 +61,7 @@ const modules = [
   { name: '机构字典', ticket: 'T5', pending: true, summary: '医院与科室字典的维护' },
   { name: '病历元数据', ticket: 'T7', pending: false, summary: '病历版本、内容哈希与上链状态（不含正文）' },
   { name: '审计日志', ticket: 'T8', pending: false, summary: '授权与访问审计记录的检索（已脱敏，可过滤分页）' },
-  { name: '运营汇总', ticket: 'T9', pending: true, summary: '按机构/科室的运营指标统计' },
+  { name: '运营汇总', ticket: 'T9', pending: false, summary: '存证统计 + 用户/挂号/病历状态分布' },
 ]
 
 onMounted(async () => {

@@ -130,7 +130,7 @@ const constantRoutes: Array<RouteRecordRaw> = [
                 path: 'summary',
                 name: 'adminOperationSummary',
                 component: () => import("../view/Admin/OperationSummary.vue"),
-                meta: { roles: ['admin'], title: '运营汇总', pending: true }
+                meta: { roles: ['admin'], title: '运营汇总' }
             }
         ]
     },

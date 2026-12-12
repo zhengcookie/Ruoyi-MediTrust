@@ -481,6 +481,19 @@ public class BlockController {
         return blockService.getAuditLogs(action, actor, from, to, pageNum, pageSize);
     }
 
+    /**
+     * 运营汇总（T9）：存证统计 + 用户/挂号/病历分布。
+     *
+     * <p>链不可用时返回 200 且 {@code available=false}，由页面展示降级提示，不抛 500。
+     */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @GetMapping("/admin/evidenceSummary")
+    public Map<String, Object> getEvidenceSummary() {
+        return blockService.getEvidenceSummary();
+    }
+
     /** 某份病历的版本轨迹：患者本人或主治医生可见（不含快照正文） */
     @ResponseBody
     @CrossOrigin

@@ -670,6 +670,35 @@ export function getAuditLogs(query: AuditLogQuery) {
   })
 }
 
+// ==================== T9：运营汇总（管理员） ====================
+
+export interface EvidenceSummary {
+  code: number
+  available: boolean
+  evidence: {
+    pending: number
+    evidenced: number
+    failed: number
+    total: number
+    /** EVIDENCED / (EVIDENCED + FAILED)，百分数，保留两位小数；FAILED 不计入成功率 */
+    successRate: number
+    latestEvidenceTime?: number
+  }
+  operations: {
+    users: { patient: number; doctor: number; admin: number }
+    appointmentStatus: Record<string, number>
+    medicalRecordStatus: Record<string, number>
+  }
+}
+
+/** 运营汇总：存证统计 + 用户/挂号/病历分布；链不可用时 available=false 而非 500 */
+export function getEvidenceSummary() {
+  return server.requestT<EvidenceSummary>({
+    url: "/admin/evidenceSummary",
+    method: "get"
+  })
+}
+
 // 验真：返回 hashMatch / signatureValid / chainReceipt 三项独立结论
 export function verifyMedicalRecord(recordId: number) {
   return server.requestT<MedicalVerifyResult>({

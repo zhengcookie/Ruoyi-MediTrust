@@ -177,4 +177,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectMedicalRecordMetadataVo"/>
         order by created_at desc
     </select>
+    <!-- T9 运营汇总：病历状态分布 -->
+    <select id="countByStatus" resultType="int">
+        select count(1) from medical_record where status = #{status}
+    </select>
+
 </mapper>

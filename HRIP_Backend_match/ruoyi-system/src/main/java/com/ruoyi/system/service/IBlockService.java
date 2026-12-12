@@ -140,6 +140,12 @@ public interface IBlockService {
     Map<String, Object> getAuditLogs(String action, String actor, Long from, Long to,
                                      Integer pageNum, Integer pageSize);
 
+    /**
+     * 运营汇总（T9，管理员）：存证统计（PENDING/EVIDENCED/FAILED、成功率、最近存证时间）
+     * + 按角色的用户数 + 挂号/病历状态分布。链不可用时降级 {@code available=false}，不抛异常。
+     */
+    Map<String, Object> getEvidenceSummary();
+
     // ------------------------------------------------------------------
     // T3：签名 / 存证 / 验真
     // ------------------------------------------------------------------

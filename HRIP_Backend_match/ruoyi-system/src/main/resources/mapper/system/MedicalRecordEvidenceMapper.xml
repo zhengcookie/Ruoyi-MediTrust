@@ -61,4 +61,13 @@
         </set>
         where id = #{id}
     </update>
+    <!-- T9 运营汇总：存证状态计数与最近成功存证时间（聚合查询，不加载正文） -->
+    <select id="countByStatus" resultType="int">
+        select count(1) from medical_record_evidence where status = #{status}
+    </select>
+
+    <select id="selectLatestEvidenceTime" resultType="java.lang.Long">
+        select max(evidence_time) from medical_record_evidence where status = 'EVIDENCED'
+    </select>
+
 </mapper>

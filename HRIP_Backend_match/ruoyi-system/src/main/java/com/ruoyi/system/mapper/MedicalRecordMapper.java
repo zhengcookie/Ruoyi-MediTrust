@@ -34,6 +34,9 @@ public interface MedicalRecordMapper {
 
     int countAll();
 
+    /** 按病历状态计数（T9 运营汇总） */
+    int countByStatus(@org.apache.ibatis.annotations.Param("status") String status);
+
     /**
      * 管理台元数据列表（T7）：仅供 admin 元数据视图使用。
      * 通过 SQL 只查元数据列，配合服务层投影确保响应不含病历正文/患者姓名。

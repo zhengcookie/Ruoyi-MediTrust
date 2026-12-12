@@ -40,4 +40,7 @@ public interface AppointmentsMapper {
                      @org.apache.ibatis.annotations.Param("updateBy") String updateBy);
 
     int countAll();
+
+    /** 按预约状态计数（T9 运营汇总） */
+    int countByStatus(@org.apache.ibatis.annotations.Param("status") String status);
 }

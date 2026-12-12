@@ -2023,6 +2023,80 @@ public class BlockServiceImpl implements IBlockService {
         return outPut;
     }
 
+    /**
+     * 运营汇总（T9，管理员）。
+     *
+     * <p>口径说明：<br>
+     * - 存证成功率 = EVIDENCED / (EVIDENCED + FAILED)。FAILED 既不计入分子，也不稀释成
+     *   「未完成」；PENDING 在分母之外，所以「刚提交还没上链」不会把成功率拉低。<br>
+     * - 最近存证时间取 {@code MAX(evidence_time)}（epoch 秒），全部来自聚合查询，不加载病历正文。<br>
+     * - 链探活失败只把 {@code available} 置 false，接口本身仍返回 200 与本地聚合结果。
+     */
+    @Override
+    public Map<String, Object> getEvidenceSummary() {
+        Map<String, Object> outPut = new HashMap<>();
+        JSONObject denied = requireAdmin("运营汇总");
+        if (denied != null) {
+            outPut.put("code", CODE_FORBIDDEN);
+            outPut.put("msg", denied.getString("msg"));
+            outPut.put("available", false);
+            return outPut;
+        }
+
+        int pending = evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_PENDING);
+        int evidenced = evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_EVIDENCED);
+        int failed = evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_FAILED);
+        long total = (long) pending + evidenced + failed;
+
+        Map<String, Object> evidence = new HashMap<>();
+        evidence.put("pending", pending);
+        evidence.put("evidenced", evidenced);
+        evidence.put("failed", failed);
+        evidence.put("total", total);
+        int finished = evidenced + failed;
+        double successRate = finished == 0 ? 0.0
+                : Math.round(evidenced * 10000.0 / finished) / 100.0;
+        evidence.put("successRate", successRate);
+        evidence.put("latestEvidenceTime", evidenceMapper.selectLatestEvidenceTime());
+
+        Map<String, Object> users = new HashMap<>();
+        users.put("patient", profileMapper.countByMedicalRole(MedicalAccessPolicy.ROLE_PATIENT));
+        users.put("doctor", profileMapper.countByMedicalRole(MedicalAccessPolicy.ROLE_DOCTOR));
+        users.put("admin", profileMapper.countByMedicalRole(MedicalAccessPolicy.ROLE_ADMIN));
+
+        Map<String, Object> appointmentStatus = new HashMap<>();
+        appointmentStatus.put(Appointments.STATUS_SCHEDULED, appointmentsMapper.countByStatus(Appointments.STATUS_SCHEDULED));
+        appointmentStatus.put(Appointments.STATUS_COMPLETED, appointmentsMapper.countByStatus(Appointments.STATUS_COMPLETED));
+        appointmentStatus.put(Appointments.STATUS_CANCELLED, appointmentsMapper.countByStatus(Appointments.STATUS_CANCELLED));
+
+        Map<String, Object> recordStatus = new HashMap<>();
+        recordStatus.put(MedicalRecord.STATUS_DRAFT, medicalRecordMapper.countByStatus(MedicalRecord.STATUS_DRAFT));
+        recordStatus.put(MedicalRecord.STATUS_COMPLETED, medicalRecordMapper.countByStatus(MedicalRecord.STATUS_COMPLETED));
+        recordStatus.put(MedicalRecord.STATUS_SIGNED, medicalRecordMapper.countByStatus(MedicalRecord.STATUS_SIGNED));
+        recordStatus.put(MedicalRecord.STATUS_EVIDENCED, medicalRecordMapper.countByStatus(MedicalRecord.STATUS_EVIDENCED));
+        recordStatus.put(MedicalRecord.STATUS_VOID, medicalRecordMapper.countByStatus(MedicalRecord.STATUS_VOID));
+
+        Map<String, Object> operations = new HashMap<>();
+        operations.put("users", users);
+        operations.put("appointmentStatus", appointmentStatus);
+        operations.put("medicalRecordStatus", recordStatus);
+
+        boolean available;
+        try {
+            client.getBlockNumber();
+            available = true;
+        } catch (Exception e) {
+            available = false;
+            log.warn("运营汇总链探活失败，降级 available=false: {}", e.getClass().getSimpleName());
+        }
+
+        outPut.put("code", CODE_OK);
+        outPut.put("available", available);
+        outPut.put("evidence", evidence);
+        outPut.put("operations", operations);
+        return outPut;
+    }
+
     /** 病历查看权限（含显式授权），返回 null 表示有权查看 */
     private JSONObject recordViewDenied(MedicalRecord record) {
         MedicalUserProfile profile = identityService.currentProfile();
