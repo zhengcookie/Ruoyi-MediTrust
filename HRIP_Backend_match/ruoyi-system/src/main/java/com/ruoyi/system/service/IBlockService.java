@@ -94,6 +94,24 @@ public interface IBlockService {
     /** 新增科室（管理员；科室归属医院必须存在） */
     JSONObject createDepartment(Department department);
 
+    /** 编辑医院（管理员；改名/编码/排序，不负责启停） */
+    JSONObject updateHospital(Hospital hospital);
+
+    /** 编辑科室（管理员；改名/编码/排序，不负责启停） */
+    JSONObject updateDepartment(Department department);
+
+    /** 启用/停用医院（管理员；status 0 启用 1 停用，重复调用幂等） */
+    JSONObject changeHospitalStatus(Long hospitalId, String status);
+
+    /** 启用/停用科室（管理员；status 0 启用 1 停用，重复调用幂等） */
+    JSONObject changeDepartmentStatus(Long departmentId, String status);
+
+    /** 管理台医院字典（含停用项，管理员；患者端 {@link #getHospitals()} 只出启用项） */
+    List<JSONObject> getHospitalsForAdmin();
+
+    /** 管理台科室字典（含停用项，管理员；患者端 {@link #getDepartments(Long)} 只出启用项） */
+    List<JSONObject> getDepartmentsForAdmin(Long hospitalId);
+
     // ------------------------------------------------------------------
     // T2：病历显式授权与版本留痕
     // ------------------------------------------------------------------
