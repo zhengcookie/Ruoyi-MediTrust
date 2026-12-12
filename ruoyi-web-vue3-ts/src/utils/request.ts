@@ -209,7 +209,10 @@ export class Service {
    */
   public requestT<T = unknown>(config: AxiosRequestConfig): Promise<ResponseData & T> {
     try {
-      return this.instance.request(config);
+      // axios 1.20 起 instance.request 的返回泛型变成 AxiosResponseResult<…> 包装；
+      // 本实例的响应拦截器已经 return response.data，运行时拿到的就是 ResponseData，
+      // 所以这里按既有约定断言回原类型（不是新引入的 any 逃逸）。
+      return this.instance.request(config) as unknown as Promise<ResponseData & T>;
     } catch (error) {
       console.error("请求出错:", error);
       return Promise.reject(error);
@@ -223,7 +226,8 @@ export class Service {
    */
   public request<T = unknown>(config: AxiosRequestConfig): Promise<ResponseData<T>> {
     try {
-      return this.instance.request(config);
+      // 同上：拦截器已把 AxiosResponse 解包成 data。
+      return this.instance.request(config) as unknown as Promise<ResponseData<T>>;
     } catch (error) {
       console.error("请求出错:", error);
       return Promise.reject(error);
