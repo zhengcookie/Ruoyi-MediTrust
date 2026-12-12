@@ -377,3 +377,23 @@ docs/ 里提到这些脚本     →  0 次（仅本文复盘提到；2026-12-12 
 
 其余 15 条（#25/#26/#28/#29/#30/#31/#32/#33/#34/#35/#36/#37/#38/#41/#43）门禁全绿，可按依赖树分批合。
 **注意 `open-pull-requests-limit: 5` 只管版本更新**——security updates 不受这个上限约束，于是短时间堆到 18 个 open PR；这是预期行为，不是配置没生效。
+
+### 批量合并结果（同日，28 个）
+
+一轮把门禁全绿的都合了：先 maven + actions 一批（`#26` `#28` `#29` `#30` `#25`），
+再 npm 一批（`#31`–`#35` `#38` `#41` `#43` `#46`–`#49` `#53`–`#55` `#57` `#44` `#50` `#51` `#52` `#59`），
+最后是 `#36`（vite 8 / plugin-vue 6 / vitest 5）与 `#39`（axios）。
+
+- `#37`（mockito 4.5.1→5.2.0）是 dependabot 自己关的，理由 "these dependencies are no longer updatable"——前几批合并后它的目标版本已经不再需要单独升。
+- `#58`（esbuild+vite+vitest）与 `#40`（tinypool+vitest）都是 **#36 合入后被 dependabot 关掉的**。这反过来印证了附录 C 早先的判断：vitest 必须与 vite 成对升，单独升必红。
+- `#39` 的做法值得记一笔：不是"降回去"，而是在 PR 分支上补了一个类型断言提交（`src/utils/request.ts` 的 `requestT` / `request`，注释写明"拦截器已 return response.data，运行时就是 ResponseData"），本地先把 type-check(9s)/lint(0 error)/test/build(18.9s) 四项跑过，再合。
+- **合并后 main 的合并验证**（run `48971939931`）：后端 91 tests 全过，前端四项全过，`生产构建` **3.25s**——上一版 vite 4 时是 13.82s，vite 8 顺带快了约 4 倍。
+- 合并策略上的经验：这些 PR 大多只改 `package-lock.json` / 根 `pom.xml`，**改不同块的内容通常能干净合入**，只有撞到同一段才冲突（`#37`、`#36` 各撞了一次，`@dependabot rebase` 即可解决大半）。
+
+### 剩下的 3 个（等决定，不擅自合）
+
+| PR | 变化 | 现状 | 为什么压着 |
+| --- | --- | --- | --- |
+| `#45` | `echarts` 5.6.0→6.1.0 | 门禁全绿 | 大版本，图表在运行时的行为门禁测不到；本仓又没有 e2e，合了只能靠人眼 |
+| `#56` | `poi-ooxml` 4.1.2→5.4.0 | 门禁全绿 | 同上，Excel 导出是真实业务路径，后端单测没覆盖导出 |
+| `#42` | `@vue/server-renderer` + `vue` | 红（`TS7026 JSX.IntrinsicElements` 大片） | 根因是 `vue-tsc@0.38` 配不上新 vue；升 vue 必须连 `vue-tsc` 一起升，会牵动 `Breadcrumb` 那串历史 `@ts-expect-error`，属独立立项 |
