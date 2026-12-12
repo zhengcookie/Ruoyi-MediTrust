@@ -354,11 +354,12 @@ docs/ 里提到这些脚本     →  0 次（仅本文复盘提到；2026-12-12 
 | --- | --- | --- |
 | #25 | Actions 分组升级（3 个 action） | 绿 |
 | #26 | `maven-war-plugin` 3.1.0→3.5.1 | 绿 |
-| #27 | `pagehelper-spring-boot-starter` 1.4.7→**4.1.1** | **红**（4.x 是破坏性大版本，别合） |
+| #27 | `pagehelper-spring-boot-starter` 1.4.7→**4.1.1** | **红** → 已定位根因并关闭（见下） |
 | #28 | `velocity-engine-core` 2.3→2.5 | 绿 |
 | #29 | `fastjson2` 2.0.43→2.0.66 | 绿 |
 | #30 | `junit-jupiter` 5.7.2→**6.1.3** | 绿，且核过日志：`Tests run: 91, Failures: 0`（没静默跳过） |
 | #31–#33 | `lodash-es` / `minimatch` / `postcss-selector-parser` | 绿 / 进行中 |
 
   `open-pull-requests-limit: 5` 也确实生效了（maven 停在 5 个、npm 3 个、actions 1 个）。
+- **#27 的根因不是"大版本随便就坏"，是拉进了另一条技术栈**：`pagehelper-spring-boot-starter:4.1.1` 会带入 `mybatis-spring:4.0.0`，后者的 class 文件是 Java 17 编译的，本仓（Java 8 target / CI JDK 11）在编译 `ruoyi-framework` 时就报 `bad class file: .../mybatis-spring-4.0.0.jar` 与 `cannot access org.mybatis.spring.annotation.MapperScan`（run `48969013306`）。注意顺序：91 个测试是先跑完的，崩在后续模块编译——**只看"测试通过"会漏判**。处理：`dependabot.yml` 对该 artifact 的 major 加 `ignore` 并写明原因，PR #27 已带说明关闭；升 4.x 的前置条件是整仓迁 Spring Boot 3 + Java 17。
 - **教训**：跨大版本别看 CI 绿就合。#30 之所以绿，是因为测试真跑了 91 个（换更高 JDK 要求的版本在本仓 Java 11 上可能直接 `UnsupportedClassVersionError`）；#27 已经证明大版本会破坏。合并前先读 PR 说明、必要时跑一遍本地 `mvn test`。
