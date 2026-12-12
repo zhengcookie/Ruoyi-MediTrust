@@ -45,10 +45,18 @@ public class VerificationCodeService {
     @Resource
     private RedisCache redisCache;
 
+    @Resource
+    private VerificationMailService mailService;
+
     @Value("${meditrust.security.expose-verification-code:false}")
     private boolean exposeVerificationCode;
 
-    /** 生成并保存验证码，返回明文（仅用于日志/邮件投递，不进入接口响应） */
+    /**
+     * 生成并投递验证码，返回明文（仅用于本地演示回传，不进入正常接口响应）。
+     *
+     * <p>投递失败时回滚已写入的缓存：既不能留下一个用户收不到的码，
+     * 也不能让 60 秒冷却把用户锁在「发送失败但不能再试」的状态里。
+     */
     public String issue(String email) {
         String normalized = normalize(email);
         if (StringUtils.isEmpty(normalized)) {
@@ -61,7 +69,15 @@ public class VerificationCodeService {
         redisCache.setCacheObject(CODE_KEY_PREFIX + normalized, code, CODE_TTL_MINUTES, TimeUnit.MINUTES);
         redisCache.setCacheObject(ATTEMPT_KEY_PREFIX + normalized, 0, CODE_TTL_MINUTES, TimeUnit.MINUTES);
         redisCache.setCacheObject(COOLDOWN_KEY_PREFIX + normalized, "1", COOLDOWN_SECONDS, TimeUnit.SECONDS);
-        log.info("已生成邮箱验证码: email={}", maskEmail(normalized));
+        try {
+            mailService.sendCode(normalized, code);
+        } catch (RuntimeException e) {
+            redisCache.deleteObject(CODE_KEY_PREFIX + normalized);
+            redisCache.deleteObject(ATTEMPT_KEY_PREFIX + normalized);
+            redisCache.deleteObject(COOLDOWN_KEY_PREFIX + normalized);
+            throw e;
+        }
+        log.info("已生成并投递邮箱验证码: email={}", maskEmail(normalized));
         return code;
     }
 

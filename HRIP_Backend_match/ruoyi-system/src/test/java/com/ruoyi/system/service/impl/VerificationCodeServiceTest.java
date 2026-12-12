@@ -1,7 +1,9 @@
 package com.ruoyi.system.service.impl;
 
 import com.ruoyi.common.core.redis.RedisCache;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.system.service.VerificationCodeService;
+import com.ruoyi.system.service.VerificationMailService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,10 +19,13 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 
 /**
@@ -35,15 +40,17 @@ class VerificationCodeServiceTest {
     @Mock
     private RedisCache redisCache;
 
+    @Mock
+    private VerificationMailService mailService;
+
     private VerificationCodeService service;
     private final Map<String, Object> store = new HashMap<>();
 
     @BeforeEach
     void setUp() throws Exception {
         service = new VerificationCodeService();
-        Field field = VerificationCodeService.class.getDeclaredField("redisCache");
-        field.setAccessible(true);
-        field.set(service, redisCache);
+        inject("redisCache", redisCache);
+        inject("mailService", mailService);
 
         lenient().when(redisCache.hasKey(anyString())).thenAnswer(inv -> store.containsKey(inv.getArgument(0)));
         lenient().doAnswer(inv -> {
@@ -52,6 +59,12 @@ class VerificationCodeServiceTest {
         }).when(redisCache).setCacheObject(anyString(), any(), anyInt(), any(TimeUnit.class));
         lenient().when(redisCache.getCacheObject(anyString())).thenAnswer(inv -> store.get(inv.getArgument(0)));
         lenient().when(redisCache.deleteObject(anyString())).thenAnswer(inv -> store.remove(inv.getArgument(0)) != null);
+    }
+
+    private void inject(String fieldName, Object value) throws Exception {
+        Field field = VerificationCodeService.class.getDeclaredField(fieldName);
+        field.setAccessible(true);
+        field.set(service, value);
     }
 
     @Test
@@ -116,5 +129,27 @@ class VerificationCodeServiceTest {
         assertEquals("p***t@example.com", VerificationCodeService.maskEmail("patient@example.com"));
         assertEquals("", VerificationCodeService.maskEmail(null));
         assertNotEquals("patient@example.com", VerificationCodeService.maskEmail("patient@example.com"));
+    }
+
+    @Test
+    @DisplayName("投递的验证码与缓存中的一致")
+    void mailReceivesIssuedCode() {
+        String code = service.issue("patient@example.com");
+        org.mockito.Mockito.verify(mailService).sendCode("patient@example.com", code);
+    }
+
+    @Test
+    @DisplayName("邮件投递失败：抛错、回滚验证码与冷却，可立即重试")
+    void mailFailureRollsBackCode() {
+        // 第一次投递失败，之后恢复（模拟 SMTP 偶发故障）
+        doThrow(new ServiceException("验证码邮件发送失败，请稍后重试"))
+                .doNothing()
+                .when(mailService).sendCode(anyString(), anyString());
+
+        assertThrows(ServiceException.class, () -> service.issue("patient@example.com"));
+        // 码不残留：用户不会拿到一个收不到的验证码
+        assertFalse(service.verify("patient@example.com", "123456"));
+        // 冷却也已回滚：不会被锁 60 秒
+        assertNotNull(service.issue("patient@example.com"), "投递失败后应允许立即重试");
     }
 }

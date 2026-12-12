@@ -27,6 +27,12 @@
 <!--            <artifactId>ruoyi-framework</artifactId>-->
 <!--        </dependency>-->
 
+        <!-- 邮件发送：邮箱验证码投递（QQ 邮箱 SMTP） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- 测试：JUnit 5 + Mockito（供 src/test 下的回归测试使用） -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>

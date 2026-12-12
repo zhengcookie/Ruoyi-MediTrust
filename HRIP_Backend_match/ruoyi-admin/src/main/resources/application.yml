@@ -91,6 +91,29 @@ spring:
         # #连接池最大阻塞等待时间（使用负值表示没有限制）
         max-wait: -1ms
 
+  # 邮件配置：邮箱验证码投递（默认 QQ 邮箱 SMTP，465 端口 SSL）
+  # 账号/密码通过环境变量注入，勿写入仓库：MAIL_USERNAME=xxx@qq.com，MAIL_PASSWORD=授权码
+  # 注意：QQ 邮箱的 password 是「SMTP 授权码」，不是 QQ 登录密码
+  mail:
+    host: ${MAIL_HOST:smtp.qq.com}
+    port: ${MAIL_PORT:465}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          auth: true
+          # 465 端口走 SSL；若改用 587，请设 MAIL_SSL_ENABLED=false、MAIL_STARTTLS_ENABLED=true
+          ssl:
+            enable: ${MAIL_SSL_ENABLED:true}
+          starttls:
+            enable: ${MAIL_STARTTLS_ENABLED:false}
+          # 超时兜底，避免 SMTP 不可达时把 /sendCode 请求挂死
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
 # token配置
 token:
   # 令牌自定义标识
