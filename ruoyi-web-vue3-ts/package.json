@@ -74,7 +74,7 @@
     "typescript": "~5.0.4",
     "vite": "^4.5.2",
     "vite-plugin-svg-icons": "^2.0.1",
-    "vitest": "^0.18.1",
+    "vitest": "^5.1.2",
     "vue-tsc": "^0.38.9"
   }
 }
