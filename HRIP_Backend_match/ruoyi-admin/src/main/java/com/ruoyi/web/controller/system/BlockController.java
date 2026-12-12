@@ -444,6 +444,24 @@ public class BlockController {
         return blockService.getMedicalRecordAuthorizations(recordId);
     }
 
+    // ------------------------------------------------------------------
+    // T7：管理员病历元数据视图（不含正文，破窗保持关闭）
+    // ------------------------------------------------------------------
+
+    /**
+     * 管理员病历元数据列表：只出元数据（ID/状态/版本/哈希/存证回执/时间）。
+     *
+     * <p>响应体刻意不含 registrationInfo / pastMedicalHistory / currentMedicalHistory 与患者姓名；
+     * 管理员查看病历正文仍需走治疗关系或显式授权，破窗不在这里打开。
+     */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @GetMapping("/admin/medicalRecordMetadata")
+    public List<JSONObject> getMedicalRecordMetadataForAdmin() {
+        return blockService.getMedicalRecordMetadataForAdmin();
+    }
+
     /** 某份病历的版本轨迹：患者本人或主治医生可见（不含快照正文） */
     @ResponseBody
     @CrossOrigin

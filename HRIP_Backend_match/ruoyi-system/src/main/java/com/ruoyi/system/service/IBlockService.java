@@ -128,6 +128,9 @@ public interface IBlockService {
     /** 某条病历的版本轨迹（患者本人、主治医生或获授权医生） */
     List<JSONObject> getMedicalRecordVersions(Long recordId);
 
+    /** 管理员病历元数据视图（T7）：仅元数据，不含病历正文/患者姓名 */
+    List<JSONObject> getMedicalRecordMetadataForAdmin();
+
     // ------------------------------------------------------------------
     // T3：签名 / 存证 / 验真
     // ------------------------------------------------------------------

@@ -59,7 +59,7 @@ const userTypeText = computed(() => {
 const modules = [
   { name: '用户与角色', ticket: '本票（#19）', pending: false, summary: '复用 RuoYi 的 /system/user、/system/role 接口' },
   { name: '机构字典', ticket: 'T5', pending: true, summary: '医院与科室字典的维护' },
-  { name: '病历元数据', ticket: 'T7', pending: true, summary: '病历版本、内容哈希与上链状态' },
+  { name: '病历元数据', ticket: 'T7', pending: false, summary: '病历版本、内容哈希与上链状态（不含正文）' },
   { name: '审计日志', ticket: 'T8', pending: true, summary: '授权与访问审计记录的检索' },
   { name: '运营汇总', ticket: 'T9', pending: true, summary: '按机构/科室的运营指标统计' },
 ]

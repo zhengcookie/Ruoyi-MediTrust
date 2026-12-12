@@ -45,6 +45,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -113,8 +114,10 @@ public class BlockServiceImpl implements IBlockService {
     private MedicalRecordEvidenceMapper evidenceMapper;
 
     @Autowired
+    @Lazy
     private Client client;
     @Autowired
+    @Lazy
     private CryptoKeyPair cryptoKeyPair;
     @Value("${fisco.contractAddress.asset}")
     private String contractAddress;
@@ -1914,6 +1917,55 @@ public class BlockServiceImpl implements IBlockService {
             json.put("createdAt", row.getCreatedAt() == null ? null : row.getCreatedAt().getTime());
             outPut.add(json);
         }
+        return outPut;
+    }
+
+    /**
+     * 管理员病历元数据视图（T7）。
+     *
+     * <p>只返回元数据，刻意<b>不</b>复用 {@link #medicalRecordToJson}：
+     * 那个投影会带出 registrationInfo / pastMedicalHistory / currentMedicalHistory 与患者姓名。
+     * 管理员「病历正文破窗」保持关闭：这里查询的 SQL 本身就不取正文字段。
+     */
+    @Override
+    public List<JSONObject> getMedicalRecordMetadataForAdmin() {
+        List<JSONObject> outPut = new ArrayList<>();
+        JSONObject denied = requireAdmin("病历元数据视图");
+        if (denied != null) {
+            return outPut;
+        }
+        MedicalUserProfile profile = identityService.currentProfile();
+        List<MedicalRecord> rows = medicalRecordMapper.selectMetadataForAdmin();
+        if (rows == null) {
+            return outPut;
+        }
+        for (MedicalRecord row : rows) {
+            JSONObject json = new JSONObject();
+            json.put("recordId", row.getId());
+            json.put("patientId", row.getPatientId());
+            json.put("doctorId", row.getDoctorId());
+            json.put("hospitalId", row.getHospitalId());
+            json.put("departmentId", row.getDepartmentId());
+            json.put("appointmentId", row.getAppointmentId());
+            json.put("status", row.getStatus());
+            json.put("versionNo", row.getVersionNo());
+            json.put("contentHash", row.getContentHash());
+            try {
+                MedicalRecordEvidence ev = evidenceMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
+                if (ev != null) {
+                    json.put("evidenceStatus", ev.getStatus());
+                    json.put("txHash", ev.getTxHash());
+                    json.put("blockNumber", ev.getBlockNumber());
+                    json.put("evidenceTime", ev.getEvidenceTime());
+                }
+            } catch (Exception ignored) {
+                // 元数据视图不因证据表异常整体失败
+            }
+            json.put("createTime", row.getCreatedAt() == null ? null : row.getCreatedAt().getTime());
+            json.put("updateTime", row.getUpdatedAt() == null ? null : row.getUpdatedAt().getTime());
+            outPut.add(json);
+        }
+        auditService.sensitiveView(profile.getMedicalRole(), profile.getRealName(), "medical-record-metadata");
         return outPut;
     }
 

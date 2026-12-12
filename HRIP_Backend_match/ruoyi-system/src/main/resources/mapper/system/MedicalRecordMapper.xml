@@ -165,4 +165,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="countAll" resultType="int">
         select count(1) from medical_record
     </select>
+
+    <!-- T7 管理台元数据视图：只查元数据列，不查病历正文与患者姓名 -->
+    <sql id="selectMedicalRecordMetadataVo">
+        select id, patient_id, doctor_id, hospital_id, department_id, appointment_id,
+               status, version_no, content_hash, create_by, update_by, created_at, update_time
+        from medical_record
+    </sql>
+
+    <select id="selectMetadataForAdmin" resultMap="MedicalRecordResult">
+        <include refid="selectMedicalRecordMetadataVo"/>
+        order by created_at desc
+    </select>
 </mapper>

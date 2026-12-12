@@ -603,6 +603,34 @@ export function evidenceMedicalRecord(recordId: number) {
   });
 }
 
+// ==================== T7：管理员病历元数据（不含正文） ====================
+
+export interface MedicalRecordMetadataItem {
+  recordId: number
+  patientId: number
+  doctorId: number
+  hospitalId?: number
+  departmentId?: number
+  appointmentId?: number
+  status: string
+  versionNo: number
+  contentHash?: string
+  evidenceStatus?: string
+  txHash?: string
+  blockNumber?: string
+  evidenceTime?: number
+  createTime?: number
+  updateTime?: number
+}
+
+/** 管理员病历元数据：后端只返元数据，响应体不含病历正文与患者姓名 */
+export function getMedicalRecordMetadata() {
+  return server.requestT<MedicalRecordMetadataItem[]>({
+    url: "/admin/medicalRecordMetadata",
+    method: "get"
+  })
+}
+
 // 验真：返回 hashMatch / signatureValid / chainReceipt 三项独立结论
 export function verifyMedicalRecord(recordId: number) {
   return server.requestT<MedicalVerifyResult>({

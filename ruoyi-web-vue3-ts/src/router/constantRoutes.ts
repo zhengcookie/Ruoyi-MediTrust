@@ -118,7 +118,7 @@ const constantRoutes: Array<RouteRecordRaw> = [
                 path: 'record-meta',
                 name: 'adminRecordMetadata',
                 component: () => import("../view/Admin/RecordMetadata.vue"),
-                meta: { roles: ['admin'], title: '病历元数据', pending: true }
+                meta: { roles: ['admin'], title: '病历元数据' }
             },
             {
                 path: 'audit',
