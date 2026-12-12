@@ -346,5 +346,5 @@ docs/ 里提到这些脚本     →  0 次（仅本文复盘提到；2026-12-12 
 
 未验证（不假装已做）：
 
-- **首次版本更新 PR 要等下个周一才会出现**，本轮只能证明配置已入库且语法被解析，不能证明它一定会开 PR；如果配置有问题，GitHub 会在 Insights → Dependency graph → Dependabot 页报错。
-- 告警数量与具体受影响依赖：开启告警后需等 GitHub 完成首轮扫描才有数据。
+- ~~首次版本更新 PR 要等下个周一才会出现~~ → **已证伪**：配置推上去约 3 分钟后，Dependabot 就开了两个 PR（#25 Actions 分组升级、#26 `maven-war-plugin` 3.1.0→3.5.1），说明配置文件被接受，不必等周一。其中 #25 的 CI（后端单测 + 前端门禁）已 SUCCESS——附录 B 的门禁在这里第一次拦住了别人的 PR。
+- 并入告警后才知道的事：首轮扫描报了 100+ 条 open 告警，**全部挂在 `ruoyi-web-vue3-ts/pnpm-lock.yaml` 上**。该文件自 2025-07-04 起没再动过，仓库里没有任何脚本 / workflow / 文档使用 pnpm，CI 用的是 `package-lock.json`（432 KB，pnpm 那份只有 204 KB）。也就是说这些告警评测的是一个**没人安装的依赖树**——典型的两份 lockfile 并存。已删除 `pnpm-lock.yaml`，让 Dependabot 改为扫描真实使用的那份。
