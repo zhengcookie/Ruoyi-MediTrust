@@ -11,6 +11,7 @@ import org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair;
 import org.fisco.bcos.sdk.model.TransactionReceipt;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.math.BigInteger;
@@ -24,9 +25,11 @@ import java.time.Instant;
 public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway {
 
     @Autowired
+    @Lazy
     private Client client;
 
     @Autowired
+    @Lazy
     private CryptoKeyPair cryptoKeyPair;
 
     @Value("${fisco.contractAddress.evidence:}")
