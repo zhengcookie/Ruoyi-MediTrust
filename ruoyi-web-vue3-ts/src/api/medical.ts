@@ -433,6 +433,85 @@ export function createDepartment(hospitalId: number, departmentName: string) {
   });
 }
 
+// 机构字典维护（管理台，T5）：含停用项；患者端 getHospitals/getDepartments 只出启用项
+export interface HospitalAdminItem {
+  hospitalId: number;
+  hospitalName: string;
+  hospitalCode?: string;
+  status?: string;
+  sortNo?: number;
+}
+
+export interface DepartmentAdminItem {
+  departmentId: number;
+  hospitalId: number;
+  departmentName: string;
+  departmentCode?: string;
+  status?: string;
+  sortNo?: number;
+}
+
+export function getHospitalsForAdmin() {
+  return server.requestT<HospitalAdminItem[]>({
+    url: "/hospitalsForAdmin",
+    method: "get"
+  });
+}
+
+export function getDepartmentsForAdmin(hospitalId?: number) {
+  return server.requestT<DepartmentAdminItem[]>({
+    url: "/departmentsForAdmin",
+    method: "get",
+    params: hospitalId ? { hospitalId } : {}
+  });
+}
+
+/** 后端是 @RequestBody，走 JSON body */
+export function updateHospital(payload: {
+  id: number;
+  hospitalName?: string;
+  hospitalCode?: string;
+  sortNo?: number;
+}) {
+  return server.request({
+    url: "/updateHospital",
+    method: "post",
+    data: payload
+  });
+}
+
+/** 后端是 @RequestBody，走 JSON body */
+export function updateDepartment(payload: {
+  id: number;
+  departmentName?: string;
+  departmentCode?: string;
+  sortNo?: number;
+}) {
+  return server.request({
+    url: "/updateDepartment",
+    method: "post",
+    data: payload
+  });
+}
+
+/** 后端是 @RequestParam，必须走 query 而非 JSON body */
+export function changeHospitalStatus(hospitalId: number, status: string) {
+  return server.request({
+    url: "/changeHospitalStatus",
+    method: "post",
+    params: { hospitalId, status }
+  });
+}
+
+/** 后端是 @RequestParam，必须走 query 而非 JSON body */
+export function changeDepartmentStatus(departmentId: number, status: string) {
+  return server.request({
+    url: "/changeDepartmentStatus",
+    method: "post",
+    params: { departmentId, status }
+  });
+}
+
 // 病历显式授权（患者授予医生查阅权，可设有效期）
 export function authorizeMedicalRecord(recordId: number, doctorId: number, expiresInHours?: number, reason?: string) {
   return server.request({

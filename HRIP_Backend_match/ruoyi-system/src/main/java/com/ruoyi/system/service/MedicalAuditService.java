@@ -37,6 +37,16 @@ public class MedicalAuditService {
                 maskName(name), role, resource);
     }
 
+    /**
+     * 管理台写操作（机构字典编辑/启停等）：记录「谁、在什么角色下、做了哪个动作、动了哪条资源」。
+     *
+     * <p>只记资源 ID，不记被改动的具体字段值，避免审计本身成为业务数据的副本。
+     */
+    public void adminWrite(String role, String name, String action, String resource) {
+        auditLog.info("action=ADMIN_WRITE, actor={}, role={}, operation={}, resource={}, result=SUCCESS",
+                maskName(name), role, action, resource);
+    }
+
     public void accessDenied(String role, String name, String resource) {
         auditLog.warn("action=ACCESS_DENIED, actor={}, role={}, resource={}",
                 maskName(name), role, resource);

@@ -112,7 +112,7 @@ const constantRoutes: Array<RouteRecordRaw> = [
                 path: 'hospital',
                 name: 'adminHospitalDict',
                 component: () => import("../view/Admin/HospitalDict.vue"),
-                meta: { roles: ['admin'], title: '机构字典', pending: true }
+                meta: { roles: ['admin'], title: '机构字典' }
             },
             {
                 path: 'record-meta',

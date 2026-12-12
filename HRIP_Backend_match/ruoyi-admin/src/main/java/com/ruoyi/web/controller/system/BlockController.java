@@ -353,6 +353,62 @@ public class BlockController {
         return blockService.createDepartment(department);
     }
 
+    /** 管理台医院字典：含停用项（患者端 /hospitals 只出启用项）：仅管理员 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @GetMapping("/hospitalsForAdmin")
+    public List<JSONObject> getHospitalsForAdmin() {
+        return blockService.getHospitalsForAdmin();
+    }
+
+    /** 管理台科室字典：含停用项（患者端 /departments 只出启用项）：仅管理员 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @GetMapping("/departmentsForAdmin")
+    public List<JSONObject> getDepartmentsForAdmin(@RequestParam(name = "hospitalId", required = false) Long hospitalId) {
+        return blockService.getDepartmentsForAdmin(hospitalId);
+    }
+
+    /** 编辑医院（改名/编码/排序）：仅管理员 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @RequestMapping(path = "/updateHospital", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject updateHospital(@RequestBody Hospital hospital) {
+        return blockService.updateHospital(hospital);
+    }
+
+    /** 编辑科室（改名/编码/排序）：仅管理员 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @RequestMapping(path = "/updateDepartment", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject updateDepartment(@RequestBody Department department) {
+        return blockService.updateDepartment(department);
+    }
+
+    /** 启用/停用医院（status 0 启用 1 停用，重复调用幂等）：仅管理员 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @RequestMapping(path = "/changeHospitalStatus", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject changeHospitalStatus(@RequestParam("hospitalId") Long hospitalId,
+                                           @RequestParam("status") String status) {
+        return blockService.changeHospitalStatus(hospitalId, status);
+    }
+
+    /** 启用/停用科室（status 0 启用 1 停用，重复调用幂等）：仅管理员 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @RequestMapping(path = "/changeDepartmentStatus", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject changeDepartmentStatus(@RequestParam("departmentId") Long departmentId,
+                                             @RequestParam("status") String status) {
+        return blockService.changeDepartmentStatus(departmentId, status);
+    }
+
     // ------------------------------------------------------------------
     // 记录授权（T2 3.1）：默认按治疗关系放行，单条记录可另行授权/撤销
     // ------------------------------------------------------------------

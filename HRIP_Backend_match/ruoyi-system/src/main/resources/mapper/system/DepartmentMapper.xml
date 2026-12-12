@@ -39,6 +39,14 @@
         <include refid="selectDepartmentVo"/> where status = '0' order by hospital_id, sort_no, id
     </select>
 
+    <select id="selectAllIncludingDisabled" resultMap="DepartmentResult">
+        <include refid="selectDepartmentVo"/>
+        <where>
+            <if test="hospitalId != null">hospital_id = #{hospitalId}</if>
+        </where>
+        order by hospital_id, sort_no, id
+    </select>
+
     <insert id="insertDepartment" parameterType="com.ruoyi.system.domain.Department" useGeneratedKeys="true" keyProperty="id">
         insert into med_department (hospital_id, department_name, department_code, status, sort_no)
         values (#{hospitalId}, #{departmentName}, #{departmentCode}, ifnull(#{status}, '0'), ifnull(#{sortNo}, 0))
