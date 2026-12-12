@@ -1385,6 +1385,15 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public List<JSONObject> getDepartments(Long hospitalId) {
         List<JSONObject> outPut = new ArrayList<>();
+        if (hospitalId != null) {
+            // 科室的 SQL 只过滤 department.status，不看所属医院；停用医院的启用科室
+            // 仍会被查出来。患者挂号下拉按医院取科室，所以这里先校验医院本身：
+            // 医院不存在或已停用都返回空表（不抛异常，前端按「暂无科室」展示）。
+            Hospital hospital = hospitalMapper.selectById(hospitalId);
+            if (hospital == null || !DICTIONARY_STATUS_ENABLED.equals(hospital.getStatus())) {
+                return outPut;
+            }
+        }
         List<Department> rows = hospitalId == null
                 ? departmentMapper.selectAll() : departmentMapper.selectByHospital(hospitalId);
         if (rows == null) {

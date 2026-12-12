@@ -9,7 +9,6 @@
       >
         <el-icon size="30"><component :is="item.icon" /></el-icon>
         <router-link :to="item.path">{{ item.label }}</router-link>
-        <span v-if="item.pending" class="pending-tag">待实施</span>
       </div>
     </template>
     <router-view></router-view>
@@ -31,7 +30,7 @@ import {
   User,
 } from '@element-plus/icons-vue'
 
-/** 图标按路由名绑定，菜单文本与「待实施」标记都来自路由 meta，避免两处维护 */
+/** 图标按路由名绑定，菜单文本来自路由 meta，避免两处维护 */
 const ICONS: Record<string, unknown> = {
   adminIndex: DataAnalysis,
   adminUserRole: User,
@@ -44,17 +43,15 @@ const ICONS: Record<string, unknown> = {
 /**
  * 管理台导航。
  *
- * 四个业务入口由后续实施票填充（T5/T7/T8/T9），这里只登记路由与「待实施」标记：
- * 点进去是明确的待实施说明页，不是假数据表格。
+ * 菜单项直接由 adminHome 的子路由生成，入口的增删只在 constantRoutes.ts 一处发生。
  */
 const menus = computed(() => {
-  // 直接读路由表而不是另抄一份菜单：入口的增删只在 constantRoutes.ts 一处发生。
+  // 直接读路由表而不是另抄一份菜单。
   const adminRoute = constantRoutes.find((route: RouteRecordRaw) => route.name === 'adminHome')
   const children = adminRoute?.children || []
   return children.map((child) => ({
     path: '/admin/' + child.path,
     label: child.meta?.title || String(child.name || ''),
-    pending: Boolean(child.meta?.pending),
     icon: ICONS[String(child.name)] || DataAnalysis,
   }))
 })
@@ -96,15 +93,5 @@ const menus = computed(() => {
 
 .menu-item a.router-link-active {
   text-decoration: underline;
-}
-
-.pending-tag {
-  font-size: 10px;
-  line-height: 1;
-  padding: 2px 4px;
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  border-radius: 4px;
-  color: #ffffff;
-  white-space: nowrap;
 }
 </style>
