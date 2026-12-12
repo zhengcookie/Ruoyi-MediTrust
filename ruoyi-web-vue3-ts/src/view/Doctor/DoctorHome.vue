@@ -27,9 +27,9 @@
 </template>
 
 <script setup lang="ts">
-import router from '@/router';
-import BaseLayout from '@/components/BaseLayout.vue';
-import { DataAnalysis, Monitor } from '@element-plus/icons-vue';
+import router from "@/router";
+import BaseLayout from "@/components/BaseLayout.vue";
+import { DataAnalysis, Monitor } from "@element-plus/icons-vue";
 
 const route = router.currentRoute.value;
 </script>

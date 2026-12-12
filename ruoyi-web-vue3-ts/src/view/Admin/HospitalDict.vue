@@ -2,19 +2,16 @@
   <div class="admin-hospital">
     <h2 class="page-title">机构字典</h2>
     <p class="subtitle">
-      维护医院与科室字典：新增、编辑（名称/编码/排序）、启用与停用。
-      停用只影响患者挂号下拉（后端 <code>/hospitals</code>、<code>/departments</code> 只返回
-      <code>status=0</code>），历史挂号与病历里的名称快照和 ID 不受影响。
+      维护医院与科室字典：新增、编辑（名称/编码/排序）、启用与停用。 停用只影响患者挂号下拉（后端
+      <code>/hospitals</code>
+      、
+      <code>/departments</code>
+      只返回
+      <code>status=0</code>
+      ），历史挂号与病历里的名称快照和 ID 不受影响。
     </p>
 
-    <el-alert
-      v-if="errorText"
-      type="warning"
-      :closable="false"
-      show-icon
-      :title="errorText"
-      class="block-gap"
-    />
+    <el-alert v-if="errorText" type="warning" :closable="false" show-icon :title="errorText" class="block-gap" />
 
     <el-row :gutter="16">
       <el-col :span="12">
@@ -55,28 +52,12 @@
         <el-card shadow="never">
           <template #header>
             <div class="card-header">
-              <span>科室{{ currentHospitalName ? '：' + currentHospitalName : '' }}</span>
+              <span>科室{{ currentHospitalName ? "：" + currentHospitalName : "" }}</span>
               <span class="header-actions">
-                <el-select
-                  v-model="selectedHospitalId"
-                  placeholder="选择医院"
-                  size="small"
-                  class="hospital-select"
-                  @change="loadDepartments"
-                >
-                  <el-option
-                    v-for="item in hospitals"
-                    :key="item.hospitalId"
-                    :label="item.hospitalName"
-                    :value="item.hospitalId"
-                  />
+                <el-select v-model="selectedHospitalId" placeholder="选择医院" size="small" class="hospital-select" @change="loadDepartments">
+                  <el-option v-for="item in hospitals" :key="item.hospitalId" :label="item.hospitalName" :value="item.hospitalId" />
                 </el-select>
-                <el-button
-                  type="primary"
-                  size="small"
-                  :disabled="!selectedHospitalId"
-                  @click="openDepartmentCreate"
-                >新增科室</el-button>
+                <el-button type="primary" size="small" :disabled="!selectedHospitalId" @click="openDepartmentCreate">新增科室</el-button>
               </span>
             </div>
           </template>
@@ -130,8 +111,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, onMounted, reactive, ref } from "vue";
+import { ElMessage } from "element-plus";
 import {
   changeDepartmentStatus,
   changeHospitalStatus,
@@ -140,204 +121,202 @@ import {
   getDepartmentsForAdmin,
   getHospitalsForAdmin,
   updateDepartment,
-  updateHospital
-} from '@/api/medical'
-import type { DepartmentAdminItem, HospitalAdminItem } from '@/api/medical'
-import { describeAdminApiError } from './errorText'
+  updateHospital,
+} from "@/api/medical";
+import type { DepartmentAdminItem, HospitalAdminItem } from "@/api/medical";
+import { describeAdminApiError } from "./errorText";
 
-type DialogKind = 'hospital' | 'department'
+type DialogKind = "hospital" | "department";
 
-const hospitals = ref<HospitalAdminItem[]>([])
-const departments = ref<DepartmentAdminItem[]>([])
-const hospitalLoading = ref(false)
-const departmentLoading = ref(false)
-const errorText = ref('')
-const savingKey = ref('')
-const selectedHospitalId = ref<number>()
+const hospitals = ref<HospitalAdminItem[]>([]);
+const departments = ref<DepartmentAdminItem[]>([]);
+const hospitalLoading = ref(false);
+const departmentLoading = ref(false);
+const errorText = ref("");
+const savingKey = ref("");
+const selectedHospitalId = ref<number>();
 
-const dialogVisible = ref(false)
-const dialogKind = ref<DialogKind>('hospital')
-const dialogEditingId = ref<number>()
-const submitting = ref(false)
+const dialogVisible = ref(false);
+const dialogKind = ref<DialogKind>("hospital");
+const dialogEditingId = ref<number>();
+const submitting = ref(false);
 const form = reactive<{ name: string; code: string; sortNo: number }>({
-  name: '',
-  code: '',
-  sortNo: 0
-})
+  name: "",
+  code: "",
+  sortNo: 0,
+});
 
 const dialogTitle = computed(() => {
-  const entity = dialogKind.value === 'hospital' ? '医院' : '科室'
-  return (dialogEditingId.value ? '编辑' : '新增') + entity
-})
+  const entity = dialogKind.value === "hospital" ? "医院" : "科室";
+  return (dialogEditingId.value ? "编辑" : "新增") + entity;
+});
 
-const currentHospitalName = computed(
-  () => hospitals.value.find((item) => item.hospitalId === selectedHospitalId.value)?.hospitalName || ''
-)
+const currentHospitalName = computed(() => hospitals.value.find((item) => item.hospitalId === selectedHospitalId.value)?.hospitalName || "");
 
 /** 同一时刻只允许一个开关在保存，用 kind+id 区分 */
 function keyOf(kind: DialogKind, id?: number) {
-  return kind + ':' + id
+  return kind + ":" + id;
 }
 
 async function loadHospitals() {
-  hospitalLoading.value = true
-  errorText.value = ''
+  hospitalLoading.value = true;
+  errorText.value = "";
   try {
-    const list = await getHospitalsForAdmin()
-    hospitals.value = Array.isArray(list) ? list : []
+    const list = await getHospitalsForAdmin();
+    hospitals.value = Array.isArray(list) ? list : [];
     if (!selectedHospitalId.value && hospitals.value.length > 0) {
-      selectedHospitalId.value = hospitals.value[0].hospitalId
-      await loadDepartments()
+      selectedHospitalId.value = hospitals.value[0].hospitalId;
+      await loadDepartments();
     }
   } catch (error) {
-    hospitals.value = []
-    errorText.value = describeAdminApiError(error, '机构字典维护')
+    hospitals.value = [];
+    errorText.value = describeAdminApiError(error, "机构字典维护");
   } finally {
-    hospitalLoading.value = false
+    hospitalLoading.value = false;
   }
 }
 
 async function loadDepartments() {
   if (!selectedHospitalId.value) {
-    departments.value = []
-    return
+    departments.value = [];
+    return;
   }
-  departmentLoading.value = true
+  departmentLoading.value = true;
   try {
-    const list = await getDepartmentsForAdmin(selectedHospitalId.value)
-    departments.value = Array.isArray(list) ? list : []
+    const list = await getDepartmentsForAdmin(selectedHospitalId.value);
+    departments.value = Array.isArray(list) ? list : [];
   } catch (error) {
-    departments.value = []
-    errorText.value = describeAdminApiError(error, '科室字典维护')
+    departments.value = [];
+    errorText.value = describeAdminApiError(error, "科室字典维护");
   } finally {
-    departmentLoading.value = false
+    departmentLoading.value = false;
   }
 }
 
-function resetForm(name = '', code = '', sortNo = 0) {
-  form.name = name
-  form.code = code
-  form.sortNo = sortNo
+function resetForm(name = "", code = "", sortNo = 0) {
+  form.name = name;
+  form.code = code;
+  form.sortNo = sortNo;
 }
 
 function openHospitalCreate() {
-  dialogKind.value = 'hospital'
-  dialogEditingId.value = undefined
-  resetForm()
-  dialogVisible.value = true
+  dialogKind.value = "hospital";
+  dialogEditingId.value = undefined;
+  resetForm();
+  dialogVisible.value = true;
 }
 
 function openHospitalEdit(row: HospitalAdminItem) {
-  dialogKind.value = 'hospital'
-  dialogEditingId.value = row.hospitalId
-  resetForm(row.hospitalName, row.hospitalCode || '', row.sortNo ?? 0)
-  dialogVisible.value = true
+  dialogKind.value = "hospital";
+  dialogEditingId.value = row.hospitalId;
+  resetForm(row.hospitalName, row.hospitalCode || "", row.sortNo ?? 0);
+  dialogVisible.value = true;
 }
 
 function openDepartmentCreate() {
-  dialogKind.value = 'department'
-  dialogEditingId.value = undefined
-  resetForm()
-  dialogVisible.value = true
+  dialogKind.value = "department";
+  dialogEditingId.value = undefined;
+  resetForm();
+  dialogVisible.value = true;
 }
 
 function openDepartmentEdit(row: DepartmentAdminItem) {
-  dialogKind.value = 'department'
-  dialogEditingId.value = row.departmentId
-  resetForm(row.departmentName, row.departmentCode || '', row.sortNo ?? 0)
-  dialogVisible.value = true
+  dialogKind.value = "department";
+  dialogEditingId.value = row.departmentId;
+  resetForm(row.departmentName, row.departmentCode || "", row.sortNo ?? 0);
+  dialogVisible.value = true;
 }
 
 async function submitDialog() {
   if (!form.name) {
-    ElMessage.warning('名称不能为空')
-    return
+    ElMessage.warning("名称不能为空");
+    return;
   }
-  submitting.value = true
+  submitting.value = true;
   try {
-    if (dialogKind.value === 'hospital') {
+    if (dialogKind.value === "hospital") {
       const res = dialogEditingId.value
         ? await updateHospital({
             id: dialogEditingId.value,
             hospitalName: form.name,
             hospitalCode: form.code,
-            sortNo: form.sortNo
+            sortNo: form.sortNo,
           })
-        : await createHospital(form.name)
+        : await createHospital(form.name);
       if (res.code !== 200) {
-        ElMessage.error(res.msg || '保存失败')
-        return
+        ElMessage.error(res.msg || "保存失败");
+        return;
       }
-      ElMessage.success(res.msg || '已保存')
-      dialogVisible.value = false
-      await loadHospitals()
-      return
+      ElMessage.success(res.msg || "已保存");
+      dialogVisible.value = false;
+      await loadHospitals();
+      return;
     }
 
-    const hospitalId = selectedHospitalId.value
+    const hospitalId = selectedHospitalId.value;
     if (!hospitalId) {
-      ElMessage.warning('请先选择医院')
-      return
+      ElMessage.warning("请先选择医院");
+      return;
     }
     const res = dialogEditingId.value
       ? await updateDepartment({
           id: dialogEditingId.value,
           departmentName: form.name,
           departmentCode: form.code,
-          sortNo: form.sortNo
+          sortNo: form.sortNo,
         })
-      : await createDepartment(hospitalId, form.name)
+      : await createDepartment(hospitalId, form.name);
     if (res.code !== 200) {
-      ElMessage.error(res.msg || '保存失败')
-      return
+      ElMessage.error(res.msg || "保存失败");
+      return;
     }
-    ElMessage.success(res.msg || '已保存')
-    dialogVisible.value = false
-    await loadDepartments()
+    ElMessage.success(res.msg || "已保存");
+    dialogVisible.value = false;
+    await loadDepartments();
   } catch (error) {
-    ElMessage.error(describeAdminApiError(error, '机构字典维护'))
+    ElMessage.error(describeAdminApiError(error, "机构字典维护"));
   } finally {
-    submitting.value = false
+    submitting.value = false;
   }
 }
 
 async function toggleHospital(row: HospitalAdminItem, value: string | number | boolean) {
-  const nextStatus = value ? '0' : '1'
-  savingKey.value = keyOf('hospital', row.hospitalId)
+  const nextStatus = value ? "0" : "1";
+  savingKey.value = keyOf("hospital", row.hospitalId);
   try {
-    const res = await changeHospitalStatus(row.hospitalId, nextStatus)
+    const res = await changeHospitalStatus(row.hospitalId, nextStatus);
     if (res.code !== 200) {
-      ElMessage.error(res.msg || '状态修改失败')
-      return
+      ElMessage.error(res.msg || "状态修改失败");
+      return;
     }
-    row.status = nextStatus
-    ElMessage.success(res.msg || (nextStatus === '0' ? '已启用' : '已停用'))
+    row.status = nextStatus;
+    ElMessage.success(res.msg || (nextStatus === "0" ? "已启用" : "已停用"));
   } catch (error) {
-    ElMessage.error(describeAdminApiError(error, '机构字典维护'))
+    ElMessage.error(describeAdminApiError(error, "机构字典维护"));
   } finally {
-    savingKey.value = ''
+    savingKey.value = "";
   }
 }
 
 async function toggleDepartment(row: DepartmentAdminItem, value: string | number | boolean) {
-  const nextStatus = value ? '0' : '1'
-  savingKey.value = keyOf('department', row.departmentId)
+  const nextStatus = value ? "0" : "1";
+  savingKey.value = keyOf("department", row.departmentId);
   try {
-    const res = await changeDepartmentStatus(row.departmentId, nextStatus)
+    const res = await changeDepartmentStatus(row.departmentId, nextStatus);
     if (res.code !== 200) {
-      ElMessage.error(res.msg || '状态修改失败')
-      return
+      ElMessage.error(res.msg || "状态修改失败");
+      return;
     }
-    row.status = nextStatus
-    ElMessage.success(res.msg || (nextStatus === '0' ? '已启用' : '已停用'))
+    row.status = nextStatus;
+    ElMessage.success(res.msg || (nextStatus === "0" ? "已启用" : "已停用"));
   } catch (error) {
-    ElMessage.error(describeAdminApiError(error, '机构字典维护'))
+    ElMessage.error(describeAdminApiError(error, "机构字典维护"));
   } finally {
-    savingKey.value = ''
+    savingKey.value = "";
   }
 }
 
-onMounted(loadHospitals)
+onMounted(loadHospitals);
 </script>
 
 <style scoped>

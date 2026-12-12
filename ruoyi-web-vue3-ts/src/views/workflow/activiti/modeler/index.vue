@@ -17,7 +17,7 @@
       <el-col :span="1.5">
         <el-button v-hasPermi="['activiti:modeler:add']" type="primary" icon="Plus" @click="handleAdd">创建新模型</el-button>
       </el-col>
-      <right-toolbar v-model:showSearch="showSearch" @query-table="getList"></right-toolbar>
+      <right-toolbar v-model:show-search="showSearch" @query-table="getList"></right-toolbar>
     </el-row>
 
     <el-table v-loading="loading" :data="modelerList">

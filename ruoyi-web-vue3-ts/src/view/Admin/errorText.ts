@@ -7,17 +7,13 @@
  * 而不是让页面只剩一张空表格。
  */
 export function describeAdminApiError(error: unknown, permission: string): string {
-  const err = error as { response?: { status?: number }; message?: string } | null
-  const status = err?.response?.status
+  const err = error as { response?: { status?: number }; message?: string } | null;
+  const status = err?.response?.status;
   if (status === 403) {
-    return (
-      '当前账号缺少 ' +
-      permission +
-      ' 权限（后端 403）。请执行 HRIP_Backend_match/sql/upgrade_t4_admin_menu.sql 给 admin 角色授权后重新登录。'
-    )
+    return "当前账号缺少 " + permission + " 权限（后端 403）。请执行 HRIP_Backend_match/sql/upgrade_t4_admin_menu.sql 给 admin 角色授权后重新登录。";
   }
   if (status === 401) {
-    return '会话已失效，请重新登录。'
+    return "会话已失效，请重新登录。";
   }
-  return err?.message || '接口调用失败，请查看浏览器控制台。'
+  return err?.message || "接口调用失败，请查看浏览器控制台。";
 }

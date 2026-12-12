@@ -22,15 +22,15 @@
               <div class="chart-placeholder"></div>
               <div class="chart-legend">
                 <div class="legend-item">
-                  <div class="color-dot" style="background-color: var(--primary-color);"></div>
+                  <div class="color-dot" style="background-color: var(--primary-color)"></div>
                   <div class="legend-text">内科 35.49%</div>
                 </div>
                 <div class="legend-item">
-                  <div class="color-dot" style="background-color: var(--secondary-color);"></div>
+                  <div class="color-dot" style="background-color: var(--secondary-color)"></div>
                   <div class="legend-text">外科 34.08%</div>
                 </div>
                 <div class="legend-item">
-                  <div class="color-dot" style="background-color: rgba(92, 158, 255, 0.8);"></div>
+                  <div class="color-dot" style="background-color: rgba(92, 158, 255, 0.8)"></div>
                   <div class="legend-text">急诊 30.87%</div>
                 </div>
               </div>
@@ -43,7 +43,8 @@
           <div class="card-header">
             <span>全国就诊地区分布</span>
             <div class="filter-icon">
-              <i class="el-icon-filter"></i> 筛选
+              <i class="el-icon-filter"></i>
+              筛选
             </div>
           </div>
           <div class="map-container">
@@ -180,116 +181,116 @@
 </template>
 
 <script>
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ref, onMounted, onBeforeUnmount } from "vue";
 
 export default {
-  name: 'HealthDashboard',
-  data() {
-    return {
-      // 此处添加数据
-    }
-  },
+  name: "HealthDashboard",
   setup() {
     // 时间相关
-    const currentTime = ref('');
-    const currentDate = ref('');
+    const currentTime = ref("");
+    const currentDate = ref("");
     let clockTimer = null;
 
     // 更新时间
     const updateClock = () => {
       const now = new Date();
-      
+
       // 格式化时间 HH:MM:SS
-      const hours = String(now.getHours()).padStart(2, '0');
-      const minutes = String(now.getMinutes()).padStart(2, '0');
-      const seconds = String(now.getSeconds()).padStart(2, '0');
+      const hours = String(now.getHours()).padStart(2, "0");
+      const minutes = String(now.getMinutes()).padStart(2, "0");
+      const seconds = String(now.getSeconds()).padStart(2, "0");
       currentTime.value = `${hours}:${minutes}:${seconds}`;
-      
+
       // 格式化日期 YYYY/MM/DD
       const year = now.getFullYear();
-      const month = String(now.getMonth() + 1).padStart(2, '0');
-      const day = String(now.getDate()).padStart(2, '0');
+      const month = String(now.getMonth() + 1).padStart(2, "0");
+      const day = String(now.getDate()).padStart(2, "0");
       currentDate.value = `${year}/${month}/${day}`;
     };
 
     // 用于存储RGB值的变量
-    const primaryColorRGB = ref('74, 158, 92'); // 默认绿色
-    const secondaryColorRGB = ref('61, 138, 78'); // 默认绿色
+    const primaryColorRGB = ref("74, 158, 92"); // 默认绿色
+    const secondaryColorRGB = ref("61, 138, 78"); // 默认绿色
     let themeCheckInterval = null; // 用于存储间隔ID
-    
+
     // 将十六进制颜色转换为RGB
     const hexToRgb = (hex) => {
       // 移除#号
-      hex = hex.replace('#', '');
-      
+      hex = hex.replace("#", "");
+
       // 解析RGB值
       const r = parseInt(hex.substring(0, 2), 16);
       const g = parseInt(hex.substring(2, 4), 16);
       const b = parseInt(hex.substring(4, 6), 16);
-      
-      return isNaN(r) || isNaN(g) || isNaN(b) ? '0, 0, 0' : `${r}, ${g}, ${b}`;
+
+      return isNaN(r) || isNaN(g) || isNaN(b) ? "0, 0, 0" : `${r}, ${g}, ${b}`;
     };
-    
+
     // 更新主题
     const updateThemeColors = () => {
       // 从CSS变量中获取当前主题颜色
-      const primaryColor = getComputedStyle(document.documentElement).getPropertyValue('--primary-color').trim();
-      const secondaryColor = getComputedStyle(document.documentElement).getPropertyValue('--secondary-color').trim();
-      
+      const primaryColor = getComputedStyle(document.documentElement).getPropertyValue("--primary-color").trim();
+      const secondaryColor = getComputedStyle(document.documentElement).getPropertyValue("--secondary-color").trim();
+
       // 转换为RGB并存储
       if (primaryColor) {
         primaryColorRGB.value = hexToRgb(primaryColor);
-        document.documentElement.style.setProperty('--primary-color-rgb', primaryColorRGB.value);
+        document.documentElement.style.setProperty("--primary-color-rgb", primaryColorRGB.value);
       }
-      
+
       if (secondaryColor) {
         secondaryColorRGB.value = hexToRgb(secondaryColor);
-        document.documentElement.style.setProperty('--secondary-color-rgb', secondaryColorRGB.value);
+        document.documentElement.style.setProperty("--secondary-color-rgb", secondaryColorRGB.value);
       }
     };
-    
+
     // 监听主题变化
     const handleThemeChange = () => {
       updateThemeColors();
     };
-    
+
     onMounted(() => {
       // 初始化时间
       updateClock();
       // 每秒更新一次时间
       clockTimer = setInterval(updateClock, 1000);
-      
+
       // 初始化主题颜色
       updateThemeColors();
-      
+
       // 监听本地存储变化（用于检测主题变化）
-      window.addEventListener('storage', handleThemeChange);
-      
+      window.addEventListener("storage", handleThemeChange);
+
       // 直接监听 --primary-color 变量的变化可能不可行，因此我们使用轮询
       themeCheckInterval = setInterval(updateThemeColors, 2000);
     });
-    
+
     onBeforeUnmount(() => {
       // 组件卸载前清除事件监听和定时器
-      window.removeEventListener('storage', handleThemeChange);
-      
+      window.removeEventListener("storage", handleThemeChange);
+
       if (themeCheckInterval) {
         clearInterval(themeCheckInterval);
       }
-      
+
       if (clockTimer) {
         clearInterval(clockTimer);
       }
     });
-    
+
     return {
       primaryColorRGB,
       secondaryColorRGB,
       currentTime,
-      currentDate
+      currentDate,
     };
-  }
-}
+  },
+  data() {
+    return {
+      // 此处添加数据
+    };
+  },
+};
 </script>
 
 <style scoped>
@@ -297,8 +298,7 @@ export default {
   width: 100%;
   height: 100vh;
   background-color: var(--background-gradient-start);
-  background-image: 
-    radial-gradient(at 20% 30%, rgba(var(--primary-color-rgb, 74, 158, 92), 0.2) 0%, transparent 70%),
+  background-image: radial-gradient(at 20% 30%, rgba(var(--primary-color-rgb, 74, 158, 92), 0.2) 0%, transparent 70%),
     radial-gradient(at 80% 70%, rgba(var(--secondary-color-rgb, 61, 138, 78), 0.2) 0%, transparent 70%);
   color: var(--text-color);
   display: flex;
@@ -321,7 +321,8 @@ export default {
   height: calc(100vh - 130px);
 }
 
-.left-panel, .right-panel {
+.left-panel,
+.right-panel {
   width: 25%;
   display: flex;
   flex-direction: column;
@@ -379,7 +380,7 @@ export default {
 }
 
 .big-number::before {
-  content: '';
+  content: "";
   position: absolute;
   top: 0;
   left: 0;
@@ -402,7 +403,8 @@ export default {
   -webkit-text-fill-color: transparent;
 }
 
-.chart-container, .map-container {
+.chart-container,
+.map-container {
   flex: 1;
   display: flex;
   justify-content: center;
@@ -635,4 +637,4 @@ export default {
   cursor: pointer;
   opacity: 0.7;
 }
-</style> 
+</style>

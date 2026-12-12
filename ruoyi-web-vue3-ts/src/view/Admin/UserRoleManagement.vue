@@ -2,29 +2,19 @@
   <div class="admin-users">
     <h2 class="page-title">用户与角色管理</h2>
     <p class="subtitle">
-      数据来自既有后端接口 <code>/system/user/list</code> 与 <code>/system/role/list</code>（RuoYi 自带，未新增任何接口）。
+      数据来自既有后端接口
+      <code>/system/user/list</code>
+      与
+      <code>/system/role/list</code>
+      （RuoYi 自带，未新增任何接口）。
     </p>
 
-    <el-alert
-      v-if="userError"
-      type="warning"
-      :closable="false"
-      show-icon
-      :title="userError"
-      class="block-gap"
-    />
+    <el-alert v-if="userError" type="warning" :closable="false" show-icon :title="userError" class="block-gap" />
 
     <el-tabs v-model="activeTab">
       <el-tab-pane label="用户" name="user">
         <div class="toolbar">
-          <el-input
-            v-model.trim="userQuery.userName"
-            placeholder="按账号名称查询"
-            clearable
-            class="toolbar-input"
-            @keyup.enter="loadUsers"
-            @clear="loadUsers"
-          />
+          <el-input v-model.trim="userQuery.userName" placeholder="按账号名称查询" clearable class="toolbar-input" @keyup.enter="loadUsers" @clear="loadUsers" />
           <el-button type="primary" :loading="userLoading" @click="loadUsers">查询</el-button>
           <el-button :loading="userLoading" @click="resetUserQuery">重置</el-button>
         </div>
@@ -62,14 +52,7 @@
       </el-tab-pane>
 
       <el-tab-pane label="角色" name="role">
-        <el-alert
-          v-if="roleError"
-          type="warning"
-          :closable="false"
-          show-icon
-          :title="roleError"
-          class="block-gap"
-        />
+        <el-alert v-if="roleError" type="warning" :closable="false" show-icon :title="roleError" class="block-gap" />
 
         <el-table v-loading="roleLoading" :data="roleRows" border>
           <el-table-column prop="roleId" label="角色ID" width="100" />
@@ -79,7 +62,7 @@
           <el-table-column label="状态" width="110">
             <template #default="scope">
               <el-tag :type="scope.row.status === '0' ? 'success' : 'info'">
-                {{ scope.row.status === '0' ? '正常' : '停用' }}
+                {{ scope.row.status === "0" ? "正常" : "停用" }}
               </el-tag>
             </template>
           </el-table-column>
@@ -103,111 +86,111 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { changeUserStatus, listUser } from '@/api/system/user'
-import type { UserInfoObj } from '@/api/system/user'
-import { listRole } from '@/api/system/role'
-import type { RoleObj } from '@/api/system/role'
-import type { QueryParam } from '@/api/form'
-import { describeAdminApiError } from './errorText'
+import { onMounted, reactive, ref } from "vue";
+import { ElMessage } from "element-plus";
+import { changeUserStatus, listUser } from "@/api/system/user";
+import type { UserInfoObj } from "@/api/system/user";
+import { listRole } from "@/api/system/role";
+import type { RoleObj } from "@/api/system/role";
+import type { QueryParam } from "@/api/form";
+import { describeAdminApiError } from "./errorText";
 
-type UserQuery = QueryParam & { userName?: string }
-type RoleQuery = QueryParam & { roleName?: string }
+type UserQuery = QueryParam & { userName?: string };
+type RoleQuery = QueryParam & { roleName?: string };
 
-const activeTab = ref('user')
+const activeTab = ref("user");
 
-const userQuery = reactive<UserQuery>({ pageNum: 1, pageSize: 10, userName: '' })
-const userRows = ref<UserInfoObj[]>([])
-const userTotal = ref(0)
-const userLoading = ref(false)
-const userError = ref('')
-const statusSaving = ref('')
+const userQuery = reactive<UserQuery>({ pageNum: 1, pageSize: 10, userName: "" });
+const userRows = ref<UserInfoObj[]>([]);
+const userTotal = ref(0);
+const userLoading = ref(false);
+const userError = ref("");
+const statusSaving = ref("");
 
-const roleQuery = reactive<RoleQuery>({ pageNum: 1, pageSize: 10, roleName: '' })
-const roleRows = ref<RoleObj[]>([])
-const roleTotal = ref(0)
-const roleLoading = ref(false)
-const roleError = ref('')
+const roleQuery = reactive<RoleQuery>({ pageNum: 1, pageSize: 10, roleName: "" });
+const roleRows = ref<RoleObj[]>([]);
+const roleTotal = ref(0);
+const roleLoading = ref(false);
+const roleError = ref("");
 
 // 注：/system/user/list 只返回 sys_user 主体，不返回每个用户的角色明细，
 // 所以用户表格里刻意不做「角色」列——宁可少一列，也不拿猜的或示例数据填。
 
 async function loadUsers() {
-  userLoading.value = true
-  userError.value = ''
+  userLoading.value = true;
+  userError.value = "";
   try {
     // listUser 的形参类型是 UserInfoObj & QueryParam（把 userId 也标成必填），
     // 但查询接口只吃过滤条件 + 分页，userId 不参与查询，这里显式断言并保持后端契约不变。
-    const res = await listUser({ ...userQuery } as UserInfoObj & QueryParam)
+    const res = await listUser({ ...userQuery } as UserInfoObj & QueryParam);
     if (res.code === 200) {
-      userRows.value = res.rows || []
-      userTotal.value = res.total || 0
+      userRows.value = res.rows || [];
+      userTotal.value = res.total || 0;
     } else {
-      userRows.value = []
-      userTotal.value = 0
-      userError.value = res.msg || '查询用户列表失败'
+      userRows.value = [];
+      userTotal.value = 0;
+      userError.value = res.msg || "查询用户列表失败";
     }
   } catch (error) {
-    userRows.value = []
-    userTotal.value = 0
-    userError.value = describeAdminApiError(error, 'system:user:list')
+    userRows.value = [];
+    userTotal.value = 0;
+    userError.value = describeAdminApiError(error, "system:user:list");
   } finally {
-    userLoading.value = false
+    userLoading.value = false;
   }
 }
 
 function resetUserQuery() {
-  userQuery.userName = ''
-  userQuery.pageNum = 1
-  loadUsers()
+  userQuery.userName = "";
+  userQuery.pageNum = 1;
+  loadUsers();
 }
 
 async function toggleUserStatus(row: UserInfoObj, value: string | number | boolean) {
-  const nextStatus = value ? '0' : '1'
-  statusSaving.value = row.userId
+  const nextStatus = value ? "0" : "1";
+  statusSaving.value = row.userId;
   try {
-    const res = await changeUserStatus(row.userId, nextStatus)
+    const res = await changeUserStatus(row.userId, nextStatus);
     if (res.code === 200) {
-      row.status = nextStatus
-      ElMessage.success(nextStatus === '0' ? '已启用该账号' : '已停用该账号')
+      row.status = nextStatus;
+      ElMessage.success(nextStatus === "0" ? "已启用该账号" : "已停用该账号");
     } else {
-      ElMessage.error(res.msg || '状态修改失败')
+      ElMessage.error(res.msg || "状态修改失败");
     }
   } catch (error) {
-    ElMessage.error(describeAdminApiError(error, 'system:user:edit'))
+    ElMessage.error(describeAdminApiError(error, "system:user:edit"));
   } finally {
-    statusSaving.value = ''
+    statusSaving.value = "";
   }
 }
 
 async function loadRoles() {
-  roleLoading.value = true
-  roleError.value = ''
+  roleLoading.value = true;
+  roleError.value = "";
   try {
     // 同上：roleId 只是列表项主键，不是查询条件。
-    const res = await listRole({ ...roleQuery } as RoleObj & QueryParam)
+    const res = await listRole({ ...roleQuery } as RoleObj & QueryParam);
     if (res.code === 200) {
-      roleRows.value = res.rows || []
-      roleTotal.value = res.total || 0
+      roleRows.value = res.rows || [];
+      roleTotal.value = res.total || 0;
     } else {
-      roleRows.value = []
-      roleTotal.value = 0
-      roleError.value = res.msg || '查询角色列表失败'
+      roleRows.value = [];
+      roleTotal.value = 0;
+      roleError.value = res.msg || "查询角色列表失败";
     }
   } catch (error) {
-    roleRows.value = []
-    roleTotal.value = 0
-    roleError.value = describeAdminApiError(error, 'system:role:list')
+    roleRows.value = [];
+    roleTotal.value = 0;
+    roleError.value = describeAdminApiError(error, "system:role:list");
   } finally {
-    roleLoading.value = false
+    roleLoading.value = false;
   }
 }
 
 onMounted(() => {
-  loadUsers()
-  loadRoles()
-})
+  loadUsers();
+  loadRoles();
+});
 </script>
 
 <style scoped>

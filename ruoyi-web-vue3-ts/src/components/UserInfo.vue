@@ -1,5 +1,5 @@
 <template>
-  <el-dropdown @command="handleCommand" trigger="click">
+  <el-dropdown trigger="click" @command="handleCommand">
     <div class="avatar-container">
       <img :src="savedPreview || '/images/default-avatar.png'" alt="avatar" class="avatar" />
       <span class="username">{{ username }}</span>
@@ -7,13 +7,16 @@
     <template #dropdown>
       <el-dropdown-menu>
         <el-dropdown-item command="profile">
-          <el-icon><User /></el-icon>个人主页
+          <el-icon><User /></el-icon>
+          个人主页
         </el-dropdown-item>
         <el-dropdown-item command="settings">
-          <el-icon><Setting /></el-icon>设置
+          <el-icon><Setting /></el-icon>
+          设置
         </el-dropdown-item>
         <el-dropdown-item divided command="logout">
-          <el-icon><SwitchButton /></el-icon>退出登录
+          <el-icon><SwitchButton /></el-icon>
+          退出登录
         </el-dropdown-item>
       </el-dropdown-menu>
     </template>
@@ -22,24 +25,24 @@
 
 <script setup lang="ts">
 // import { ref } from 'vue';
-import router from '@/router';
-import { User, Setting, SwitchButton } from '@element-plus/icons-vue';
+import router from "@/router";
+import { User, Setting, SwitchButton } from "@element-plus/icons-vue";
 
 const route = router.currentRoute.value;
 const username = localStorage.getItem("name") || "";
 const savedPreview = localStorage.getItem("avatarPreview") || "";
 
-const emit = defineEmits(['settings']);
+const emit = defineEmits(["settings"]);
 
 const handleCommand = (command: string) => {
   switch (command) {
-    case 'profile':
-      router.push('/doctor/info');
+    case "profile":
+      router.push("/doctor/info");
       break;
-    case 'settings':
-      emit('settings');
+    case "settings":
+      emit("settings");
       break;
-    case 'logout':
+    case "logout":
       logout();
       break;
   }
@@ -59,7 +62,7 @@ defineExpose({
   username,
   savedPreview,
   handleCommand,
-  logout
+  logout,
 });
 </script>
 
@@ -99,4 +102,4 @@ defineExpose({
 .el-dropdown-menu__item .el-icon {
   font-size: 16px;
 }
-</style> 
+</style>

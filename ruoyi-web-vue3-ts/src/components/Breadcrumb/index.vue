@@ -12,7 +12,8 @@
 <script lang="ts" setup name="Breadcrumb">
 import { ref, watchEffect } from "vue";
 import type { RouteLocationRaw, RouteMeta } from "vue-router";
-// @ts-ignore 
+// @ts-expect-error: src/vue-router.d.ts 的模块增补重声明了 RouteLocationRaw，
+// 导致 vue-router 的 value 导出被遮蔽；运行时存在，仅类型层报错。
 import { useRoute, useRouter } from "vue-router";
 
 type CrumbObj = {

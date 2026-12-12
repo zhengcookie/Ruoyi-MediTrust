@@ -19,8 +19,8 @@
 </template>
 
 <script setup lang="ts">
-import router from '@/router';
-import BaseLayout from '@/components/BaseLayout.vue';
+import router from "@/router";
+import BaseLayout from "@/components/BaseLayout.vue";
 </script>
 
 <style scoped>

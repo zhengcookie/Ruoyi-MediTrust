@@ -183,20 +183,20 @@ export class Service {
         } else if (message.includes("Request failed with status code")) {
           message = "系统接口" + message.substr(message.length - 3) + "异常";
         }
-        
+
         // 防止循环弹出错误提示
         if (!window.isShowingError) {
           window.isShowingError = true;
-          ElMessage({ 
-            message: message, 
-            type: "error", 
+          ElMessage({
+            message: message,
+            type: "error",
             duration: 5 * 1000,
             onClose: () => {
               window.isShowingError = false;
-            }
+            },
           });
         }
-        
+
         return Promise.reject(error);
       }
     );

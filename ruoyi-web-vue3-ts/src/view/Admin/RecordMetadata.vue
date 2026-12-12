@@ -2,18 +2,12 @@
   <div class="admin-record-meta">
     <h2 class="page-title">病历元数据</h2>
     <p class="subtitle">
-      查看病历的版本号、内容哈希与上链存证状态。<b>本页不展示病历正文与患者姓名</b>：
-      管理员查看正文仍需走治疗关系或患者显式授权，破窗保持关闭。
+      查看病历的版本号、内容哈希与上链存证状态。
+      <b>本页不展示病历正文与患者姓名</b>
+      ： 管理员查看正文仍需走治疗关系或患者显式授权，破窗保持关闭。
     </p>
 
-    <el-alert
-      v-if="errorText"
-      type="warning"
-      :closable="false"
-      show-icon
-      :title="errorText"
-      class="block-gap"
-    />
+    <el-alert v-if="errorText" type="warning" :closable="false" show-icon :title="errorText" class="block-gap" />
 
     <div class="toolbar">
       <el-select v-model="statusFilter" placeholder="按状态筛选" clearable size="small" class="status-select">
@@ -57,62 +51,62 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { getMedicalRecordMetadata } from '@/api/medical'
-import type { MedicalRecordMetadataItem } from '@/api/medical'
-import { describeAdminApiError } from './errorText'
+import { computed, onMounted, ref } from "vue";
+import { getMedicalRecordMetadata } from "@/api/medical";
+import type { MedicalRecordMetadataItem } from "@/api/medical";
+import { describeAdminApiError } from "./errorText";
 
-const rows = ref<MedicalRecordMetadataItem[]>([])
-const loading = ref(false)
-const errorText = ref('')
-const statusFilter = ref('')
-const evidenceFilter = ref('')
+const rows = ref<MedicalRecordMetadataItem[]>([]);
+const loading = ref(false);
+const errorText = ref("");
+const statusFilter = ref("");
+const evidenceFilter = ref("");
 
-const statusOptions = ['DRAFT', 'COMPLETED', 'SIGNED', 'EVIDENCED', 'VOID']
-const evidenceOptions = ['EVIDENCED', 'PENDING', 'FAILED']
+const statusOptions = ["DRAFT", "COMPLETED", "SIGNED", "EVIDENCED", "VOID"];
+const evidenceOptions = ["EVIDENCED", "PENDING", "FAILED"];
 
 // 票 #21 要求按「状态」与「存证状态」两个维度筛：元数据列表不大，仍在客户端筛，
 // 「共 N 条」与表格都用过滤后的结果。
 const filtered = computed(() =>
   rows.value.filter((row) => {
-    const statusMatched = !statusFilter.value || row.status === statusFilter.value
-    const evidenceMatched = !evidenceFilter.value || row.evidenceStatus === evidenceFilter.value
-    return statusMatched && evidenceMatched
+    const statusMatched = !statusFilter.value || row.status === statusFilter.value;
+    const evidenceMatched = !evidenceFilter.value || row.evidenceStatus === evidenceFilter.value;
+    return statusMatched && evidenceMatched;
   })
-)
+);
 
 function statusTagType(status: string) {
-  if (status === 'EVIDENCED') return 'success'
-  if (status === 'SIGNED' || status === 'COMPLETED') return 'warning'
-  if (status === 'VOID') return 'info'
-  return ''
+  if (status === "EVIDENCED") return "success";
+  if (status === "SIGNED" || status === "COMPLETED") return "warning";
+  if (status === "VOID") return "info";
+  return "";
 }
 
 function evidenceTagType(status: string) {
-  if (status === 'EVIDENCED') return 'success'
-  if (status === 'FAILED') return 'danger'
-  return 'warning'
+  if (status === "EVIDENCED") return "success";
+  if (status === "FAILED") return "danger";
+  return "warning";
 }
 
 function formatTime(value?: number) {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
 }
 
 async function load() {
-  loading.value = true
-  errorText.value = ''
+  loading.value = true;
+  errorText.value = "";
   try {
-    rows.value = await getMedicalRecordMetadata()
+    rows.value = await getMedicalRecordMetadata();
   } catch (error) {
-    errorText.value = describeAdminApiError(error, '病历元数据查看')
+    errorText.value = describeAdminApiError(error, "病历元数据查看");
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
-onMounted(load)
+onMounted(load);
 </script>
 
 <style scoped>

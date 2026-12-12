@@ -2,18 +2,12 @@
   <div class="admin-audit">
     <h2 class="page-title">审计日志</h2>
     <p class="subtitle">
-      登录、改密、敏感数据查看与管理写操作的结构化审计。记录里的操作者已脱敏（如「王*」），
-      资源只含业务 ID —— <b>不含病历正文、明文密码或验证码</b>。
+      登录、改密、敏感数据查看与管理写操作的结构化审计。记录里的操作者已脱敏（如「王*」）， 资源只含业务 ID ——
+      <b>不含病历正文、明文密码或验证码</b>
+      。
     </p>
 
-    <el-alert
-      v-if="errorText"
-      type="warning"
-      :closable="false"
-      show-icon
-      :title="errorText"
-      class="block-gap"
-    />
+    <el-alert v-if="errorText" type="warning" :closable="false" show-icon :title="errorText" class="block-gap" />
 
     <el-form :inline="true" class="filters" @submit.prevent>
       <el-form-item label="动作">
@@ -25,15 +19,7 @@
         <el-input v-model.trim="query.actor" placeholder="脱敏姓名，支持模糊" clearable class="filter-input" />
       </el-form-item>
       <el-form-item label="时间范围">
-        <el-date-picker
-          v-model="range"
-          type="datetimerange"
-          range-separator="至"
-          start-placeholder="开始"
-          end-placeholder="结束"
-          value-format="x"
-          class="range-input"
-        />
+        <el-date-picker v-model="range" type="datetimerange" range-separator="至" start-placeholder="开始" end-placeholder="结束" value-format="x" class="range-input" />
       </el-form-item>
       <el-form-item>
         <el-button type="primary" :loading="loading" @click="search">查询</el-button>
@@ -81,36 +67,36 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { getAuditLogs } from '@/api/medical'
-import type { AuditLogItem, AuditLogQuery } from '@/api/medical'
-import { describeAdminApiError } from './errorText'
+import { onMounted, reactive, ref } from "vue";
+import { getAuditLogs } from "@/api/medical";
+import type { AuditLogItem, AuditLogQuery } from "@/api/medical";
+import { describeAdminApiError } from "./errorText";
 
-const actions = ['LOGIN', 'PASSWORD_RESET', 'PASSWORD_UPGRADED', 'SENSITIVE_VIEW', 'ADMIN_WRITE', 'ACCESS_DENIED']
+const actions = ["LOGIN", "PASSWORD_RESET", "PASSWORD_UPGRADED", "SENSITIVE_VIEW", "ADMIN_WRITE", "ACCESS_DENIED"];
 
-const query = reactive<Required<Pick<AuditLogQuery, 'action' | 'actor' | 'pageNum' | 'pageSize'>>>({
-  action: '',
-  actor: '',
+const query = reactive<Required<Pick<AuditLogQuery, "action" | "actor" | "pageNum" | "pageSize">>>({
+  action: "",
+  actor: "",
   pageNum: 1,
   pageSize: 20,
-})
-const range = ref<[string, string] | null>(null)
-const rows = ref<AuditLogItem[]>([])
-const total = ref(0)
-const loading = ref(false)
-const errorText = ref('')
+});
+const range = ref<[string, string] | null>(null);
+const rows = ref<AuditLogItem[]>([]);
+const total = ref(0);
+const loading = ref(false);
+const errorText = ref("");
 
 function actionTagType(action: string) {
-  if (action === 'ACCESS_DENIED') return 'danger'
-  if (action === 'ADMIN_WRITE') return 'warning'
-  if (action === 'SENSITIVE_VIEW') return 'info'
-  return 'success'
+  if (action === "ACCESS_DENIED") return "danger";
+  if (action === "ADMIN_WRITE") return "warning";
+  if (action === "SENSITIVE_VIEW") return "info";
+  return "success";
 }
 
 function formatTime(value?: number) {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
 }
 
 function buildParams(): AuditLogQuery {
@@ -121,48 +107,48 @@ function buildParams(): AuditLogQuery {
     to: range.value ? Number(range.value[1]) : undefined,
     pageNum: query.pageNum,
     pageSize: query.pageSize,
-  }
+  };
 }
 
 async function load() {
-  loading.value = true
-  errorText.value = ''
+  loading.value = true;
+  errorText.value = "";
   try {
-    const page = await getAuditLogs(buildParams())
-    rows.value = page.rows || []
-    total.value = page.total || 0
+    const page = await getAuditLogs(buildParams());
+    rows.value = page.rows || [];
+    total.value = page.total || 0;
   } catch (error) {
-    errorText.value = describeAdminApiError(error, '审计日志查询')
+    errorText.value = describeAdminApiError(error, "审计日志查询");
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
 function search() {
-  query.pageNum = 1
-  load()
+  query.pageNum = 1;
+  load();
 }
 
 function reset() {
-  query.action = ''
-  query.actor = ''
-  query.pageNum = 1
-  range.value = null
-  load()
+  query.action = "";
+  query.actor = "";
+  query.pageNum = 1;
+  range.value = null;
+  load();
 }
 
 function onPageChange(page: number) {
-  query.pageNum = page
-  load()
+  query.pageNum = page;
+  load();
 }
 
 function onSizeChange(size: number) {
-  query.pageSize = size
-  query.pageNum = 1
-  load()
+  query.pageSize = size;
+  query.pageNum = 1;
+  load();
 }
 
-onMounted(load)
+onMounted(load);
 </script>
 
 <style scoped>

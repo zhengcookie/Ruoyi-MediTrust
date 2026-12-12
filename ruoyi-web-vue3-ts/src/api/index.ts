@@ -1,5 +1,5 @@
-import * as medicalApi from './medical'
+import * as medicalApi from "./medical";
 
 export default {
-  ...medicalApi
-} 
+  ...medicalApi,
+};

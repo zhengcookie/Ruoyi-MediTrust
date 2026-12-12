@@ -7,7 +7,7 @@
         <h1>云链·医问</h1>
       </div>
       <div class="user-info">
-        <el-dropdown @command="handleThemeChange" trigger="click">
+        <el-dropdown trigger="click" @command="handleThemeChange">
           <el-button type="primary" class="theme-button">
             <el-icon>
               <Brush />
@@ -52,18 +52,18 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, onMounted } from 'vue';
+import { defineComponent, ref, onMounted } from "vue";
 // import { Brush } from '@element-plus/icons-vue';
-import { themes, defaultTheme } from '../constants/themes';
-import { applyTheme } from '../utils/theme';
-import UserInfo from './UserInfo.vue';
-import SettingsDialog from './SettingsDialog.vue';
+import { themes, defaultTheme } from "../constants/themes";
+import { applyTheme } from "../utils/theme";
+import UserInfo from "./UserInfo.vue";
+import SettingsDialog from "./SettingsDialog.vue";
 
 export default defineComponent({
-  name: 'BaseLayout',
+  name: "BaseLayout",
   components: {
     UserInfo,
-    SettingsDialog
+    SettingsDialog,
   },
   setup() {
     // const savedPreview = localStorage.getItem("avatarPreview");
@@ -71,28 +71,28 @@ export default defineComponent({
     const settingsVisible = ref(false);
 
     const handleThemeChange = (themeName: string) => {
-      const theme = themes.find(t => t.name === themeName);
+      const theme = themes.find((t) => t.name === themeName);
       if (theme) {
         currentTheme.value = themeName;
         applyTheme(theme.name);
-        localStorage.setItem('theme', themeName);
+        localStorage.setItem("theme", themeName);
       }
     };
 
     const showSettings = () => {
       settingsVisible.value = true;
-      console.log('showSettings');
+      console.log("showSettings");
     };
 
     const handleSettingsSave = (settings: any) => {
       // 处理设置保存
-      console.log('Settings saved:', settings);
+      console.log("Settings saved:", settings);
     };
 
     onMounted(() => {
-      const savedTheme = localStorage.getItem('theme');
+      const savedTheme = localStorage.getItem("theme");
       if (savedTheme) {
-        const theme = themes.find(t => t.name === savedTheme);
+        const theme = themes.find((t) => t.name === savedTheme);
         if (theme) {
           currentTheme.value = savedTheme;
           applyTheme(theme.name);
@@ -106,9 +106,9 @@ export default defineComponent({
       handleThemeChange,
       showSettings,
       handleSettingsSave,
-      themes
+      themes,
     };
-  }
+  },
 });
 </script>
 
@@ -323,4 +323,4 @@ export default defineComponent({
     font-size: 20px;
   }
 }
-</style> 
+</style>
