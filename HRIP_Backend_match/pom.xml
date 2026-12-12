@@ -25,7 +25,9 @@
         <pagehelper.boot.version>1.4.7</pagehelper.boot.version>
         <fastjson.version>2.0.66</fastjson.version>
         <oshi.version>6.4.8</oshi.version>
-        <commons.io.version>2.14.0</commons.io.version>
+        <!-- commons-io 2.16 才新增 BoundedInputStream.builder()，poi 5.4 的 Excel 导出依赖它；
+             停在 2.14 会在运行时抛 NoSuchMethodError（编译和单测都发现不了）。 -->
+        <commons.io.version>2.18.0</commons.io.version>
         <commons.collections.version>3.2.2</commons.collections.version>
         <poi.version>5.4.0</poi.version>
         <velocity.version>2.5</velocity.version>
