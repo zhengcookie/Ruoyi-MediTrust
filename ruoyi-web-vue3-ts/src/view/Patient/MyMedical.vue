@@ -26,10 +26,11 @@
                 </template>
             </el-table-column>
             <el-table-column prop="createTime" label="创建时间" width="180" />
-            <el-table-column label="操作" width="200">
+            <el-table-column label="操作" width="300">
                 <template #default="scope">
                     <el-button type="primary" size="small" @click="viewRecord(scope.row)">查看</el-button>
                     <el-button size="small" @click="handleVerify(scope.row)">验真</el-button>
+                    <el-button size="small" @click="openAuthorization(scope.row)">授权管理</el-button>
                 </template>
             </el-table-column>
         </el-table>
@@ -113,13 +114,87 @@
                 <el-button @click="verifyDialogVisible = false">关闭</el-button>
             </template>
         </el-dialog>
+
+        <el-dialog v-model="authDialogVisible" title="病历授权管理" width="70%">
+            <div class="auth-record-head">
+                病历编号 <strong>{{ authRecordId }}</strong>
+                <span class="auth-record-hint">授权后该医生可查看本份病历（只读），撤销或过期后立即失去访问权。</span>
+            </div>
+            <el-table v-loading="authLoading" :data="authorizations" border style="width: 100%">
+                <el-table-column label="医生" width="140">
+                    <template #default="scope">
+                        {{ scope.row.doctorName || ('医生 #' + scope.row.doctorId) }}
+                    </template>
+                </el-table-column>
+                <el-table-column label="状态" width="110">
+                    <template #default="scope">
+                        <el-tag :type="authStatusTagType(scope.row)" size="small">{{ authStatusText(scope.row) }}</el-tag>
+                    </template>
+                </el-table-column>
+                <el-table-column label="授权时间" width="180">
+                    <template #default="scope">{{ formatDateTime(scope.row.grantedAt) }}</template>
+                </el-table-column>
+                <el-table-column label="有效期至" width="180">
+                    <template #default="scope">
+                        {{ scope.row.expiresAt ? formatDateTime(scope.row.expiresAt) : '长期有效' }}
+                    </template>
+                </el-table-column>
+                <el-table-column prop="reason" label="事由" show-overflow-tooltip />
+                <el-table-column label="操作" width="110">
+                    <template #default="scope">
+                        <el-button v-if="scope.row.status === 'ACTIVE'" type="danger" size="small"
+                            :loading="revokingId === scope.row.doctorId"
+                            @click="handleRevoke(scope.row)">撤销</el-button>
+                        <span v-else class="auth-muted">—</span>
+                    </template>
+                </el-table-column>
+            </el-table>
+
+            <el-divider content-position="left">新增授权</el-divider>
+            <div class="auth-form">
+                <div class="auth-field">
+                    <label class="auth-label">医生</label>
+                    <el-select v-model="authForm.doctorId" filterable placeholder="请选择医生" style="width: 200px">
+                        <el-option v-for="doctor in doctorOptions" :key="doctor.doctorId"
+                            :label="doctor.doctorName" :value="doctor.doctorId" />
+                    </el-select>
+                </div>
+                <div class="auth-field">
+                    <label class="auth-label">有效期(小时)</label>
+                    <el-input-number v-model="authForm.expiresInHours" :min="1" :max="8760" :step="1"
+                        :controls="false" placeholder="留空=长期" style="width: 140px" />
+                </div>
+                <div class="auth-field">
+                    <label class="auth-label">事由</label>
+                    <el-input v-model="authForm.reason" placeholder="如：复诊查阅" maxlength="100"
+                        style="width: 220px" />
+                </div>
+                <el-button type="primary" :loading="authorizing" @click="handleAuthorize">授权</el-button>
+            </div>
+            <div class="auth-tip">有效期留空表示长期有效；授权过期后需重新授权，界面上会标记「已过期」。</div>
+
+            <template #footer>
+                <el-button @click="authDialogVisible = false">关闭</el-button>
+            </template>
+        </el-dialog>
     </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
-import { getMedicalRecordList, getMedicalRecordByIdentityNumber, verifyMedicalRecord, type MedicalVerifyResult } from "../../api/medical";
+import {
+    getMedicalRecordList,
+    getMedicalRecordByIdentityNumber,
+    verifyMedicalRecord,
+    getAllDoctorsName,
+    getMedicalRecordAuthorizations,
+    authorizeMedicalRecord,
+    revokeMedicalRecordAuthorization,
+    type MedicalVerifyResult,
+    type DoctorInfo,
+    type MedicalRecordAuthorizationItem
+} from "../../api/medical";
 
 interface MedicalRecord {
     recordId: number;
@@ -315,6 +390,126 @@ const viewRecord = (row: MedicalRecord) => {
     
     // 显示对话框
     dialogVisible.value = true;
+}
+
+// ==================== 病历显式授权（T6） ====================
+const authDialogVisible = ref(false)
+const authRecordId = ref(0)
+const authLoading = ref(false)
+const authorizing = ref(false)
+const revokingId = ref<number | null>(null)
+const authorizations = ref<MedicalRecordAuthorizationItem[]>([])
+const doctorOptions = ref<DoctorInfo[]>([])
+const authForm = reactive<{ doctorId: number | undefined; expiresInHours: number | undefined; reason: string }>({
+    doctorId: undefined,
+    expiresInHours: undefined,
+    reason: ''
+})
+
+// 与后端 selectActive 同口径：只有 ACTIVE 且未过期才算有效授权。
+// 后端会把已过期但仍是 ACTIVE 的行原样返回，所以过期判定必须在界面上补一次。
+const isAuthExpired = (row: MedicalRecordAuthorizationItem) =>
+    row?.expiresAt != null && Number(row.expiresAt) <= Date.now()
+
+const authStatusText = (row: MedicalRecordAuthorizationItem) => {
+    if (row?.status === 'REVOKED') return '已撤销'
+    if (isAuthExpired(row)) return '已过期'
+    if (row?.status === 'EXPIRED') return '已过期'
+    return '生效中'
+}
+
+const authStatusTagType = (row: MedicalRecordAuthorizationItem) => {
+    if (row?.status === 'REVOKED') return 'info'
+    if (isAuthExpired(row) || row?.status === 'EXPIRED') return 'danger'
+    return 'success'
+}
+
+// request.ts 的响应拦截器在 code!==200 时已经用 ElNotification/ElMessage 弹过后端 msg，
+// 并把 rejection 收敛成字符串 "error"。这里不再叠一条通用提示，避免一个失败弹两个框。
+const isAlreadyNotified = (e: any) => typeof e === 'string'
+
+const loadAuthorizations = async () => {
+    if (!authRecordId.value) return
+    authLoading.value = true
+    try {
+        const rows = await getMedicalRecordAuthorizations(authRecordId.value)
+        authorizations.value = Array.isArray(rows) ? rows : []
+    } catch (e: any) {
+        authorizations.value = []
+        if (!isAlreadyNotified(e)) ElMessage.error(e?.message || '获取授权列表失败')
+    } finally {
+        authLoading.value = false
+    }
+}
+
+const loadDoctorOptions = async () => {
+    if (doctorOptions.value.length) return
+    try {
+        const doctors = await getAllDoctorsName()
+        doctorOptions.value = Array.isArray(doctors) ? doctors : []
+    } catch (e: any) {
+        if (!isAlreadyNotified(e)) ElMessage.error(e?.message || '获取医生列表失败')
+    }
+}
+
+const openAuthorization = async (row: MedicalRecord) => {
+    authRecordId.value = Number(row.recordId)
+    authForm.doctorId = undefined
+    authForm.expiresInHours = undefined
+    authForm.reason = ''
+    authorizations.value = []
+    authDialogVisible.value = true
+    await Promise.all([loadAuthorizations(), loadDoctorOptions()])
+}
+
+const handleAuthorize = async () => {
+    if (!authForm.doctorId) {
+        ElMessage.warning('请选择要授权的医生')
+        return
+    }
+    if (authForm.expiresInHours != null && authForm.expiresInHours <= 0) {
+        ElMessage.warning('有效期小时数必须大于 0，留空表示长期有效')
+        return
+    }
+    authorizing.value = true
+    try {
+        const res: any = await authorizeMedicalRecord(
+            authRecordId.value,
+            Number(authForm.doctorId),
+            authForm.expiresInHours ?? undefined,
+            authForm.reason ? authForm.reason : undefined
+        )
+        if (res && res.code !== undefined && res.code !== 200) {
+            ElMessage.error(res.msg || '授权失败')
+            return
+        }
+        ElMessage.success(res?.msg || '授权成功')
+        authForm.doctorId = undefined
+        authForm.expiresInHours = undefined
+        authForm.reason = ''
+        await loadAuthorizations()
+    } catch (e: any) {
+        if (!isAlreadyNotified(e)) ElMessage.error(e?.message || '授权失败')
+    } finally {
+        authorizing.value = false
+    }
+}
+
+const handleRevoke = async (row: MedicalRecordAuthorizationItem) => {
+    revokingId.value = Number(row.doctorId)
+    try {
+        const res: any = await revokeMedicalRecordAuthorization(authRecordId.value, Number(row.doctorId))
+        if (res && res.code !== undefined && res.code !== 200) {
+            ElMessage.error(res.msg || '撤销授权失败')
+            return
+        }
+        ElMessage.success(res?.msg || '授权已撤销')
+        await loadAuthorizations()
+    } catch (e: any) {
+        if (!isAlreadyNotified(e)) ElMessage.error(e?.message || '撤销授权失败')
+    } finally {
+        revokingId.value = null
+    }
 }
 
 onMounted(() => {
@@ -539,6 +734,48 @@ onMounted(() => {
 .dialog-footer .confirm-btn:hover {
     transform: translateY(-2px);
     box-shadow: 0 5px 15px rgba(74, 158, 92, 0.3);
+}
+
+/* 病历授权管理（T6） */
+.auth-record-head {
+    margin-bottom: 14px;
+    font-size: 14px;
+    color: #2c3e50;
+}
+
+.auth-record-hint {
+    margin-left: 10px;
+    color: #90A4AE;
+    font-size: 12px;
+}
+
+.auth-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+}
+
+.auth-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.auth-label {
+    font-size: 14px;
+    color: #2c3e50;
+    white-space: nowrap;
+}
+
+.auth-tip {
+    margin-top: 12px;
+    font-size: 12px;
+    color: #90A4AE;
+}
+
+.auth-muted {
+    color: #B0BEC5;
 }
 
 /* 添加分页样式 */

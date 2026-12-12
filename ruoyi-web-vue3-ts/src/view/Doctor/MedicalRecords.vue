@@ -19,6 +19,13 @@
             <el-table-column prop="hospitalName" label="医院名称" width="180" />
             <el-table-column prop="department" label="科室" width="120" />
             <el-table-column prop="doctorName" label="医生姓名" width="120" />
+            <el-table-column label="访问来源" width="120">
+                <template #default="scope">
+                    <el-tag v-if="isAuthorizedReadonly(scope.row)" type="warning" size="small">患者授权</el-tag>
+                    <el-tag v-else-if="scope.row.canEdit === false" type="info" size="small">主治（只读）</el-tag>
+                    <el-tag v-else type="success" size="small">主治</el-tag>
+                </template>
+            </el-table-column>
             <el-table-column prop="createTime" label="创建时间" width="120" />
             <el-table-column prop="isFilled" label="病历状态" width="100">
                 <template #default="scope">
@@ -585,6 +592,10 @@ const statusTagType = (s?: string) => {
 // 前端不再复制一份状态机，避免两边判断漂移。
 const canSign = (row: any) => row?.canSign === true;
 const canEvidence = (row: any) => row?.canEvidence === true;
+// 被患者显式授权而进入列表的病历：主治医生不是当前登录医生，后端下发 canEdit=false，
+// 界面上必须标出来，否则医生会以为这份病历坏了（或以为自己有写权限）。
+const isAuthorizedReadonly = (row: any) =>
+    row?.canEdit === false && userId > 0 && Number(row?.doctorId) !== userId;
 const evidenceButtonText = (row: any) => (row?.evidenceStatus === 'FAILED' ? '重试存证' : '上链存证');
 
 const verifyResult = ref<MedicalVerifyResult | null>(null);
