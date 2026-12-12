@@ -1,0 +1,122 @@
+# Dependabot 版本更新配置。
+#
+# 这份文件只管「版本更新」——定期把依赖升到新版本并开 PR。
+# 「安全更新」（针对已披露漏洞的自动修复 PR）由仓库设置驱动，不写在这里：
+#   · Dependabot alerts（漏洞告警）
+#   · Dependabot security updates（安全更新 PR）
+# 两者已于 2026-12-12 用 `gh api` 打开，见 docs/retro/2026-12-12-spec-15-rollout.md 附录 C。
+#
+# 节奏：每周一 09:00 Asia/Shanghai，每个生态最多同时开 5 个 PR。
+# 门禁：PR 上会自动跑 .github/workflows/ci.yml（后端 mvn test / 前端 lint+type-check+test），
+#       所以依赖升级 PR 是「能证伪的」，不是靠人看 diff 猜。
+
+version: 2
+
+updates:
+  # ---------------- 后端 Maven ----------------
+  - package-ecosystem: maven
+    directory: /HRIP_Backend_match
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    labels:
+      - dependencies
+    groups:
+      spring-stack:
+        patterns:
+          - org.springframework*
+          - spring-*
+        update-types:
+          - minor
+          - patch
+      tests:
+        patterns:
+          - junit*
+          - org.junit*
+          - org.mockito*
+        update-types:
+          - minor
+          - patch
+
+  # ---------------- 前端主工程 ----------------
+  - package-ecosystem: npm
+    directory: /ruoyi-web-vue3-ts
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    labels:
+      - dependencies
+    groups:
+      vue-ecosystem:
+        patterns:
+          - vue
+          - vue-*
+          - "@vue/*"
+          - pinia
+        update-types:
+          - minor
+          - patch
+      dev-tooling:
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # vite@4 与 @vitejs/plugin-vue@3 的 peer 声明互不满足（npm ci 直接 ERESOLVE），
+      # 大版本必须成对手工升级，见复盘附录 B「新发现 3」。
+      - dependency-name: vite
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "@vitejs/plugin-vue"
+        update-types:
+          - version-update:semver-major
+      # vue-tsc@0.38 只支持 TS 5.0 一线，TS 大版本需与 vue-tsc 同步升级。
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+
+  # ---------------- e2e（Playwright，独立 lockfile） ----------------
+  - package-ecosystem: npm
+    directory: /ruoyi-web-vue3-ts/e2e
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore(deps)
+    labels:
+      - dependencies
+    groups:
+      playwright:
+        patterns:
+          - "@playwright/*"
+          - playwright*
+
+  # ---------------- CI 自身用的 Actions ----------------
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Shanghai
+    commit-message:
+      prefix: chore(ci)
+    labels:
+      - dependencies
+    groups:
+      actions:
+        patterns:
+          - "*"

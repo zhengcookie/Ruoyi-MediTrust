@@ -326,3 +326,25 @@ docs/ 里提到这些脚本     →  0 次（仅本文复盘提到；2026-12-12 
 - ~~CI 尚未真实跑过~~ → **已闭环**：首跑通过，后端单测 1m34s、前端门禁 43s（run `48968213480`，push `6dddb91`）。
 - `e2e/` 不在门禁内（需要同时拉起后端 + 前端 + MySQL + FISCO-BCOS，属独立议题）。
 - §4 里的 `alert`、logback 硬编码路径、`taffy T?`、迁移脚本无登记等其余建议均未动。
+
+## 附录 C：Dependabot 接入记录（2026-12-12）
+
+目的：别让依赖继续停在旧版本上（后端 Spring Boot 2.5.15、Java target 1.8；前端 `vue@3.3` / `vite@4`），
+同时让升级 PR 有门禁兜底——也就是附录 B 那条 CI 的直接收益。
+
+| 项 | 状态 | 怎么核的 |
+| --- | --- | --- |
+| Dependabot alerts | 已开启 | `gh api repos/zhengcookie/Ruoyi-MediTrust/vulnerability-alerts -i` → `204 No Content` |
+| Dependabot security updates | 已开启 | `gh api .../automated-security-fixes` → `{"enabled":true,"paused":false}` |
+| 版本更新配置 | `.github/dependabot.yml`（新增） | `js-yaml` 解析通过；4 个生态：`maven /HRIP_Backend_match`、`npm /ruoyi-web-vue3-ts`、`npm /ruoyi-web-vue3-ts/e2e`（独立 lockfile）、`github-actions /` |
+
+几个刻意为之的点：
+
+- **安全更新与版本更新是两套机制**：安全更新由仓库设置驱动（已用 `gh api` 打开），版本更新才读 `dependabot.yml`。这条写在配置文件首行注释里，免得后人以为改 yml 就能开安全更新。
+- **三处 `ignore` 有原因**：`vite` 与 `@vitejs/plugin-vue` 的大版本（peer 冲突，必须成对升，见附录 B 新发现 3）、`typescript` 大版本（要等 `vue-tsc@0.38` 跟上）。
+- **节奏**：每周一 09:00（Asia/Shanghai），每生态最多 5 个 PR，PR 自动跑附录 B 的 CI。
+
+未验证（不假装已做）：
+
+- **首次版本更新 PR 要等下个周一才会出现**，本轮只能证明配置已入库且语法被解析，不能证明它一定会开 PR；如果配置有问题，GitHub 会在 Insights → Dependency graph → Dependabot 页报错。
+- 告警数量与具体受影响依赖：开启告警后需等 GitHub 完成首轮扫描才有数据。
