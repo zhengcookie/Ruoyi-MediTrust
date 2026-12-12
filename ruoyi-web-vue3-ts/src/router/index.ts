@@ -65,7 +65,10 @@ router.beforeEach(async (to: any, _from: any, next: any) => {
   if (to.path.startsWith(ADMIN_PREFIX)) {
     const allowed = await isAdminSession()
     if (!allowed) {
-      next('/login')
+      // 已登录的患者/医生进 /admin 是「没权限」，不是「没登录」：
+      // 送去登录页只会让人以为会话丢了，还会把有效 token 绕一圈。
+      // 票 #19 允许回登录页或首页，这里选首页（未登录的情况在上面已被拦下）。
+      next(getToken() ? '/' : '/login')
       return
     }
   }

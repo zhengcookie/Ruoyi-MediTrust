@@ -24,19 +24,10 @@
     <el-table :data="modules" border>
       <el-table-column prop="name" label="模块" width="160" />
       <el-table-column prop="ticket" label="实施票" width="110" />
-      <el-table-column label="状态" width="120">
-        <template #default="scope">
-          <el-tag :type="scope.row.pending ? 'info' : 'success'">
-            {{ scope.row.pending ? '待实施' : '已可用' }}
-          </el-tag>
-        </template>
-      </el-table-column>
       <el-table-column prop="summary" label="说明" />
     </el-table>
 
-    <p class="footnote">
-      「待实施」的模块点进去只有实施说明，没有任何示例数据；它们分别由 T5、T7、T8、T9 落地。
-    </p>
+    <p class="footnote">所有模块均已可用；数据均来自后端接口，不使用示例数据。</p>
   </div>
 </template>
 
@@ -57,11 +48,11 @@ const userTypeText = computed(() => {
 })
 
 const modules = [
-  { name: '用户与角色', ticket: '本票（#19）', pending: false, summary: '复用 RuoYi 的 /system/user、/system/role 接口' },
-  { name: '机构字典', ticket: 'T5', pending: true, summary: '医院与科室字典的维护' },
-  { name: '病历元数据', ticket: 'T7', pending: false, summary: '病历版本、内容哈希与上链状态（不含正文）' },
-  { name: '审计日志', ticket: 'T8', pending: false, summary: '授权与访问审计记录的检索（已脱敏，可过滤分页）' },
-  { name: '运营汇总', ticket: 'T9', pending: false, summary: '存证统计 + 用户/挂号/病历状态分布' },
+  { name: '用户与角色', ticket: '本票（#19）', summary: '复用 RuoYi 的 /system/user、/system/role 接口' },
+  { name: '机构字典', ticket: 'T5', summary: '医院与科室字典的维护' },
+  { name: '病历元数据', ticket: 'T7', summary: '病历版本、内容哈希与上链状态（不含正文）' },
+  { name: '审计日志', ticket: 'T8', summary: '授权与访问审计记录的检索（已脱敏，可过滤分页）' },
+  { name: '运营汇总', ticket: 'T9', summary: '存证统计 + 用户/挂号/病历状态分布' },
 ]
 
 onMounted(async () => {

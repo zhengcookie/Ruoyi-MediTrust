@@ -19,6 +19,9 @@
       <el-select v-model="statusFilter" placeholder="按状态筛选" clearable size="small" class="status-select">
         <el-option v-for="item in statusOptions" :key="item" :label="item" :value="item" />
       </el-select>
+      <el-select v-model="evidenceFilter" placeholder="按存证状态筛选" clearable size="small" class="status-select">
+        <el-option v-for="item in evidenceOptions" :key="item" :label="item" :value="item" />
+      </el-select>
       <el-button size="small" :loading="loading" @click="load">刷新</el-button>
       <span class="count">共 {{ filtered.length }} 条</span>
     </div>
@@ -63,13 +66,20 @@ const rows = ref<MedicalRecordMetadataItem[]>([])
 const loading = ref(false)
 const errorText = ref('')
 const statusFilter = ref('')
+const evidenceFilter = ref('')
 
 const statusOptions = ['DRAFT', 'COMPLETED', 'SIGNED', 'EVIDENCED', 'VOID']
+const evidenceOptions = ['EVIDENCED', 'PENDING', 'FAILED']
 
-const filtered = computed(() => {
-  if (!statusFilter.value) return rows.value
-  return rows.value.filter((row) => row.status === statusFilter.value)
-})
+// 票 #21 要求按「状态」与「存证状态」两个维度筛：元数据列表不大，仍在客户端筛，
+// 「共 N 条」与表格都用过滤后的结果。
+const filtered = computed(() =>
+  rows.value.filter((row) => {
+    const statusMatched = !statusFilter.value || row.status === statusFilter.value
+    const evidenceMatched = !evidenceFilter.value || row.evidenceStatus === evidenceFilter.value
+    return statusMatched && evidenceMatched
+  })
+)
 
 function statusTagType(status: string) {
   if (status === 'EVIDENCED') return 'success'

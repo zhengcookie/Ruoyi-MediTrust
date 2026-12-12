@@ -88,8 +88,7 @@ const constantRoutes: Array<RouteRecordRaw> = [
         ]
     },
     {
-        // 管理台骨架（T4）：路由与导航先落地，业务页由 T5/T7/T8/T9 填充。
-        // 未实现的入口指向明确的「待实施」说明页，不放任何示例数据。
+        // 管理台骨架（T4）：T5/T7/T8/T9 的业务页均已落地，数据全部来自后端接口。
         path: '/admin',
         name: 'adminHome',
         component: () => import("../view/Admin/AdminHome.vue"),

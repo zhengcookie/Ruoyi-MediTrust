@@ -86,6 +86,7 @@ public interface IBlockService {
 
     List<JSONObject> getHospitals();
 
+    /** 患者端科室下拉；指定 hospitalId 时只返回启用医院的启用科室（医院不存在/已停用返回空表） */
     List<JSONObject> getDepartments(Long hospitalId);
 
     /** 新增医院（管理员） */

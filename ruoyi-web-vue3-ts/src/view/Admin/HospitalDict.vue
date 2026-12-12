@@ -143,6 +143,7 @@ import {
   updateHospital
 } from '@/api/medical'
 import type { DepartmentAdminItem, HospitalAdminItem } from '@/api/medical'
+import { describeAdminApiError } from './errorText'
 
 type DialogKind = 'hospital' | 'department'
 
@@ -178,14 +179,6 @@ function keyOf(kind: DialogKind, id?: number) {
   return kind + ':' + id
 }
 
-function describeError(error: unknown, fallback: string) {
-  const err = error as { response?: { status?: number }; message?: string }
-  if (err?.response?.status === 403) {
-    return '当前账号没有管理员权限，无法维护机构字典'
-  }
-  return err?.message || fallback
-}
-
 async function loadHospitals() {
   hospitalLoading.value = true
   errorText.value = ''
@@ -198,7 +191,7 @@ async function loadHospitals() {
     }
   } catch (error) {
     hospitals.value = []
-    errorText.value = describeError(error, '加载医院字典失败')
+    errorText.value = describeAdminApiError(error, '机构字典维护')
   } finally {
     hospitalLoading.value = false
   }
@@ -215,7 +208,7 @@ async function loadDepartments() {
     departments.value = Array.isArray(list) ? list : []
   } catch (error) {
     departments.value = []
-    errorText.value = describeError(error, '加载科室字典失败')
+    errorText.value = describeAdminApiError(error, '科室字典维护')
   } finally {
     departmentLoading.value = false
   }
@@ -302,7 +295,7 @@ async function submitDialog() {
     dialogVisible.value = false
     await loadDepartments()
   } catch (error) {
-    ElMessage.error(describeError(error, '保存失败'))
+    ElMessage.error(describeAdminApiError(error, '机构字典维护'))
   } finally {
     submitting.value = false
   }
@@ -320,7 +313,7 @@ async function toggleHospital(row: HospitalAdminItem, value: string | number | b
     row.status = nextStatus
     ElMessage.success(res.msg || (nextStatus === '0' ? '已启用' : '已停用'))
   } catch (error) {
-    ElMessage.error(describeError(error, '状态修改失败'))
+    ElMessage.error(describeAdminApiError(error, '机构字典维护'))
   } finally {
     savingKey.value = ''
   }
@@ -338,7 +331,7 @@ async function toggleDepartment(row: DepartmentAdminItem, value: string | number
     row.status = nextStatus
     ElMessage.success(res.msg || (nextStatus === '0' ? '已启用' : '已停用'))
   } catch (error) {
-    ElMessage.error(describeError(error, '状态修改失败'))
+    ElMessage.error(describeAdminApiError(error, '机构字典维护'))
   } finally {
     savingKey.value = ''
   }

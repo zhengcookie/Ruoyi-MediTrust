@@ -364,6 +364,8 @@ class T5HospitalMaintenanceTest {
         // 患者端：selectAll 的 SQL 自带 status = '0'（HospitalMapper.xml:29-33）
         when(hospitalMapper.selectAll()).thenReturn(Collections.singletonList(
                 hospital(10L, "第一医院", "H001", "0", 1)));
+        // 患者端按医院查科室前，先确认这家医院自己是启用状态（停用医院的科室不应出现）
+        when(hospitalMapper.selectById(10L)).thenReturn(hospital(10L, "第一医院", "H001", "0", 1));
         when(departmentMapper.selectByHospital(10L)).thenReturn(Collections.singletonList(
                 department(20L, 10L, "内科", "0", 1)));
         // 管理台：不过滤状态，才能看到停用项
@@ -380,6 +382,15 @@ class T5HospitalMaintenanceTest {
         assertEquals(1, svc.getDepartments(10L).size(), "患者端只应看到启用中的科室");
         assertEquals(2, svc.getHospitalsForAdmin().size(), "管理台要能看到停用医院才能重新启用");
         assertEquals(2, svc.getDepartmentsForAdmin(10L).size(), "管理台要能看到停用科室才能重新启用");
+    }
+
+    @Test
+    @DisplayName("T5: 指定停用医院时患者端查不到任何科室，也不再查科室表")
+    void disabledHospitalYieldsNoDepartments() {
+        when(hospitalMapper.selectById(11L)).thenReturn(hospital(11L, "停用医院", "H002", "1", 2));
+
+        assertEquals(0, svc.getDepartments(11L).size(), "停用医院的科室不应出现在患者挂号下拉");
+        verify(departmentMapper, never()).selectByHospital(any());
     }
 
     @Test
