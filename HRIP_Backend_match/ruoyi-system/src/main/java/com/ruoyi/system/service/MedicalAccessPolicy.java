@@ -1,13 +1,15 @@
 package com.ruoyi.system.service;
 
+import com.ruoyi.system.domain.MedicalActor;
 import com.ruoyi.system.domain.MedicalRecord;
 
 /**
  * 医疗数据访问策略（纯函数，无 Spring 依赖，便于单测锁定规则）。
  *
- * <p>T2 起归属判定只认稳定 ID（info.id），不再比较姓名：
- * 姓名是展示快照，可能重名、可能改；拿姓名做鉴权等于把两个人的数据放在一个桶里。
- * 历史行由 sql/upgrade_t2_medical_model.sql 回填 ID，未回填（ID 为 null）一律不放行。
+ * <p>issue #61 起归属判定只认认证主体 {@code sys_user.user_id}（{@code *_sys_user_id} 列），
+ * 不再比较姓名，也不再用 {@code info.id} 判权：姓名是展示快照（可能重名、可能改），
+ * {@code info.id} 只是医疗业务账号，都不是认证主体。历史行由
+ * {@code sql/upgrade_t10_identity_seam.sql} 回填 sys_user 归属，未回填（ID 为 null）一律不放行。
  *
  * <p>权限矩阵：
  * <ul>
@@ -18,9 +20,10 @@ import com.ruoyi.system.domain.MedicalRecord;
  */
 public final class MedicalAccessPolicy {
 
-    public static final String ROLE_PATIENT = "patient";
-    public static final String ROLE_DOCTOR = "doctor";
-    public static final String ROLE_ADMIN = "admin";
+    /** 角色常量与 {@link MedicalActor} 同源，避免两套字符串各改各的 */
+    public static final String ROLE_PATIENT = MedicalActor.ROLE_PATIENT;
+    public static final String ROLE_DOCTOR = MedicalActor.ROLE_DOCTOR;
+    public static final String ROLE_ADMIN = MedicalActor.ROLE_ADMIN;
 
     private MedicalAccessPolicy() {
     }
@@ -31,22 +34,24 @@ public final class MedicalAccessPolicy {
     }
 
     /** 查看预约：患者看自己的、医生看挂给自己的、管理员不看正文（列表仅元数据） */
-    public static boolean canViewAppointment(String role, Long currentInfoId, Long patientId, Long doctorId) {
+    public static boolean canViewAppointment(String role, Long currentSysUserId, Long patientSysUserId,
+                                             Long doctorSysUserId) {
         if (ROLE_ADMIN.equals(role)) {
             return false;
         }
         if (ROLE_PATIENT.equals(role)) {
-            return sameId(currentInfoId, patientId);
+            return sameId(currentSysUserId, patientSysUserId);
         }
         if (ROLE_DOCTOR.equals(role)) {
-            return sameId(currentInfoId, doctorId);
+            return sameId(currentSysUserId, doctorSysUserId);
         }
         return false;
     }
 
     /** 管理（修改/完成/删除）预约：只有归属方可以 */
-    public static boolean canManageAppointment(String role, Long currentInfoId, Long patientId, Long doctorId) {
-        return canViewAppointment(role, currentInfoId, patientId, doctorId);
+    public static boolean canManageAppointment(String role, Long currentSysUserId, Long patientSysUserId,
+                                               Long doctorSysUserId) {
+        return canViewAppointment(role, currentSysUserId, patientSysUserId, doctorSysUserId);
     }
 
     /**
@@ -54,40 +59,41 @@ public final class MedicalAccessPolicy {
      *
      * @param authorized 是否有患者对该医生的有效显式授权（medical_record_authorization）
      */
-    public static boolean canViewMedicalRecord(String role, Long currentInfoId, Long patientId, Long doctorId,
-                                               boolean authorized) {
+    public static boolean canViewMedicalRecord(String role, Long currentSysUserId, Long patientSysUserId,
+                                               Long doctorSysUserId, boolean authorized) {
         if (ROLE_ADMIN.equals(role)) {
             // 管理员默认不可读正文；将来做破窗需单独审计通道，不在默认策略里放开
             return false;
         }
         if (ROLE_PATIENT.equals(role)) {
-            return sameId(currentInfoId, patientId);
+            return sameId(currentSysUserId, patientSysUserId);
         }
         if (ROLE_DOCTOR.equals(role)) {
             // authorized 由服务层按「当前医生 + 该病历」精确查询后传入，不能只看布尔值来源
-            return sameId(currentInfoId, doctorId) || (authorized && currentInfoId != null);
+            return sameId(currentSysUserId, doctorSysUserId) || (authorized && currentSysUserId != null);
         }
         return false;
     }
 
     /** 写病历（新建/更新/完成/删除）：仅主治医生本人，且病历仍处于草稿态 */
-    public static boolean canWriteMedicalRecord(String role, Long currentInfoId, Long doctorId, String status) {
-        return ROLE_DOCTOR.equals(role) && sameId(currentInfoId, doctorId) && isEditableStatus(status);
+    public static boolean canWriteMedicalRecord(String role, Long currentSysUserId, Long doctorSysUserId,
+                                                String status) {
+        return ROLE_DOCTOR.equals(role) && sameId(currentSysUserId, doctorSysUserId) && isEditableStatus(status);
     }
 
     /** 新建病历时，主治医生必须是自己 */
-    public static boolean canCreateMedicalRecord(String role, Long currentInfoId, Long doctorId) {
-        return ROLE_DOCTOR.equals(role) && sameId(currentInfoId, doctorId);
+    public static boolean canCreateMedicalRecord(String role, Long currentSysUserId, Long doctorSysUserId) {
+        return ROLE_DOCTOR.equals(role) && sameId(currentSysUserId, doctorSysUserId);
     }
 
     /** 患者把自己的病历授权给医生（只能授权自己的病历） */
-    public static boolean canGrantAuthorization(String role, Long currentInfoId, Long recordPatientId) {
-        return ROLE_PATIENT.equals(role) && sameId(currentInfoId, recordPatientId);
+    public static boolean canGrantAuthorization(String role, Long currentSysUserId, Long recordPatientSysUserId) {
+        return ROLE_PATIENT.equals(role) && sameId(currentSysUserId, recordPatientSysUserId);
     }
 
     /** 撤销授权与授予同权：只有病历所属患者可以撤销 */
-    public static boolean canRevokeAuthorization(String role, Long currentInfoId, Long recordPatientId) {
-        return canGrantAuthorization(role, currentInfoId, recordPatientId);
+    public static boolean canRevokeAuthorization(String role, Long currentSysUserId, Long recordPatientSysUserId) {
+        return canGrantAuthorization(role, currentSysUserId, recordPatientSysUserId);
     }
 
     /** 草稿态才可编辑；COMPLETED/SIGNED/EVIDENCED/VOID 均为只读留痕 */

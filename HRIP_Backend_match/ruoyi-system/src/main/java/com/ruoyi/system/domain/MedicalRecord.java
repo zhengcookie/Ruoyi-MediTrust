@@ -24,6 +24,9 @@ public class MedicalRecord implements Serializable {
     private Long id;
     private Long patientId;
     private Long doctorId;
+    /** issue #61 归属主键：认证主体（sys_user.user_id）；patient_id / doctor_id 降级为 legacy info 域快照 */
+    private Long patientSysUserId;
+    private Long doctorSysUserId;
     private Long hospitalId;
     private Long departmentId;
     private Long appointmentId;

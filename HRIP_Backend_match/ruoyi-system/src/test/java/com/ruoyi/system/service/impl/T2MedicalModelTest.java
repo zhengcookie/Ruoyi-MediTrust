@@ -1,5 +1,6 @@
 package com.ruoyi.system.service.impl;
 
+import com.ruoyi.system.domain.MedicalActor;
 import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.system.domain.Appointments;
 import com.ruoyi.system.domain.Info;
@@ -15,8 +16,8 @@ import com.ruoyi.system.mapper.MedicalRecordMapper;
 import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
-import com.ruoyi.system.service.IMedicalIdentityService;
 import com.ruoyi.system.service.MedicalAuditService;
+import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.VerificationCodeService;
 import org.fisco.bcos.sdk.client.Client;
 import org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair;
@@ -56,7 +57,7 @@ class T2MedicalModelTest {
     @Mock private MedicalRecordMapper medicalRecordMapper;
     @Mock private MedicalUserProfileMapper profileMapper;
     @Mock private SysUserMapper sysUserMapper;
-    @Mock private IMedicalIdentityService identityService;
+    @Mock private MedicalActorResolver actorResolver;
     @Mock private VerificationCodeService verificationCodeService;
     @Mock private MedicalAuditService auditService;
     @Mock private HospitalMapper hospitalMapper;
@@ -76,7 +77,7 @@ class T2MedicalModelTest {
         set("medicalRecordMapper", medicalRecordMapper);
         set("profileMapper", profileMapper);
         set("sysUserMapper", sysUserMapper);
-        set("identityService", identityService);
+        set("actorResolver", actorResolver);
         set("verificationCodeService", verificationCodeService);
         set("auditService", auditService);
         set("hospitalMapper", hospitalMapper);
@@ -96,7 +97,7 @@ class T2MedicalModelTest {
 
     private MedicalUserProfile profile(long infoId, String role, String realName) {
         MedicalUserProfile p = new MedicalUserProfile();
-        p.setSysUserId(7L);
+        p.setSysUserId(infoId);
         p.setInfoId(infoId);
         p.setMedicalRole(role);
         p.setRealName(realName);
@@ -115,9 +116,11 @@ class T2MedicalModelTest {
     @Test
     @DisplayName("挂号：患者身份与 ID 由服务端强制，客户端传的 patientId 被忽略")
     void patientAppointmentForcesSelfIdentity() {
-        when(identityService.currentProfile()).thenReturn(profile(3L, "patient", "张三"));
+        when(actorResolver.current()).thenReturn(actor(3L, "patient", "张三"));
         when(infoMapper.selectInfoById(5L)).thenReturn(account(5L, "李医生", 2));
         when(infoMapper.selectInfoById(3L)).thenReturn(account(3L, "张三", 1));
+        when(profileMapper.selectByInfoId(3L)).thenReturn(profile(3L, "patient", "张三"));
+        when(profileMapper.selectByInfoId(5L)).thenReturn(profile(5L, "doctor", "李医生"));
         com.ruoyi.system.domain.Hospital hospital = new com.ruoyi.system.domain.Hospital();
         hospital.setId(10L);
         hospital.setHospitalName("第一医院");
@@ -130,8 +133,10 @@ class T2MedicalModelTest {
 
         Appointments request = new Appointments();
         request.setPatientId(999L);
+        request.setPatientSysUserId(999L);
         request.setPatientName("冒充者");
         request.setDoctorId(5L);
+        request.setDoctorSysUserId(5L);
         request.setHospitalName("第一医院");
         request.setDepartment("内科");
 
@@ -150,12 +155,13 @@ class T2MedicalModelTest {
     @Test
     @DisplayName("挂号：医生 ID 指向非医生账号时拒绝")
     void appointmentRejectsNonDoctorTarget() {
-        when(identityService.currentProfile()).thenReturn(profile(3L, "patient", "张三"));
+        when(actorResolver.current()).thenReturn(actor(3L, "patient", "张三"));
         when(infoMapper.selectInfoById(3L)).thenReturn(account(3L, "张三", 1));
         when(infoMapper.selectInfoById(9L)).thenReturn(account(9L, "其实是患者", 1));
 
         Appointments request = new Appointments();
         request.setDoctorId(9L);
+        request.setDoctorSysUserId(9L);
         request.setHospitalName("第一医院");
         request.setDepartment("内科");
 
@@ -168,11 +174,13 @@ class T2MedicalModelTest {
     @Test
     @DisplayName("病历：必须绑定本人预约，归属取预约快照，初始为 DRAFT 且写 CREATE 版本")
     void createRecordUsesAppointmentOwnership() {
-        when(identityService.currentProfile()).thenReturn(profile(5L, "doctor", "李医生"));
+        when(actorResolver.current()).thenReturn(actor(5L, "doctor", "李医生"));
         Appointments appointment = new Appointments();
         appointment.setId(11L);
         appointment.setPatientId(3L);
+        appointment.setPatientSysUserId(3L);
         appointment.setDoctorId(5L);
+        appointment.setDoctorSysUserId(5L);
         appointment.setPatientName("张三");
         appointment.setDoctorName("李医生");
         appointment.setHospitalId(10L);
@@ -191,7 +199,9 @@ class T2MedicalModelTest {
         MedicalRecord request = new MedicalRecord();
         request.setAppointmentId(11L);
         request.setPatientId(999L);
+        request.setPatientSysUserId(999L);
         request.setDoctorId(999L);
+        request.setDoctorSysUserId(999L);
         request.setCurrentMedicalHistory("主诉头痛");
 
         JSONObject out = svc.createMedicalRecord(request);
@@ -214,11 +224,13 @@ class T2MedicalModelTest {
     @Test
     @DisplayName("病历：已完成（COMPLETED）不可再编辑，版本不可被覆盖")
     void completedRecordIsImmutable() {
-        when(identityService.currentProfile()).thenReturn(profile(5L, "doctor", "李医生"));
+        when(actorResolver.current()).thenReturn(actor(5L, "doctor", "李医生"));
         MedicalRecord existing = new MedicalRecord();
         existing.setId(100L);
         existing.setPatientId(3L);
+        existing.setPatientSysUserId(3L);
         existing.setDoctorId(5L);
+        existing.setDoctorSysUserId(5L);
         existing.setStatus(MedicalRecord.STATUS_COMPLETED);
         existing.setVersionNo(2);
         when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(existing);
@@ -236,11 +248,13 @@ class T2MedicalModelTest {
     @Test
     @DisplayName("授权：患者本人可授权医生并设置有效期")
     void patientCanGrantDoctor() {
-        when(identityService.currentProfile()).thenReturn(profile(3L, "patient", "张三"));
+        when(actorResolver.current()).thenReturn(actor(3L, "patient", "张三"));
         MedicalRecord record = new MedicalRecord();
         record.setId(100L);
         record.setPatientId(3L);
+        record.setPatientSysUserId(3L);
         record.setDoctorId(5L);
+        record.setDoctorSysUserId(5L);
         when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(record);
         when(infoMapper.selectInfoById(7L)).thenReturn(account(7L, "王医生", 2));
         when(authorizationMapper.selectByRecord(100L)).thenReturn(Collections.emptyList());
@@ -260,18 +274,20 @@ class T2MedicalModelTest {
     @Test
     @DisplayName("授权：非本人病历不能授权；管理员看不到版本轨迹")
     void nonOwnerCannotGrantAndAdminCannotReadVersions() {
-        when(identityService.currentProfile()).thenReturn(profile(4L, "patient", "李四"));
+        when(actorResolver.current()).thenReturn(actor(4L, "patient", "李四"));
         MedicalRecord record = new MedicalRecord();
         record.setId(100L);
         record.setPatientId(3L);
+        record.setPatientSysUserId(3L);
         record.setDoctorId(5L);
+        record.setDoctorSysUserId(5L);
         when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(record);
 
         JSONObject out = svc.authorizeMedicalRecord(100L, 7L, null, null);
         assertEquals(403, out.getIntValue("code"), "实际: " + out);
         verify(authorizationMapper, never()).insertAuthorization(any());
 
-        when(identityService.currentProfile()).thenReturn(profile(1L, "admin", "管理员"));
+        when(actorResolver.current()).thenReturn(actor(1L, "admin", "管理员"));
         assertEquals(0, svc.getMedicalRecordVersions(100L).size());
         verify(versionMapper, never()).selectByRecord(any());
     }
@@ -279,21 +295,25 @@ class T2MedicalModelTest {
     @Test
     @DisplayName("作废（VOID）病历不再对外提供内容：详情 404，列表不返回")
     void voidRecordIsNotServed() {
-        when(identityService.currentProfile()).thenReturn(profile(3L, "patient", "张三"));
+        when(actorResolver.current()).thenReturn(actor(3L, "patient", "张三"));
         MedicalRecord draft = new MedicalRecord();
         draft.setId(100L);
         draft.setPatientId(3L);
+        draft.setPatientSysUserId(3L);
         draft.setDoctorId(5L);
+        draft.setDoctorSysUserId(5L);
         draft.setStatus(MedicalRecord.STATUS_DRAFT);
         draft.setVersionNo(1);
         MedicalRecord voided = new MedicalRecord();
         voided.setId(101L);
         voided.setPatientId(3L);
+        voided.setPatientSysUserId(3L);
         voided.setDoctorId(5L);
+        voided.setDoctorSysUserId(5L);
         voided.setStatus(MedicalRecord.STATUS_VOID);
         voided.setVersionNo(2);
         List<MedicalRecord> rows = Arrays.asList(draft, voided);
-        when(medicalRecordMapper.selectByPatientId(3L)).thenReturn(rows);
+        when(medicalRecordMapper.selectByPatientSysUserId(3L)).thenReturn(rows);
         when(medicalRecordMapper.selectMedicalRecordById(101L)).thenReturn(voided);
 
         assertEquals(1, svc.getMedicalRecordList().size(), "作废病历不应出现在列表里");
@@ -307,17 +327,19 @@ class T2MedicalModelTest {
         MedicalRecord record = new MedicalRecord();
         record.setId(100L);
         record.setPatientId(3L);
+        record.setPatientSysUserId(3L);
         record.setDoctorId(5L);
+        record.setDoctorSysUserId(5L);
         record.setStatus(MedicalRecord.STATUS_DRAFT);
         record.setVersionNo(1);
         when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(record);
 
-        when(identityService.currentProfile()).thenReturn(profile(5L, "doctor", "李医生"));
+        when(actorResolver.current()).thenReturn(actor(5L, "doctor", "李医生"));
         JSONObject ownerView = svc.getMedicalRecordByIdentityNumber(BigInteger.valueOf(100L));
         assertEquals(200, ownerView.getIntValue("code"), "实际: " + ownerView);
         assertTrue(ownerView.getBooleanValue("canEdit"));
 
-        when(identityService.currentProfile()).thenReturn(profile(8L, "doctor", "王医生"));
+        when(actorResolver.current()).thenReturn(actor(8L, "doctor", "王医生"));
         when(authorizationMapper.selectActive(100L, 8L)).thenReturn(new MedicalRecordAuthorization());
         JSONObject authorizedView = svc.getMedicalRecordByIdentityNumber(BigInteger.valueOf(100L));
         assertEquals(200, authorizedView.getIntValue("code"), "实际: " + authorizedView);
@@ -327,11 +349,13 @@ class T2MedicalModelTest {
     @Test
     @DisplayName("重新授权：覆盖旧有效期并清掉 revoked_at（否则重授权后医生仍看不到）")
     void regrantOverwritesExpiryAndRevocation() {
-        when(identityService.currentProfile()).thenReturn(profile(3L, "patient", "张三"));
+        when(actorResolver.current()).thenReturn(actor(3L, "patient", "张三"));
         MedicalRecord record = new MedicalRecord();
         record.setId(100L);
         record.setPatientId(3L);
+        record.setPatientSysUserId(3L);
         record.setDoctorId(5L);
+        record.setDoctorSysUserId(5L);
         when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(record);
         when(infoMapper.selectInfoById(7L)).thenReturn(account(7L, "王医生", 2));
         MedicalRecordAuthorization revoked = new MedicalRecordAuthorization();
@@ -353,4 +377,8 @@ class T2MedicalModelTest {
                         && MedicalRecordAuthorization.STATUS_ACTIVE.equals(a.getStatus())
                         && "复诊".equals(a.getReason())));
     }
+    private MedicalActor actor(long infoId, String role, String realName) {
+        return MedicalActor.of(profile(infoId, role, realName));
+    }
+
 }

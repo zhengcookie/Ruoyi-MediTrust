@@ -1,5 +1,7 @@
 package com.ruoyi.system.service.impl;
 
+import com.ruoyi.system.domain.MedicalActor;
+import com.ruoyi.system.service.MedicalActorResolver;
 import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.system.domain.MedicalRecord;
 import com.ruoyi.system.domain.MedicalRecordEvidence;
@@ -11,7 +13,6 @@ import com.ruoyi.system.mapper.MedicalRecordMapper;
 import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.service.DoctorSignatureService;
-import com.ruoyi.system.service.IMedicalIdentityService;
 import com.ruoyi.system.service.MedicalAuditService;
 import com.ruoyi.system.service.MedicalRecordEvidenceService;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,7 +52,7 @@ class T3EvidenceFlowTest {
     @Mock private MedicalRecordVersionMapper versionMapper;
     @Mock private MedicalRecordEvidenceMapper evidenceMapper;
     @Mock private MedicalUserProfileMapper profileMapper;
-    @Mock private IMedicalIdentityService identityService;
+    @Mock private MedicalActorResolver actorResolver;
     @Mock private MedicalAuditService auditService;
     @Mock private MedicalRecordAuthorizationMapper authorizationMapper;
 
@@ -76,7 +77,7 @@ class T3EvidenceFlowTest {
         set("versionMapper", versionMapper);
         set("evidenceMapper", evidenceMapper);
         set("profileMapper", profileMapper);
-        set("identityService", identityService);
+        set("actorResolver", actorResolver);
         set("auditService", auditService);
         set("authorizationMapper", authorizationMapper);
         set("gateway", gateway);
@@ -127,7 +128,7 @@ class T3EvidenceFlowTest {
 
     private MedicalUserProfile doctor(long infoId) throws Exception {
         MedicalUserProfile p = new MedicalUserProfile();
-        p.setSysUserId(10L);
+        p.setSysUserId(infoId);
         p.setInfoId(infoId);
         p.setMedicalRole("doctor");
         p.setRealName("王医生");
@@ -142,7 +143,9 @@ class T3EvidenceFlowTest {
         MedicalRecord r = new MedicalRecord();
         r.setId(id);
         r.setPatientId(patientId);
+        r.setPatientSysUserId(patientId);
         r.setDoctorId(doctorId);
+        r.setDoctorSysUserId(doctorId);
         r.setStatus(status);
         r.setVersionNo(1);
         r.setPatientName("张三");
@@ -159,9 +162,9 @@ class T3EvidenceFlowTest {
     @Test
     @DisplayName("S3: COMPLETED -> sign -> evidence -> verify 三项通过；幂等重试不重复上链")
     void signEvidenceVerifyAndIdempotent() throws Exception {
-        MedicalUserProfile doc = doctor(7L);
-        when(identityService.currentProfile()).thenReturn(doc);
-        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doc);
+        MedicalActor doc = actor(7L);
+        when(actorResolver.current()).thenReturn(doc);
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doctor(7L));
         storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
         storedVersion = new MedicalRecordVersion();
         storedVersion.setRecordId(100L);
@@ -202,9 +205,9 @@ class T3EvidenceFlowTest {
     @Test
     @DisplayName("S3: 链上没有这笔存证时 chainReceipt=false，不能只凭本地库判可信")
     void verifyRequiresChainReceipt() throws Exception {
-        MedicalUserProfile doc = doctor(7L);
-        when(identityService.currentProfile()).thenReturn(doc);
-        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doc);
+        MedicalActor doc = actor(7L);
+        when(actorResolver.current()).thenReturn(doc);
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doctor(7L));
         storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
         storedVersion = new MedicalRecordVersion();
         storedVersion.setRecordId(100L);
@@ -226,9 +229,9 @@ class T3EvidenceFlowTest {
     @Test
     @DisplayName("S3: 病历内容被改过 -> hashMatch=false，不可信")
     void tamperedContentFailsHashMatch() throws Exception {
-        MedicalUserProfile doc = doctor(7L);
-        when(identityService.currentProfile()).thenReturn(doc);
-        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doc);
+        MedicalActor doc = actor(7L);
+        when(actorResolver.current()).thenReturn(doc);
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doctor(7L));
         storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
         storedVersion = new MedicalRecordVersion();
         storedVersion.setRecordId(100L);
@@ -247,8 +250,8 @@ class T3EvidenceFlowTest {
     @Test
     @DisplayName("S3: 已上链的版本不能再重新签署（否则本地签名与链上永久不一致）")
     void cannotReSignEvidencedRecord() throws Exception {
-        MedicalUserProfile doc = doctor(7L);
-        when(identityService.currentProfile()).thenReturn(doc);
+        MedicalActor doc = actor(7L);
+        when(actorResolver.current()).thenReturn(doc);
         storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_EVIDENCED);
         storedRecord.setContentHash("deadbeef");
 
@@ -260,9 +263,9 @@ class T3EvidenceFlowTest {
     @Test
     @DisplayName("S3: 同一版本号已被另一份内容占用时拒绝重复上链")
     void rejectsSecondHashForSameVersion() throws Exception {
-        MedicalUserProfile doc = doctor(7L);
-        when(identityService.currentProfile()).thenReturn(doc);
-        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doc);
+        MedicalActor doc = actor(7L);
+        when(actorResolver.current()).thenReturn(doc);
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doctor(7L));
         storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_SIGNED);
         storedRecord.setContentHash("hash-of-something-else");
         stored = new MedicalRecordEvidence();
@@ -283,8 +286,8 @@ class T3EvidenceFlowTest {
     @Test
     @DisplayName("S3: 非责任医生不能签署/存证他人病历")
     void nonOwnerDoctorForbidden() throws Exception {
-        MedicalUserProfile other = doctor(99L);
-        when(identityService.currentProfile()).thenReturn(other);
+        MedicalActor other = actor(99L);
+        when(actorResolver.current()).thenReturn(other);
         storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
 
         JSONObject sign = svc.signRecord(100L);
@@ -295,4 +298,8 @@ class T3EvidenceFlowTest {
         verify(versionMapper, never()).updateContentHashAndSignature(anyLong(), anyInt(), anyString(), anyString());
         verify(medicalRecordMapper, never()).updateStatus(anyLong(), anyString(), anyInt(), any(), anyString());
     }
+    private MedicalActor actor(long infoId) throws Exception {
+        return MedicalActor.of(doctor(infoId));
+    }
+
 }

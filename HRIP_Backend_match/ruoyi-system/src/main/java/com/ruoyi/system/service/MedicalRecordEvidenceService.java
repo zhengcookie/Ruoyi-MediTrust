@@ -5,12 +5,14 @@ import com.ruoyi.system.domain.MedicalRecord;
 import com.ruoyi.system.domain.MedicalRecordAuthorization;
 import com.ruoyi.system.domain.MedicalRecordEvidence;
 import com.ruoyi.system.domain.MedicalRecordVersion;
+import com.ruoyi.system.domain.MedicalActor;
 import com.ruoyi.system.domain.MedicalUserProfile;
 import com.ruoyi.system.mapper.MedicalRecordAuthorizationMapper;
 import com.ruoyi.system.mapper.MedicalRecordEvidenceMapper;
 import com.ruoyi.system.mapper.MedicalRecordMapper;
 import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
+import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.blockchain.BlockchainEvidenceGateway;
 import com.ruoyi.system.service.blockchain.EvidenceOnChainReceipt;
 import com.ruoyi.system.service.blockchain.EvidenceStoreCommand;
@@ -52,7 +54,7 @@ public class MedicalRecordEvidenceService {
     private MedicalUserProfileMapper profileMapper;
 
     @Resource
-    private IMedicalIdentityService identityService;
+    private MedicalActorResolver actorResolver;
 
     @Resource
     private MedicalAuditService auditService;
@@ -77,15 +79,15 @@ public class MedicalRecordEvidenceService {
     @Transactional(rollbackFor = Exception.class)
     public JSONObject signRecord(Long recordId) {
         JSONObject out = new JSONObject();
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         MedicalRecord record = medicalRecordMapper.selectMedicalRecordById(recordId);
         if (record == null) {
             out.put("code", CODE_NOT_FOUND);
             out.put("msg", "病历不存在");
             return out;
         }
-        if (!isOwnerDoctor(profile, record)) {
-            auditService.accessDenied(profile.getMedicalRole(), profile.getRealName(), "record:sign:" + recordId);
+        if (!isOwnerDoctor(actor, record)) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:sign:" + recordId);
             out.put("code", CODE_FORBIDDEN);
             out.put("msg", "只有责任医生可以签署病历");
             return out;
@@ -122,7 +124,7 @@ public class MedicalRecordEvidenceService {
 
             record.setContentHash(hash);
             medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_SIGNED, versionNo, hash,
-                    String.valueOf(profile.getInfoId()));
+                    String.valueOf(actor.getInfoId()));
             versionMapper.updateContentHashAndSignature(recordId, versionNo, hash, signature);
 
             MedicalRecordEvidence ev = existing != null ? existing : new MedicalRecordEvidence();
@@ -133,7 +135,7 @@ public class MedicalRecordEvidenceService {
             ev.setSignerPubKey(doctorProfile.getSignPubKey());
             ev.setStatus(MedicalRecordEvidence.STATUS_PENDING);
             ev.setFailReason(null);
-            ev.setOperatorId(profile.getInfoId());
+            ev.setOperatorId(actor.getInfoId());
             persistEvidence(ev, existing == null);
 
             out.put("code", CODE_OK);
@@ -158,15 +160,15 @@ public class MedicalRecordEvidenceService {
     @Transactional(rollbackFor = Exception.class)
     public JSONObject evidenceRecord(Long recordId) {
         JSONObject out = new JSONObject();
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         MedicalRecord record = medicalRecordMapper.selectMedicalRecordById(recordId);
         if (record == null) {
             out.put("code", CODE_NOT_FOUND);
             out.put("msg", "病历不存在");
             return out;
         }
-        if (!isOwnerDoctor(profile, record)) {
-            auditService.accessDenied(profile.getMedicalRole(), profile.getRealName(), "record:evidence:" + recordId);
+        if (!isOwnerDoctor(actor, record)) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:evidence:" + recordId);
             out.put("code", CODE_FORBIDDEN);
             out.put("msg", "只有责任医生可以发起存证");
             return out;
@@ -229,10 +231,10 @@ public class MedicalRecordEvidenceService {
             EvidenceOnChainReceipt onChain = gateway.queryEvidence(recordId, versionNo, hash);
             if (onChain != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(onChain.getStatus())) {
                 MedicalRecordEvidence ev = existing != null ? existing : new MedicalRecordEvidence();
-                fillFromReceipt(ev, recordId, versionNo, hash, signature, signerPubKey, onChain, profile.getInfoId());
+                fillFromReceipt(ev, recordId, versionNo, hash, signature, signerPubKey, onChain, actor.getInfoId());
                 persistEvidence(ev, existing == null);
                 medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_EVIDENCED, versionNo, hash,
-                        String.valueOf(profile.getInfoId()));
+                        String.valueOf(actor.getInfoId()));
                 out.put("code", CODE_OK);
                 out.put("msg", "链上已存在该版本存证（幂等返回）");
                 fillEvidenceOut(out, ev, MedicalRecord.STATUS_EVIDENCED);
@@ -250,14 +252,14 @@ public class MedicalRecordEvidenceService {
             cmd.setContentHash(hash);
             cmd.setDoctorSignature(signature);
             cmd.setSignerPubKey(signerPubKey);
-            cmd.setOperatorId(profile.getInfoId());
+            cmd.setOperatorId(actor.getInfoId());
             EvidenceOnChainReceipt receipt = gateway.storeEvidence(cmd);
 
             MedicalRecordEvidence ev = existing != null ? existing : new MedicalRecordEvidence();
-            fillFromReceipt(ev, recordId, versionNo, hash, signature, signerPubKey, receipt, profile.getInfoId());
+            fillFromReceipt(ev, recordId, versionNo, hash, signature, signerPubKey, receipt, actor.getInfoId());
             persistEvidence(ev, existing == null);
             medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_EVIDENCED, versionNo, hash,
-                    String.valueOf(profile.getInfoId()));
+                    String.valueOf(actor.getInfoId()));
 
             out.put("code", CODE_OK);
             out.put("msg", "病历已上链存证");
@@ -273,7 +275,7 @@ public class MedicalRecordEvidenceService {
             ev.setSignerPubKey(signerPubKey);
             ev.setStatus(MedicalRecordEvidence.STATUS_FAILED);
             ev.setFailReason(safeMsg(e));
-            ev.setOperatorId(profile.getInfoId());
+            ev.setOperatorId(actor.getInfoId());
             persistEvidence(ev, existing == null);
             out.put("code", CODE_BAD_REQUEST);
             out.put("msg", "存证失败，可重试：" + safeMsg(e));
@@ -288,7 +290,7 @@ public class MedicalRecordEvidenceService {
 
     public JSONObject verifyRecord(Long recordId) {
         JSONObject out = new JSONObject();
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         MedicalRecord record = medicalRecordMapper.selectMedicalRecordById(recordId);
         if (record == null) {
             out.put("code", CODE_NOT_FOUND);
@@ -296,14 +298,15 @@ public class MedicalRecordEvidenceService {
             return out;
         }
         boolean explicitlyAuthorized = false;
-        if (MedicalAccessPolicy.ROLE_DOCTOR.equals(profile.getMedicalRole())
-                && !MedicalAccessPolicy.sameId(profile.getInfoId(), record.getDoctorId())) {
-            MedicalRecordAuthorization auth = authorizationMapper.selectActive(recordId, profile.getInfoId());
+        if (MedicalAccessPolicy.ROLE_DOCTOR.equals(actor.getMedicalRole())
+                && !MedicalAccessPolicy.sameId(actor.getSysUserId(), record.getDoctorSysUserId())) {
+            // 授权表尚未迁移到 sys_user 域，仍用 legacy infoId 查（见 docs/medical-identity-baseline.md）
+            MedicalRecordAuthorization auth = authorizationMapper.selectActive(recordId, actor.getInfoId());
             explicitlyAuthorized = auth != null;
         }
         // 管理员不读病历正文；验真需要重算正文哈希，所以仍按读权限判定
-        if (!MedicalAccessPolicy.canViewMedicalRecord(profile.getMedicalRole(), profile.getInfoId(),
-                record.getPatientId(), record.getDoctorId(), explicitlyAuthorized)) {
+        if (!MedicalAccessPolicy.canViewMedicalRecord(actor.getMedicalRole(), actor.getSysUserId(),
+                record.getPatientSysUserId(), record.getDoctorSysUserId(), explicitlyAuthorized)) {
             out.put("code", CODE_FORBIDDEN);
             out.put("msg", "无权限查看该病历验真结果");
             return out;
@@ -390,9 +393,9 @@ public class MedicalRecordEvidenceService {
     // 内部
     // ------------------------------------------------------------------
 
-    private boolean isOwnerDoctor(MedicalUserProfile profile, MedicalRecord record) {
-        return MedicalAccessPolicy.ROLE_DOCTOR.equals(profile.getMedicalRole())
-                && MedicalAccessPolicy.sameId(profile.getInfoId(), record.getDoctorId());
+    private boolean isOwnerDoctor(MedicalActor actor, MedicalRecord record) {
+        return MedicalAccessPolicy.ROLE_DOCTOR.equals(actor.getMedicalRole())
+                && MedicalAccessPolicy.sameId(actor.getSysUserId(), record.getDoctorSysUserId());
     }
 
     private void ensureDoctorKey(MedicalUserProfile doctorProfile, String masterKey) throws Exception {

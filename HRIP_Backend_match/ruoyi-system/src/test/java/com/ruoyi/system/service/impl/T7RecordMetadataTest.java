@@ -1,5 +1,6 @@
 package com.ruoyi.system.service.impl;
 
+import com.ruoyi.system.domain.MedicalActor;
 import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.system.domain.MedicalRecord;
 import com.ruoyi.system.domain.MedicalRecordEvidence;
@@ -14,9 +15,9 @@ import com.ruoyi.system.mapper.MedicalRecordMapper;
 import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
-import com.ruoyi.system.service.IMedicalIdentityService;
 import com.ruoyi.system.service.MedicalAuditService;
 import com.ruoyi.system.service.MedicalRecordEvidenceService;
+import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.VerificationCodeService;
 import org.fisco.bcos.sdk.client.Client;
 import org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair;
@@ -64,7 +65,7 @@ class T7RecordMetadataTest {
     @Mock private MedicalRecordMapper medicalRecordMapper;
     @Mock private MedicalUserProfileMapper profileMapper;
     @Mock private SysUserMapper sysUserMapper;
-    @Mock private IMedicalIdentityService identityService;
+    @Mock private MedicalActorResolver actorResolver;
     @Mock private VerificationCodeService verificationCodeService;
     @Mock private MedicalAuditService auditService;
     @Mock private HospitalMapper hospitalMapper;
@@ -86,7 +87,7 @@ class T7RecordMetadataTest {
         set("medicalRecordMapper", medicalRecordMapper);
         set("profileMapper", profileMapper);
         set("sysUserMapper", sysUserMapper);
-        set("identityService", identityService);
+        set("actorResolver", actorResolver);
         set("verificationCodeService", verificationCodeService);
         set("auditService", auditService);
         set("hospitalMapper", hospitalMapper);
@@ -108,7 +109,7 @@ class T7RecordMetadataTest {
 
     private MedicalUserProfile profile(String role) {
         MedicalUserProfile p = new MedicalUserProfile();
-        p.setSysUserId(7L);
+        p.setSysUserId(3L);
         p.setInfoId(3L);
         p.setMedicalRole(role);
         p.setRealName("王管理");
@@ -120,7 +121,9 @@ class T7RecordMetadataTest {
         MedicalRecord r = new MedicalRecord();
         r.setId(id);
         r.setPatientId(101L);
+        r.setPatientSysUserId(101L);
         r.setDoctorId(202L);
+        r.setDoctorSysUserId(202L);
         r.setHospitalId(1L);
         r.setDepartmentId(2L);
         r.setAppointmentId(303L);
@@ -143,7 +146,7 @@ class T7RecordMetadataTest {
     @Test
     @DisplayName("T7: 管理员元数据列表只含元数据，不含病历正文与患者姓名")
     void metadataContainsNoContentOrPatientName() {
-        when(identityService.currentProfile()).thenReturn(profile("admin"));
+        when(actorResolver.current()).thenReturn(actor("admin"));
         when(medicalRecordMapper.selectMetadataForAdmin())
                 .thenReturn(Arrays.asList(record(1L, MedicalRecord.STATUS_EVIDENCED, 2)));
 
@@ -182,7 +185,7 @@ class T7RecordMetadataTest {
     @Test
     @DisplayName("T7: 非管理员读元数据被拒（空列表 + 审计）")
     void nonAdminGetsNoMetadata() {
-        when(identityService.currentProfile()).thenReturn(profile("doctor"));
+        when(actorResolver.current()).thenReturn(actor("doctor"));
 
         List<JSONObject> rows = svc.getMedicalRecordMetadataForAdmin();
 
@@ -194,7 +197,7 @@ class T7RecordMetadataTest {
     @Test
     @DisplayName("T7: 没有病历时返回空列表而不是报错")
     void emptyWhenNoRecords() {
-        when(identityService.currentProfile()).thenReturn(profile("admin"));
+        when(actorResolver.current()).thenReturn(actor("admin"));
         when(medicalRecordMapper.selectMetadataForAdmin()).thenReturn(Collections.emptyList());
 
         List<JSONObject> rows = svc.getMedicalRecordMetadataForAdmin();
@@ -206,7 +209,7 @@ class T7RecordMetadataTest {
     @Test
     @DisplayName("T7: 证据表异常不阻断元数据列表")
     void evidenceFailureDoesNotBreakMetadata() {
-        when(identityService.currentProfile()).thenReturn(profile("admin"));
+        when(actorResolver.current()).thenReturn(actor("admin"));
         when(medicalRecordMapper.selectMetadataForAdmin())
                 .thenReturn(Collections.singletonList(record(9L, MedicalRecord.STATUS_COMPLETED, 1)));
         when(evidenceMapper.selectByRecordAndVersion(9L, 1))
@@ -223,7 +226,7 @@ class T7RecordMetadataTest {
     void adminStillForbiddenFromRecordContent() {
         MedicalRecord existing = record(5L, MedicalRecord.STATUS_EVIDENCED, 1);
         when(medicalRecordMapper.selectMedicalRecordById(5L)).thenReturn(existing);
-        when(identityService.currentProfile()).thenReturn(profile("admin"));
+        when(actorResolver.current()).thenReturn(actor("admin"));
         when(authorizationMapper.selectActive(5L, 3L)).thenReturn(null);
 
         JSONObject out = svc.getMedicalRecordByIdentityNumber(BigInteger.valueOf(5L));
@@ -235,4 +238,8 @@ class T7RecordMetadataTest {
         assertFalse(out.containsKey("currentMedicalHistory"));
         verify(auditService).accessDenied("admin", "王管理", "record:5");
     }
+    private MedicalActor actor(String role) {
+        return MedicalActor.of(profile(role));
+    }
+
 }

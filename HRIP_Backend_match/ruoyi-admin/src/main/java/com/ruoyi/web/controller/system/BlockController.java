@@ -1,19 +1,13 @@
 package com.ruoyi.web.controller.system;
 
 import com.alibaba.fastjson2.JSONObject;
-import com.ruoyi.common.core.domain.entity.SysUser;
-import com.ruoyi.common.core.domain.model.LoginUser;
-import com.ruoyi.framework.web.service.SysPermissionService;
-import com.ruoyi.framework.web.service.TokenService;
+import com.ruoyi.framework.web.service.MedicalLoginService;
 import com.ruoyi.system.domain.Appointments;
 import com.ruoyi.system.domain.Department;
 import com.ruoyi.system.domain.Hospital;
 import com.ruoyi.system.domain.Info;
 import com.ruoyi.system.domain.MedicalRecord;
-import com.ruoyi.system.domain.MedicalUserProfile;
-import com.ruoyi.system.mapper.InfoMapper;
 import com.ruoyi.system.service.IBlockService;
-import com.ruoyi.system.service.IMedicalIdentityService;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,13 +43,7 @@ public class BlockController {
     @Autowired
     private IBlockService blockService;
     @Autowired
-    private InfoMapper infoMapper;
-    @Autowired
-    private IMedicalIdentityService identityService;
-    @Autowired
-    private TokenService tokenService;
-    @Autowired
-    private SysPermissionService permissionService;
+    private MedicalLoginService medicalLoginService;
 
     /**
      * 发送验证码。
@@ -72,48 +60,22 @@ public class BlockController {
     }
 
     /**
-     * 登录：校验医疗账号凭据，成功后签发 RuoYi JWT 并绑定医疗身份。
+     * 登录薄适配器（issue #61）。
      *
-     * <p>返回的 token 是后续所有接口的凭据；id/name/userType 仍然返回，
-     * 因为前端要用它做展示（但不再被后端信任为身份来源）。
+     * <p>真正的认证交给 RuoYi 认证链（{@link MedicalLoginService} → SysLoginService →
+     * UserDetailsServiceImpl），走图形验证码、失败重试计数与锁定；
+     * 医疗登录页只是把「医疗登录名」翻译成 sys_user.user_name 的一个入口。
+     *
+     * <p>返回 token 与已认证主体声明（sysUserId / roles / medicalUserType / profileId / displayName）。
+     * 这里<b>不</b>返回、也不接受任何「授权用 userId」——后端判权一律从 token 重新解析。
      */
     @ResponseBody
     @CrossOrigin
     @RequestMapping(path = "/login", produces = MediaType.APPLICATION_JSON_VALUE)
-    public JSONObject login(String userName, BigInteger userType, String password) {
-        JSONObject result = blockService.login(userName, userType, password);
-        Object code = result.get("code");
-        if (!Integer.valueOf(200).equals(code)) {
-            return result;
-        }
-        Object idValue = result.get("id");
-        if (!(idValue instanceof Number)) {
-            result.put("code", 400);
-            result.put("msg", "登录状态建立失败：账号标识异常");
-            return result;
-        }
-        Info account = infoMapper.selectInfoById(((Number) idValue).longValue());
-        if (account == null) {
-            result.put("code", 400);
-            result.put("msg", "登录状态建立失败：账号不存在");
-            return result;
-        }
-        try {
-            MedicalUserProfile profile = identityService.bindAccount(account);
-            SysUser sysUser = identityService.loadSysUser(profile.getSysUserId());
-            LoginUser loginUser = new LoginUser(sysUser.getUserId(), sysUser.getDeptId(), sysUser,
-                    permissionService.getMenuPermission(sysUser));
-            result.put("token", tokenService.createToken(loginUser));
-            result.put("medicalRole", profile.getMedicalRole());
-            return result;
-        } catch (Exception e) {
-            // 绑定失败不能给用户一个「登录成功但没有身份」的半成品状态；
-            // 必须留日志，否则真实原因（SQL/权限/角色脚本）会被这句提示吞掉
-            log.error("登录绑定医疗身份失败: infoId={}", account.getId(), e);
-            result.put("code", 400);
-            result.put("msg", "登录状态建立失败，请联系管理员检查角色初始化脚本");
-            return result;
-        }
+    public JSONObject login(String userName, BigInteger userType, String password,
+                            @RequestParam(name = "code", required = false) String code,
+                            @RequestParam(name = "uuid", required = false) String uuid) {
+        return medicalLoginService.login(userName, userType, password, code, uuid);
     }
 
     /** 当前登录用户的档案；身份来自 token */

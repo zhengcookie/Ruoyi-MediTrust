@@ -23,6 +23,15 @@ public class MedicalUserProfile implements Serializable {
     private Long chainUserId;
     /** 链上账户地址 */
     private String chainAddress;
+    /** 链上身份名（issue #61：info.name 的受控快照，仅供链上身份核对与展示，<b>不参与认证与授权</b>） */
+    private String chainIdentityName;
+    /**
+     * 历史医疗登录名（issue #61）：{@code info.name} 受控回填得到的唯一别名。
+     *
+     * <p>只在认证阶段用来定位 sys_user（旧前端仍按姓名登录），授权一律走 sys_user_id；
+     * 重名或多义时该字段为 null（由迁移脚本的唯一性判据保证），登录直接按凭据错误处理。
+     */
+    private String legacyLoginName;
     /** 真实姓名快照 */
     private String realName;
     /** 状态：0 正常 1 停用 */
@@ -72,6 +81,22 @@ public class MedicalUserProfile implements Serializable {
 
     public void setChainAddress(String chainAddress) {
         this.chainAddress = chainAddress;
+    }
+
+    public String getChainIdentityName() {
+        return chainIdentityName;
+    }
+
+    public void setChainIdentityName(String chainIdentityName) {
+        this.chainIdentityName = chainIdentityName;
+    }
+
+    public String getLegacyLoginName() {
+        return legacyLoginName;
+    }
+
+    public void setLegacyLoginName(String legacyLoginName) {
+        this.legacyLoginName = legacyLoginName;
     }
 
     public String getRealName() {

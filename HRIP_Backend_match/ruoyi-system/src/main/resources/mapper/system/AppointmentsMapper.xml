@@ -8,6 +8,8 @@
         <id property="id" column="id"/>
         <result property="patientId" column="patient_id"/>
         <result property="doctorId" column="doctor_id"/>
+        <result property="patientSysUserId" column="patient_sys_user_id"/>
+        <result property="doctorSysUserId" column="doctor_sys_user_id"/>
         <result property="hospitalId" column="hospital_id"/>
         <result property="departmentId" column="department_id"/>
         <result property="patientName" column="patient_name"/>
@@ -23,7 +25,8 @@
     </resultMap>
 
     <sql id="selectAppointmentVo">
-        select id, patient_id, doctor_id, hospital_id, department_id,
+        select id, patient_id, doctor_id, patient_sys_user_id, doctor_sys_user_id,
+               hospital_id, department_id,
                patient_name, doctor_name, hospital_name, department, remark, status,
                create_by, update_by, created_at, update_time
         from appointments
@@ -86,6 +89,19 @@
         order by created_at desc
     </select>
 
+    <!-- issue #61：按认证主体过滤（sys_user.user_id），与 legacy info 列无关 -->
+    <select id="selectAppointmentsByPatientSysUserId" resultMap="AppointmentResult">
+        <include refid="selectAppointmentVo"/>
+        where patient_sys_user_id = #{patientSysUserId}
+        order by created_at desc
+    </select>
+
+    <select id="selectAppointmentsByDoctorSysUserId" resultMap="AppointmentResult">
+        <include refid="selectAppointmentVo"/>
+        where doctor_sys_user_id = #{doctorSysUserId}
+        order by created_at desc
+    </select>
+
     <select id="selectPatientIdsByDoctor" parameterType="Long" resultType="Long">
         select distinct patient_id from appointments
         where doctor_id = #{doctorId} and patient_id is not null
@@ -100,12 +116,14 @@
 
     <insert id="insertAppointment" parameterType="com.ruoyi.system.domain.Appointments" useGeneratedKeys="true" keyProperty="id">
         insert into appointments (
-            patient_id, doctor_id, hospital_id, department_id,
+            patient_id, doctor_id, patient_sys_user_id, doctor_sys_user_id,
+            hospital_id, department_id,
             patient_name, doctor_name, hospital_name, department, remark,
             patient, doctor,
             status, create_by, update_by, created_at, update_time
         ) values (
-            #{patientId}, #{doctorId}, #{hospitalId}, #{departmentId},
+            #{patientId}, #{doctorId}, #{patientSysUserId}, #{doctorSysUserId},
+            #{hospitalId}, #{departmentId},
             #{patientName}, #{doctorName}, #{hospitalName}, #{department}, #{remark},
             #{patientName}, #{doctorName},
             ifnull(#{status}, 'SCHEDULED'), #{createBy}, #{updateBy}, sysdate(), sysdate()
