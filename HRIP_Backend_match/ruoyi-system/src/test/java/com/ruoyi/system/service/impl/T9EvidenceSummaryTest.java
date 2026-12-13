@@ -1,5 +1,6 @@
 package com.ruoyi.system.service.impl;
 
+import com.ruoyi.system.domain.MedicalActor;
 import com.ruoyi.system.domain.Appointments;
 import com.ruoyi.system.domain.MedicalRecord;
 import com.ruoyi.system.domain.MedicalRecordEvidence;
@@ -15,9 +16,9 @@ import com.ruoyi.system.mapper.MedicalRecordMapper;
 import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
-import com.ruoyi.system.service.IMedicalIdentityService;
 import com.ruoyi.system.service.MedicalAuditService;
 import com.ruoyi.system.service.MedicalRecordEvidenceService;
+import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.VerificationCodeService;
 import org.fisco.bcos.sdk.client.Client;
 import org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair;
@@ -57,7 +58,7 @@ class T9EvidenceSummaryTest {
     @Mock private MedicalRecordMapper medicalRecordMapper;
     @Mock private MedicalUserProfileMapper profileMapper;
     @Mock private SysUserMapper sysUserMapper;
-    @Mock private IMedicalIdentityService identityService;
+    @Mock private MedicalActorResolver actorResolver;
     @Mock private VerificationCodeService verificationCodeService;
     @Mock private MedicalAuditService auditService;
     @Mock private HospitalMapper hospitalMapper;
@@ -80,7 +81,7 @@ class T9EvidenceSummaryTest {
         set("medicalRecordMapper", medicalRecordMapper);
         set("profileMapper", profileMapper);
         set("sysUserMapper", sysUserMapper);
-        set("identityService", identityService);
+        set("actorResolver", actorResolver);
         set("verificationCodeService", verificationCodeService);
         set("auditService", auditService);
         set("hospitalMapper", hospitalMapper);
@@ -103,7 +104,7 @@ class T9EvidenceSummaryTest {
 
     private MedicalUserProfile profile(String role) {
         MedicalUserProfile p = new MedicalUserProfile();
-        p.setSysUserId(7L);
+        p.setSysUserId(3L);
         p.setInfoId(3L);
         p.setMedicalRole(role);
         p.setRealName("王管理");
@@ -119,7 +120,7 @@ class T9EvidenceSummaryTest {
     @Test
     @DisplayName("T9: 存证统计口径正确，FAILED 不计入成功率")
     void evidenceAggregation() {
-        when(identityService.currentProfile()).thenReturn(profile("admin"));
+        when(actorResolver.current()).thenReturn(actor("admin"));
         when(evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_PENDING)).thenReturn(3);
         when(evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_EVIDENCED)).thenReturn(6);
         when(evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_FAILED)).thenReturn(2);
@@ -146,7 +147,7 @@ class T9EvidenceSummaryTest {
     @Test
     @DisplayName("T9: 只有 PENDING、没有已完成存证时成功率为 0")
     void successRateZeroWhenNothingFinished() {
-        when(identityService.currentProfile()).thenReturn(profile("admin"));
+        when(actorResolver.current()).thenReturn(actor("admin"));
         when(evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_PENDING)).thenReturn(5);
         when(evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_EVIDENCED)).thenReturn(0);
         when(evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_FAILED)).thenReturn(0);
@@ -163,7 +164,7 @@ class T9EvidenceSummaryTest {
     @DisplayName("T9: 用户/挂号/病历状态分布字段齐全")
     @SuppressWarnings("unchecked")
     void operationDistributions() {
-        when(identityService.currentProfile()).thenReturn(profile("admin"));
+        when(actorResolver.current()).thenReturn(actor("admin"));
         when(evidenceMapper.countByStatus(anyString())).thenReturn(0);
         when(profileMapper.countByMedicalRole("patient")).thenReturn(11);
         when(profileMapper.countByMedicalRole("doctor")).thenReturn(5);
@@ -196,7 +197,7 @@ class T9EvidenceSummaryTest {
     @Test
     @DisplayName("T9: 非管理员被拒，且不触达统计查询")
     void nonAdminRejected() {
-        when(identityService.currentProfile()).thenReturn(profile("patient"));
+        when(actorResolver.current()).thenReturn(actor("patient"));
 
         Map<String, Object> out = svc.getEvidenceSummary();
 
@@ -209,7 +210,7 @@ class T9EvidenceSummaryTest {
     @Test
     @DisplayName("T9: 链不可用时降级 available=false，接口仍返回本地聚合结果")
     void chainDownDegradesGracefully() {
-        when(identityService.currentProfile()).thenReturn(profile("admin"));
+        when(actorResolver.current()).thenReturn(actor("admin"));
         when(evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_PENDING)).thenReturn(1);
         when(evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_EVIDENCED)).thenReturn(2);
         when(evidenceMapper.countByStatus(MedicalRecordEvidence.STATUS_FAILED)).thenReturn(0);
@@ -226,4 +227,8 @@ class T9EvidenceSummaryTest {
         assertNotNull(evidence);
         assertEquals(2, evidence.get("evidenced"));
     }
+    private MedicalActor actor(String role) {
+        return MedicalActor.of(profile(role));
+    }
+
 }

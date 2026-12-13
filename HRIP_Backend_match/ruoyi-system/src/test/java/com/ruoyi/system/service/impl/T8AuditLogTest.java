@@ -1,5 +1,6 @@
 package com.ruoyi.system.service.impl;
 
+import com.ruoyi.system.domain.MedicalActor;
 import com.ruoyi.system.domain.MedicalAuditLog;
 import com.ruoyi.system.domain.MedicalUserProfile;
 import com.ruoyi.system.mapper.AppointmentsMapper;
@@ -13,9 +14,9 @@ import com.ruoyi.system.mapper.MedicalRecordMapper;
 import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
-import com.ruoyi.system.service.IMedicalIdentityService;
 import com.ruoyi.system.service.MedicalAuditService;
 import com.ruoyi.system.service.MedicalRecordEvidenceService;
+import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.VerificationCodeService;
 import org.fisco.bcos.sdk.client.Client;
 import org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair;
@@ -63,7 +64,7 @@ class T8AuditLogTest {
     @Mock private MedicalRecordMapper medicalRecordMapper;
     @Mock private MedicalUserProfileMapper profileMapper;
     @Mock private SysUserMapper sysUserMapper;
-    @Mock private IMedicalIdentityService identityService;
+    @Mock private MedicalActorResolver actorResolver;
     @Mock private VerificationCodeService verificationCodeService;
     @Mock private MedicalAuditService auditService;
     @Mock private HospitalMapper hospitalMapper;
@@ -86,7 +87,7 @@ class T8AuditLogTest {
         set(svc, "medicalRecordMapper", medicalRecordMapper);
         set(svc, "profileMapper", profileMapper);
         set(svc, "sysUserMapper", sysUserMapper);
-        set(svc, "identityService", identityService);
+        set(svc, "actorResolver", actorResolver);
         set(svc, "verificationCodeService", verificationCodeService);
         set(svc, "auditService", auditService);
         set(svc, "hospitalMapper", hospitalMapper);
@@ -109,7 +110,7 @@ class T8AuditLogTest {
 
     private MedicalUserProfile profile(String role) {
         MedicalUserProfile p = new MedicalUserProfile();
-        p.setSysUserId(7L);
+        p.setSysUserId(3L);
         p.setInfoId(3L);
         p.setMedicalRole(role);
         p.setRealName("王管理");
@@ -137,7 +138,7 @@ class T8AuditLogTest {
     @Test
     @DisplayName("T8: 管理员按动作/操作者/时间过滤并分页，offset 按页号换算")
     void adminFiltersAndPaginates() {
-        when(identityService.currentProfile()).thenReturn(profile("admin"));
+        when(actorResolver.current()).thenReturn(actor("admin"));
         when(auditLogMapper.countLogs(eq("SENSITIVE_VIEW"), eq("王"), any(Date.class), any(Date.class)))
                 .thenReturn(42);
         when(auditLogMapper.selectLogList(eq("SENSITIVE_VIEW"), eq("王"), any(Date.class), any(Date.class),
@@ -159,7 +160,7 @@ class T8AuditLogTest {
     @Test
     @DisplayName("T8: pageSize 超过 200 时被钳制，pageNum 小于 1 时归 1")
     void pageSizeClampedAndPageFloor() {
-        when(identityService.currentProfile()).thenReturn(profile("admin"));
+        when(actorResolver.current()).thenReturn(actor("admin"));
         when(auditLogMapper.countLogs(isNull(), isNull(), isNull(), isNull())).thenReturn(0);
         when(auditLogMapper.selectLogList(isNull(), isNull(), isNull(), isNull(), eq(0), eq(200)))
                 .thenReturn(Collections.emptyList());
@@ -173,7 +174,7 @@ class T8AuditLogTest {
     @Test
     @DisplayName("T8: 非管理员查询被拒（403，且不触达数据层）")
     void nonAdminCannotQuery() {
-        when(identityService.currentProfile()).thenReturn(profile("doctor"));
+        when(actorResolver.current()).thenReturn(actor("doctor"));
 
         Map<String, Object> out = svc.getAuditLogs(null, null, null, null, 1, 20);
 
@@ -245,4 +246,8 @@ class T8AuditLogTest {
         assertEquals("*", MedicalAuditService.maskName("王"));
         assertEquals("", MedicalAuditService.maskName(""));
     }
+    private MedicalActor actor(String role) {
+        return MedicalActor.of(profile(role));
+    }
+
 }

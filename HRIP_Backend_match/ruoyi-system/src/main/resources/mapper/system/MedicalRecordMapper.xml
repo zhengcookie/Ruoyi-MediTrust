@@ -8,6 +8,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <id property="id" column="id"/>
         <result property="patientId" column="patient_id"/>
         <result property="doctorId" column="doctor_id"/>
+        <result property="patientSysUserId" column="patient_sys_user_id"/>
+        <result property="doctorSysUserId" column="doctor_sys_user_id"/>
         <result property="hospitalId" column="hospital_id"/>
         <result property="departmentId" column="department_id"/>
         <result property="appointmentId" column="appointment_id"/>
@@ -28,7 +30,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectMedicalRecordVo">
-        select id, patient_id, doctor_id, hospital_id, department_id, appointment_id,
+        select id, patient_id, doctor_id, patient_sys_user_id, doctor_sys_user_id,
+               hospital_id, department_id, appointment_id,
                patient_name, doctor_name, hospital_name, department,
                registration_info, past_medical_history, current_medical_history,
                status, version_no, content_hash, create_by, update_by, created_at, update_time
@@ -92,6 +95,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by created_at desc
     </select>
 
+    <!-- issue #61：按认证主体过滤（sys_user.user_id） -->
+    <select id="selectByPatientSysUserId" resultMap="MedicalRecordResult">
+        <include refid="selectMedicalRecordVo"/>
+        where patient_sys_user_id = #{patientSysUserId}
+        order by created_at desc
+    </select>
+
+    <select id="selectByDoctorSysUserId" resultMap="MedicalRecordResult">
+        <include refid="selectMedicalRecordVo"/>
+        where doctor_sys_user_id = #{doctorSysUserId}
+        order by created_at desc
+    </select>
+
     <select id="selectByAppointmentId" parameterType="Long" resultMap="MedicalRecordResult">
         <include refid="selectMedicalRecordVo"/>
         where appointment_id = #{appointmentId} limit 1
@@ -109,12 +125,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <insert id="insertMedicalRecord" parameterType="com.ruoyi.system.domain.MedicalRecord" useGeneratedKeys="true" keyProperty="id">
         insert into medical_record (
-            patient_id, doctor_id, hospital_id, department_id, appointment_id,
+            patient_id, doctor_id, patient_sys_user_id, doctor_sys_user_id,
+            hospital_id, department_id, appointment_id,
             patient_name, doctor_name, hospital_name, department,
             registration_info, past_medical_history, current_medical_history,
             status, version_no, content_hash, create_by, update_by, created_at, update_time
         ) values (
-            #{patientId}, #{doctorId}, #{hospitalId}, #{departmentId}, #{appointmentId},
+            #{patientId}, #{doctorId}, #{patientSysUserId}, #{doctorSysUserId},
+            #{hospitalId}, #{departmentId}, #{appointmentId},
             #{patientName}, #{doctorName}, #{hospitalName}, #{department},
             #{registrationInfo}, #{pastMedicalHistory}, #{currentMedicalHistory},
             ifnull(#{status}, 'DRAFT'), ifnull(#{versionNo}, 1), #{contentHash}, #{createBy}, #{updateBy},

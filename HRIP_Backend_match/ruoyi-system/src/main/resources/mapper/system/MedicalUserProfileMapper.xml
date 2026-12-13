@@ -10,6 +10,8 @@
         <result property="medicalRole"       column="medical_role"/>
         <result property="chainUserId"       column="chain_user_id"/>
         <result property="chainAddress"      column="chain_address"/>
+        <result property="chainIdentityName" column="chain_identity_name"/>
+        <result property="legacyLoginName"   column="legacy_login_name"/>
         <result property="realName"          column="real_name"/>
         <result property="status"            column="status"/>
         <result property="signPubKey"        column="sign_pub_key"/>
@@ -19,7 +21,8 @@
     </resultMap>
 
     <sql id="selectProfileVo">
-        select sys_user_id, info_id, medical_role, chain_user_id, chain_address, real_name,
+        select sys_user_id, info_id, medical_role, chain_user_id, chain_address,
+               chain_identity_name, legacy_login_name, real_name,
                status, sign_pub_key, sign_priv_key_cipher, create_time, update_time
         from medical_user_profile
     </sql>
@@ -36,13 +39,22 @@
 
     <insert id="insertProfile" parameterType="com.ruoyi.system.domain.MedicalUserProfile">
         insert into medical_user_profile (
-            sys_user_id, info_id, medical_role, chain_user_id, chain_address, real_name,
+            sys_user_id, info_id, medical_role, chain_user_id, chain_address,
+            chain_identity_name, legacy_login_name, real_name,
             status, sign_pub_key, sign_priv_key_cipher, create_time, update_time
         ) values (
-            #{sysUserId}, #{infoId}, #{medicalRole}, #{chainUserId}, #{chainAddress}, #{realName},
+            #{sysUserId}, #{infoId}, #{medicalRole}, #{chainUserId}, #{chainAddress},
+            #{chainIdentityName}, #{legacyLoginName}, #{realName},
             #{status}, #{signPubKey}, #{signPrivKeyCipher}, sysdate(), sysdate()
         )
     </insert>
+
+    <!-- 历史登录名唯一别名（issue #61）：只给认证阶段用，不参与授权 -->
+    <select id="selectByLegacyLoginName" resultMap="MedicalUserProfileResult">
+        <include refid="selectProfileVo"/>
+        where legacy_login_name = #{legacyLoginName}
+        limit 1
+    </select>
 
     <update id="updateProfile" parameterType="com.ruoyi.system.domain.MedicalUserProfile">
         update medical_user_profile
@@ -51,6 +63,8 @@
             <if test="medicalRole != null and medicalRole != ''">medical_role = #{medicalRole},</if>
             <if test="chainUserId != null">chain_user_id = #{chainUserId},</if>
             <if test="chainAddress != null and chainAddress != ''">chain_address = #{chainAddress},</if>
+            <if test="chainIdentityName != null and chainIdentityName != ''">chain_identity_name = #{chainIdentityName},</if>
+            <if test="legacyLoginName != null and legacyLoginName != ''">legacy_login_name = #{legacyLoginName},</if>
             <if test="realName != null and realName != ''">real_name = #{realName},</if>
             <if test="status != null and status != ''">status = #{status},</if>
             <if test="signPubKey != null">sign_pub_key = #{signPubKey},</if>
@@ -67,6 +81,17 @@
             update_time = sysdate()
         where sys_user_id = #{sysUserId}
     </update>
+
+    <!-- issue #61：医生责任患者列表按认证主体（sys_user_id）连接，返回 legacy info_id 供展示查询 -->
+    <select id="selectPatientInfoIdsByDoctorSysUserId" resultType="Long">
+        select distinct p.info_id
+        from appointments a
+        join medical_user_profile p on p.sys_user_id = a.patient_sys_user_id
+        where a.doctor_sys_user_id = #{doctorSysUserId}
+          and a.status &lt;&gt; 'CANCELLED'
+          and p.medical_role = 'patient'
+        order by p.info_id
+    </select>
 
     <select id="countByMedicalRole" parameterType="String" resultType="int">
         select count(1) from medical_user_profile where medical_role = #{medicalRole}

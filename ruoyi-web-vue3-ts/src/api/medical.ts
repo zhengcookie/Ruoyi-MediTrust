@@ -142,15 +142,36 @@ export function register(name: string, gender: string, age: number, password: st
   });
 }
 
-// 用户登录
-export function login(userName: string, userType: number, password: string) {
-  return server.request({
-    url: `/login?userName=${userName}&userType=${userType}&password=${password}`,
+/** 登录响应：identity 声明全部是服务端已认证主体的投影，判权仍靠 token */
+export interface MedicalLoginResult {
+  code?: number;
+  msg?: string;
+  /** 会话令牌：唯一可信的判权凭据来源 */
+  token?: string;
+  /** 认证主体（sys_user）标识，仅用于前端展示/缓存 */
+  sysUserId?: number;
+  username?: string;
+  roles?: string[];
+  /** 医疗档案标识（当前等于 sysUserId，保留字段以便前端按档案维度取数） */
+  profileId?: number;
+  /** 医疗角色：patient / doctor / admin */
+  medicalUserType?: string;
+  medicalRole?: string;
+  displayName?: string;
+  /** 兼容字段：旧的医疗档案编号（info id），只用于旧页面对照，不参与判权 */
+  legacyMedicalUserId?: number;
+}
+
+// 用户登录：图形验证码随请求提交（sys.account.captchaEnabled=true 时后端强制校验）
+export function login(userName: string, userType: number, password: string, code?: string, uuid?: string) {
+  return server.requestT<MedicalLoginResult>({
+    url: "/login",
     method: "post",
     headers: {
       // 设置标志，告诉拦截器这是登录请求，不应该进行会话检查
       isLogin: true,
     },
+    params: { userName, userType, password, code, uuid },
   });
 }
 

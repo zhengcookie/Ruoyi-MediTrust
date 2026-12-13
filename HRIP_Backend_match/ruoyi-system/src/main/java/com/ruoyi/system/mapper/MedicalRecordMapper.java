@@ -21,6 +21,12 @@ public interface MedicalRecordMapper {
 
     List<MedicalRecord> selectByPatientId(Long patientId);
     List<MedicalRecord> selectByDoctorId(Long doctorId);
+
+    /** issue #61：患者病历（按认证主体 sys_user.user_id 精确匹配） */
+    List<MedicalRecord> selectByPatientSysUserId(@org.apache.ibatis.annotations.Param("patientSysUserId") Long patientSysUserId);
+
+    /** issue #61：医生主治病历（按认证主体 sys_user.user_id 精确匹配） */
+    List<MedicalRecord> selectByDoctorSysUserId(@org.apache.ibatis.annotations.Param("doctorSysUserId") Long doctorSysUserId);
     MedicalRecord selectByAppointmentId(Long appointmentId);
 
     /** 该医生通过 explicit 授权可查看的病历 */

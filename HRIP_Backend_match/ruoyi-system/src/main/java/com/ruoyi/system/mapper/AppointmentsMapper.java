@@ -28,6 +28,12 @@ public interface AppointmentsMapper {
     /** 挂给该医生的预约（ID 精确匹配） */
     List<Appointments> selectAppointmentsByDoctorId(Long doctorId);
 
+    /** issue #61：患者本人的预约（按认证主体 sys_user.user_id 精确匹配） */
+    List<Appointments> selectAppointmentsByPatientSysUserId(@org.apache.ibatis.annotations.Param("patientSysUserId") Long patientSysUserId);
+
+    /** issue #61：挂给该医生的预约（按认证主体 sys_user.user_id 精确匹配） */
+    List<Appointments> selectAppointmentsByDoctorSysUserId(@org.apache.ibatis.annotations.Param("doctorSysUserId") Long doctorSysUserId);
+
     /** 该医生责任范围内的患者 ID（去重） */
     List<Long> selectPatientIdsByDoctor(Long doctorId);
 

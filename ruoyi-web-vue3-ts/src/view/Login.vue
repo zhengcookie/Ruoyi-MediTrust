@@ -20,6 +20,22 @@
           ></el-input>
         </el-form-item>
 
+        <el-form-item v-if="captchaEnabled" label="验证码" prop="code">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <el-input
+              id="code"
+              v-model.trim="loginItem.code"
+              style="width: 180px"
+              type="text"
+              class="form-control"
+              placeholder="请输入验证码"
+              autocomplete="off"
+              @keyup.enter="onLogin"
+            ></el-input>
+            <img :src="codeUrl" alt="验证码" title="点击刷新验证码" style="height: 38px; cursor: pointer; border-radius: 6px" @click="refreshCaptcha" />
+          </div>
+        </el-form-item>
+
         <el-form-item label="用户类型" prop="userType">
           <el-radio-group v-model="loginItem.userType">
             <el-radio label="1">病人</el-radio>
@@ -64,8 +80,10 @@
 <script setup lang="ts">
 import { reactive, ref } from "vue";
 import type { FormInstance } from "element-plus"; // 引入FormInstance类型
+import { ElMessage } from "element-plus";
 import router from "@/router";
 import { login } from "../api/medical"; // 导入登录API函数
+import { getCodeImg } from "../api/login"; // 图形验证码：认证链恢复后登录必须带 code+uuid
 import { setToken } from "../utils/auth"; // 会话 token 统一由后端签发
 import AnimatedBackground from "../components/AnimatedBackground.vue";
 
@@ -74,6 +92,8 @@ const loginItem = reactive({
   name: "",
   password: "",
   userType: "1", // 默认为病人登录
+  code: "",
+  uuid: "",
 });
 
 // 表单验证规则
@@ -84,7 +104,32 @@ const rules = {
     { min: 6, max: 12, message: "密码长度应在 6 到 12 个字符之间", trigger: "blur" },
   ],
   userType: [{ required: true, message: "请选择用户类型", trigger: "change" }],
+  code: [] as any[], // 验证码关闭时不能成为必填项，由 refreshCaptcha 动态维护
 };
+
+// 图形验证码：后端 /captchaImage 下发 uuid + base64 图片
+const captchaEnabled = ref(true);
+const codeUrl = ref("");
+const refreshCaptcha = () => {
+  getCodeImg()
+    .then((res: any) => {
+      captchaEnabled.value = res.captchaEnabled === undefined ? true : res.captchaEnabled;
+      if (captchaEnabled.value) {
+        codeUrl.value = "data:image/gif;base64," + res.img;
+        loginItem.uuid = res.uuid;
+      }
+      // 验证码关闭时清空必填规则，避免隐藏字段卡住表单校验
+      rules.code = captchaEnabled.value ? [{ required: true, message: "请输入验证码", trigger: "blur" }] : [];
+    })
+    .catch(() => {
+      // 验证码拉取失败不阻断页面，提交时后端会给出明确错误
+      console.warn("验证码加载失败");
+      if (captchaEnabled.value) {
+        rules.code = [{ required: true, message: "请输入验证码", trigger: "blur" }];
+      }
+    });
+};
+refreshCaptcha();
 
 // 使用ref创建表单实例
 const formRef = ref<FormInstance | null>(null);
@@ -102,74 +147,53 @@ const onLogin = () => {
 
   // 执行表单验证
   formRef.value.validate((valid) => {
-    if (valid) {
-      // 设置loading状态为true
-      loading.value = true;
-
-      // 使用API进行登录
-      login(loginItem.name, parseInt(loginItem.userType), loginItem.password)
-        .then((res: any) => {
-          // 移除延时处理，直接处理响应
-          console.log("登录响应:", res); // 查看响应结构
-
-          // 直接访问res的code，而不是res.data.code
-          if (res.code == 200) {
-            // 会话以服务端签发的 token 为准；缺 token 说明登录状态未建立，不能放行
-            if (!res.token) {
-              alert(res.msg || "登录状态建立失败，请联系管理员");
-              loading.value = false;
-              return;
-            }
-            if (!res.id || !res.name) {
-              alert("登录响应数据不完整，请联系管理员");
-              loading.value = false;
-              return;
-            }
-
-            // 存储会话与用户数据
-            setToken(res.token);
-            localStorage.setItem("userId", res.id);
-            localStorage.setItem("accountAddress", res.address || "");
-            localStorage.setItem("name", res.name);
-            if (res.medicalRole) {
-              localStorage.setItem("medicalRole", res.medicalRole);
-            }
-
-            // 根据用户类型跳转：1 患者 / 2 医生 / 3 管理员
-            // 管理员进管理台（/admin），不再被送进患者端。
-            if (loginItem.userType === "3") {
-              localStorage.setItem("userType", "3");
-              router.push("/admin");
-            } else if (loginItem.userType === "2") {
-              localStorage.setItem("userType", "2");
-              router.push("/doctor");
-            } else {
-              localStorage.setItem("userType", "1");
-              router.push("/patient");
-            }
-
-            alert("登录成功!");
-            console.log(res.msg);
-          } else {
-            // 处理错误响应
-            alert(res.msg || "登录失败，请检查用户名和密码");
-          }
-          loading.value = false;
-        })
-        .catch((error: any) => {
-          console.error("登录错误:", error);
-          loading.value = false;
-
-          // 简化错误处理，直接提示用户名或密码错误
-          if (typeof error === "string") {
-            alert("密码错误或用户名错误");
-          } else {
-            alert("登录失败，请检查用户名和密码");
-          }
-        });
-    } else {
+    if (!valid) {
       console.log("表单验证失败");
+      return;
     }
+    loading.value = true;
+
+    // 身份声明来自后端已认证主体；前端不做任何身份推断
+    login(loginItem.name, parseInt(loginItem.userType), loginItem.password, loginItem.code, loginItem.uuid)
+      .then((res: any) => {
+        console.log("登录响应:", res);
+        // 会话以服务端签发的 token 为准；缺 token 说明登录状态未建立，不能放行
+        if (!res.token || !res.sysUserId) {
+          ElMessage.error(res.msg || "登录状态建立失败，请联系管理员");
+          return;
+        }
+
+        setToken(res.token);
+        // 认证主体标识（sys_user）：后端判权一律从 token 解析，此处仅用于展示与缓存
+        localStorage.setItem("sysUserId", String(res.sysUserId));
+        // 兼容字段：旧页面用它对照 legacy 医疗档案编号（info id），不参与任何判权
+        localStorage.setItem("userId", String(res.legacyMedicalUserId ?? ""));
+        localStorage.setItem("name", res.displayName || res.username || "");
+        localStorage.setItem("accountAddress", "");
+        localStorage.setItem("medicalRole", res.medicalRole || res.medicalUserType || "");
+
+        // 根据用户类型跳转：1 患者 / 2 医生 / 3 管理员
+        // 管理员进管理台（/admin），不再被送进患者端。
+        if (loginItem.userType === "3") {
+          localStorage.setItem("userType", "3");
+          router.push("/admin");
+        } else if (loginItem.userType === "2") {
+          localStorage.setItem("userType", "2");
+          router.push("/doctor");
+        } else {
+          localStorage.setItem("userType", "1");
+          router.push("/patient");
+        }
+        ElMessage.success("登录成功");
+      })
+      .catch((error: any) => {
+        console.error("登录错误:", error);
+        // 具体原因由响应拦截器统一提示（验证码错误、密码错误、身份不匹配等）
+        refreshCaptcha();
+      })
+      .finally(() => {
+        loading.value = false;
+      });
   });
 };
 
@@ -178,6 +202,8 @@ const clearLogin = () => {
   loginItem.name = "";
   loginItem.password = "";
   loginItem.userType = "1";
+  loginItem.code = "";
+  refreshCaptcha();
 };
 </script>
 

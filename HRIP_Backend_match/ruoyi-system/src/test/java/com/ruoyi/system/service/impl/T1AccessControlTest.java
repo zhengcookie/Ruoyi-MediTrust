@@ -1,5 +1,6 @@
 package com.ruoyi.system.service.impl;
 
+import com.ruoyi.system.domain.MedicalActor;
 import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.system.domain.Appointments;
@@ -15,8 +16,8 @@ import com.ruoyi.system.mapper.MedicalRecordMapper;
 import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
-import com.ruoyi.system.service.IMedicalIdentityService;
 import com.ruoyi.system.service.MedicalAuditService;
+import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.VerificationCodeService;
 import org.fisco.bcos.sdk.client.Client;
 import org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair;
@@ -64,7 +65,7 @@ class T1AccessControlTest {
     @Mock private MedicalRecordMapper medicalRecordMapper;
     @Mock private MedicalUserProfileMapper profileMapper;
     @Mock private SysUserMapper sysUserMapper;
-    @Mock private IMedicalIdentityService identityService;
+    @Mock private MedicalActorResolver actorResolver;
     @Mock private VerificationCodeService verificationCodeService;
     @Mock private MedicalAuditService auditService;
     @Mock private HospitalMapper hospitalMapper;
@@ -85,7 +86,7 @@ class T1AccessControlTest {
         set("medicalRecordMapper", medicalRecordMapper);
         set("profileMapper", profileMapper);
         set("sysUserMapper", sysUserMapper);
-        set("identityService", identityService);
+        set("actorResolver", actorResolver);
         set("verificationCodeService", verificationCodeService);
         set("auditService", auditService);
         set("hospitalMapper", hospitalMapper);
@@ -111,7 +112,7 @@ class T1AccessControlTest {
 
     private MedicalUserProfile profile(long infoId, String role, String realName) {
         MedicalUserProfile p = new MedicalUserProfile();
-        p.setSysUserId(7L);
+        p.setSysUserId(infoId);
         p.setInfoId(infoId);
         p.setMedicalRole(role);
         p.setRealName(realName);
@@ -178,12 +179,14 @@ class T1AccessControlTest {
     @Test
     @DisplayName("IDOR-01：患者读取他人病历被拒绝（403）")
     void patientCannotReadOthersRecord() {
-        MedicalUserProfile me = profile(3L, "patient", "张三");
-        when(identityService.currentProfile()).thenReturn(me);
+        MedicalActor me = actor(3L, "patient", "张三");
+        when(actorResolver.current()).thenReturn(me);
         MedicalRecord others = new MedicalRecord();
         others.setId(9L);
         others.setPatientId(100L);
+        others.setPatientSysUserId(100L);
         others.setDoctorId(5L);
+        others.setDoctorSysUserId(5L);
         others.setPatientName("李四");
         others.setDoctorName("李医生");
         when(medicalRecordMapper.selectMedicalRecordById(9L)).thenReturn(others);
@@ -197,25 +200,27 @@ class T1AccessControlTest {
     @Test
     @DisplayName("IDOR-01：患者列表查询按 token 身份过滤，不用请求参数")
     void appointmentListUsesTokenIdentity() {
-        MedicalUserProfile me = profile(3L, "patient", "张三");
-        when(identityService.currentProfile()).thenReturn(me);
-        when(appointmentsMapper.selectAppointmentsByPatientId(3L)).thenReturn(Collections.emptyList());
+        MedicalActor me = actor(3L, "patient", "张三");
+        when(actorResolver.current()).thenReturn(me);
+        when(appointmentsMapper.selectAppointmentsByPatientSysUserId(3L)).thenReturn(Collections.emptyList());
 
         svc.getAppointmentsList();
 
-        verify(appointmentsMapper).selectAppointmentsByPatientId(3L);
+        verify(appointmentsMapper).selectAppointmentsByPatientSysUserId(3L);
         verify(appointmentsMapper, never()).selectAppointmentList(any());
     }
 
     @Test
     @DisplayName("医生无法查看非本人主治的预约（403）")
     void doctorCannotViewOthersAppointment() {
-        MedicalUserProfile me = profile(5L, "doctor", "李医生");
-        when(identityService.currentProfile()).thenReturn(me);
+        MedicalActor me = actor(5L, "doctor", "李医生");
+        when(actorResolver.current()).thenReturn(me);
         Appointments appointment = new Appointments();
         appointment.setId(11L);
         appointment.setPatientId(3L);
+        appointment.setPatientSysUserId(3L);
         appointment.setDoctorId(66L);
+        appointment.setDoctorSysUserId(66L);
         appointment.setPatientName("张三");
         appointment.setDoctorName("王医生");
         when(appointmentsMapper.selectAppointmentById(11L)).thenReturn(appointment);
@@ -228,8 +233,8 @@ class T1AccessControlTest {
     @Test
     @DisplayName("更新档案忽略客户端传入的 id/name/userType（防提权）")
     void updateInfoWhitelistsFields() {
-        MedicalUserProfile me = profile(3L, "patient", "张三");
-        when(identityService.currentProfile()).thenReturn(me);
+        MedicalActor me = actor(3L, "patient", "张三");
+        when(actorResolver.current()).thenReturn(me);
         Info current = new Info();
         current.setId(3L);
         current.setName("张三");
@@ -254,7 +259,7 @@ class T1AccessControlTest {
     @Test
     @DisplayName("未绑定医疗身份时业务接口直接拒绝，不回退到匿名")
     void unboundAccountIsRejected() {
-        when(identityService.currentProfile())
+        when(actorResolver.current())
                 .thenThrow(new com.ruoyi.common.exception.ServiceException("当前账号未绑定医疗身份",
                         com.ruoyi.common.constant.HttpStatus.FORBIDDEN));
 
@@ -282,4 +287,8 @@ class T1AccessControlTest {
     void imageEndpointIsGone() {
         assertEquals(404, svc.getImage("/etc/passwd").getStatusCodeValue());
     }
+    private MedicalActor actor(long infoId, String role, String realName) {
+        return MedicalActor.of(profile(infoId, role, realName));
+    }
+
 }

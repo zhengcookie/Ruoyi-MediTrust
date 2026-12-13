@@ -1,3 +1,20 @@
+-- =============================================================================
+-- !!! 非权威脚本（NON-AUTHORITATIVE）!!!  issue #61 基线闸门标注
+--
+-- 本文件是历史 Navicat 导出（库名 meditrust-chain），其中的复数模型
+--   * `users`           —— 历史/链上账号导出，当前库 0 行
+--   * `medical_records` —— 复数病历表，当前库 0 行
+--   * `appointments`    —— 只有姓名字段的旧版结构
+-- 均 **不是** 本项目的权威 schema。
+--
+-- 权威基线（单数表 + medical_user_profile 演进模型）见：
+--   docs/medical-identity-baseline.md
+--   sql/upgrade_t1_identity.sql, upgrade_t2_medical_model.sql, upgrade_t10_identity_seam.sql
+--
+-- 禁止：用本文件初始化或覆盖任何环境；禁止新代码依赖其中的复数表。
+-- 保留原因：只为追溯 2026-12 之前的历史数据结构。
+-- =============================================================================
+
 /*
 Navicat MySQL Data Transfer
 

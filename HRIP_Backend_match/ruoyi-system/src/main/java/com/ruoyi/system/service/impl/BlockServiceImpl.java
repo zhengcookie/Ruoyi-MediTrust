@@ -15,6 +15,7 @@ import com.ruoyi.system.domain.MedicalRecord;
 import com.ruoyi.system.domain.MedicalRecordAuthorization;
 import com.ruoyi.system.domain.MedicalRecordEvidence;
 import com.ruoyi.system.domain.MedicalRecordVersion;
+import com.ruoyi.system.domain.MedicalActor;
 import com.ruoyi.system.domain.MedicalUserProfile;
 import com.ruoyi.system.mapper.AppointmentsMapper;
 import com.ruoyi.system.mapper.DepartmentMapper;
@@ -31,6 +32,7 @@ import com.ruoyi.system.mapper.SysUserMapper;
 import com.ruoyi.system.service.IBlockService;
 import com.ruoyi.system.service.IMedicalIdentityService;
 import com.ruoyi.system.service.MedicalAccessPolicy;
+import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.MedicalAuditService;
 import com.ruoyi.system.service.MedicalRecordEvidenceService;
 import com.ruoyi.system.service.MedicalRecordHasher;
@@ -62,8 +64,8 @@ import java.util.*;
  * <p>T1 的两个根本性改动：
  * <ol>
  *   <li><b>身份只从 token 来</b>：任何方法都不再相信调用方传入的 userId；
- *       当前身份由 {@link IMedicalIdentityService#currentProfile()} 解析，
- *       归属判定集中在 {@link MedicalAccessPolicy}。</li>
+ *       当前执行者由 {@link MedicalActorResolver#current()} 解析（issue #61 的唯一身份缝），
+ *       归属判定集中在 {@link MedicalAccessPolicy}，判权只认 sys_user_id。</li>
  *   <li><b>数据库是业务事实来源</b>：登录凭据、预约、病历的读写都先落到 MySQL；
  *       链上调用退化为「尽力而为」的存证动作（T3 会替换为正式的 Evidence 网关），
  *       链不可用不再让用户完全无法登录/查看自己的数据。</li>
@@ -96,8 +98,11 @@ public class BlockServiceImpl implements IBlockService {
     private MedicalUserProfileMapper profileMapper;
     @Resource
     private SysUserMapper sysUserMapper;
+    /** 仅用于开户 provisioning（注册）与登录适配器的 SysUser 装载，不再用于读「当前身份」 */
     @Resource
     private IMedicalIdentityService identityService;
+    @Resource
+    private MedicalActorResolver actorResolver;
     @Resource
     private VerificationCodeService verificationCodeService;
     @Resource
@@ -193,11 +198,21 @@ public class BlockServiceImpl implements IBlockService {
                 info.setPassword(SecurityUtils.encryptPassword(info.getPassword()));
             }
             infoMapper.insertInfo(info);
-            // 绑定认证主体：失败不阻断注册，首次登录会再次幂等绑定
+            // issue #61：认证主体在注册时一次性开好（provisioning），不再依赖「首次登录隐式绑定」。
+            // 失败必须回滚 info 行——否则会留下「能查到自己、却永远登录不了」的半成品账号。
             try {
-                identityService.bindAccount(info);
+                MedicalUserProfile profile = identityService.bindAccount(info);
+                provisionLoginAlias(profile, info);
             } catch (Exception bindEx) {
-                log.warn("注册后绑定医疗身份失败，将在首次登录时重试: {}", bindEx.getMessage());
+                log.error("注册后建立医疗认证身份失败，回滚 info 行: infoId={}", info.getId(), bindEx);
+                try {
+                    infoMapper.deleteInfoById(info.getId());
+                } catch (Exception rollbackEx) {
+                    log.error("回滚 info 行失败，需人工核对: infoId={}", info.getId(), rollbackEx);
+                }
+                outPut.put("code", CODE_BAD_REQUEST);
+                outPut.put("msg", "用户创建失败：认证身份初始化失败，请稍后重试");
+                return outPut;
             }
             outPut.put("code", CODE_OK);
             outPut.put("msg", "用户创建成功!");
@@ -208,6 +223,34 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("msg", "用户创建失败!");
             return outPut;
         }
+    }
+
+    /**
+     * 写入认证定位别名（issue #61）。
+     *
+     * <p>两个字段用途严格分离：
+     * <ul>
+     *   <li>{@code chainIdentityName}：链上身份名快照，只用于审计与展示；</li>
+     *   <li>{@code legacyLoginName}：受控回填的<b>唯一</b>登录别名，仅用于认证阶段把「医疗登录名」
+     *       定位到 sys_user。写入前提：非空、长度 ≤ 30、不与任何 sys_user.user_name 冲突、
+     *       且未被其它档案占用。授权永远走 sys_user_id，别名绝不参与判权。</li>
+     * </ul>
+     */
+    private void provisionLoginAlias(MedicalUserProfile profile, Info info) {
+        if (profile == null || profile.getSysUserId() == null || info == null) {
+            return;
+        }
+        profile.setChainIdentityName(info.getName());
+        String candidate = StringUtils.isBlank(info.getName()) ? null : info.getName().trim();
+        if (candidate != null && candidate.length() <= 30
+                && (StringUtils.isBlank(profile.getLegacyLoginName()) || candidate.equals(profile.getLegacyLoginName()))
+                && sysUserMapper.selectUserByUserName(candidate) == null) {
+            MedicalUserProfile occupied = profileMapper.selectByLegacyLoginName(candidate);
+            if (occupied == null || profile.getSysUserId().equals(occupied.getSysUserId())) {
+                profile.setLegacyLoginName(candidate);
+            }
+        }
+        profileMapper.updateProfile(profile);
     }
 
     /**
@@ -368,8 +411,9 @@ public class BlockServiceImpl implements IBlockService {
         outPut.put("userType", account.getUserType());
         outPut.put("email", account.getEmail());
         outPut.put("avatar", account.getAvatar());
-        MedicalUserProfile profile = profileMapper.selectByInfoId(account.getId());
-        outPut.put("address", profile != null && profile.getChainAddress() != null ? profile.getChainAddress() : "");
+        MedicalUserProfile legacyProfile = profileMapper.selectByInfoId(account.getId());
+        outPut.put("address", legacyProfile != null && legacyProfile.getChainAddress() != null
+                ? legacyProfile.getChainAddress() : "");
         return outPut;
     }
 
@@ -460,10 +504,10 @@ public class BlockServiceImpl implements IBlockService {
         update.setPassword(hashed);
         infoMapper.updateInfo(update);
         // 认证主体（sys_user）同步密码，避免两处凭据漂移
-        MedicalUserProfile profile = profileMapper.selectByInfoId(account.getId());
-        if (profile != null) {
+        MedicalUserProfile legacyProfile = profileMapper.selectByInfoId(account.getId());
+        if (legacyProfile != null) {
             SysUser sysUser = new SysUser();
-            sysUser.setUserId(profile.getSysUserId());
+            sysUser.setUserId(legacyProfile.getSysUserId());
             sysUser.setPassword(hashed);
             sysUser.setUpdateBy("system");
             sysUser.setUpdateTime(new Date());
@@ -482,8 +526,8 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public JSONObject getInfo() {
         JSONObject outPut = new JSONObject();
-        MedicalUserProfile profile = identityService.currentProfile();
-        Info info = infoMapper.selectInfoById(profile.getInfoId());
+        MedicalActor actor = actorResolver.current();
+        Info info = infoMapper.selectInfoById(actor.getInfoId());
         if (info == null) {
             outPut.put("code", CODE_NOT_FOUND);
             outPut.put("msg", "获取数据失败! 用户信息不存在");
@@ -496,8 +540,8 @@ public class BlockServiceImpl implements IBlockService {
         outPut.put("userType", info.getUserType());
         outPut.put("email", info.getEmail());
         outPut.put("avatar", info.getAvatar());
-        outPut.put("address", profile.getChainAddress() == null ? "" : profile.getChainAddress());
-        outPut.put("medicalRole", profile.getMedicalRole());
+        outPut.put("address", actor.getChainAddress() == null ? "" : actor.getChainAddress());
+        outPut.put("medicalRole", actor.getMedicalRole());
         outPut.put("code", CODE_OK);
         outPut.put("msg", "获取数据成功!");
         return outPut;
@@ -506,8 +550,8 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public JSONObject updateInfo(Info info) {
         JSONObject outPut = new JSONObject();
-        MedicalUserProfile profile = identityService.currentProfile();
-        Info current = infoMapper.selectInfoById(profile.getInfoId());
+        MedicalActor actor = actorResolver.current();
+        Info current = infoMapper.selectInfoById(actor.getInfoId());
         if (current == null) {
             outPut.put("code", CODE_NOT_FOUND);
             outPut.put("msg", "用户信息不存在");
@@ -582,22 +626,22 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public List<JSONObject> getPatientsList() {
         List<JSONObject> result = new ArrayList<>();
-        MedicalUserProfile profile = identityService.currentProfile();
-        String role = profile.getMedicalRole();
+        MedicalActor actor = actorResolver.current();
+        String role = actor.getMedicalRole();
         // 患者只能看到自己；管理员默认不可浏览患者名单（最小权限，禁止全量导出）
         if (MedicalAccessPolicy.ROLE_PATIENT.equals(role)) {
-            Info self = infoMapper.selectInfoById(profile.getInfoId());
+            Info self = infoMapper.selectInfoById(actor.getInfoId());
             if (self != null) {
                 result.add(patientItem(self));
             }
             return result;
         }
         if (!MedicalAccessPolicy.ROLE_DOCTOR.equals(role)) {
-            auditService.accessDenied(role, profile.getRealName(), "患者名单（管理员默认不可读）");
+            auditService.accessDenied(role, actor.getRealName(), "患者名单（管理员默认不可读）");
             return result;
         }
         // 医生只看自己的责任患者：按 T2 稳定 ID 从预约表取，不能按 LIKE 或全量
-        List<Long> patientIds = appointmentsMapper.selectPatientIdsByDoctor(profile.getInfoId());
+        List<Long> patientIds = profileMapper.selectPatientInfoIdsByDoctorSysUserId(actor.getSysUserId());
         if (patientIds == null || patientIds.isEmpty()) {
             return result;
         }
@@ -605,7 +649,7 @@ public class BlockServiceImpl implements IBlockService {
         if (accounts == null) {
             return result;
         }
-        auditService.sensitiveView(role, profile.getRealName(), "患者名单");
+        auditService.sensitiveView(role, actor.getRealName(), "患者名单");
         for (Info account : accounts) {
             result.add(patientItem(account));
         }
@@ -629,9 +673,9 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public JSONObject createAppointment(Appointments appointment) {
         JSONObject outPut = new JSONObject();
-        MedicalUserProfile profile = identityService.currentProfile();
-        String role = profile.getMedicalRole();
-        Long currentInfoId = profile.getInfoId();
+        MedicalActor actor = actorResolver.current();
+        String role = actor.getMedicalRole();
+        Long currentInfoId = actor.getInfoId();
         if (appointment == null) {
             outPut.put("code", CODE_BAD_REQUEST);
             outPut.put("msg", "挂号预约失败");
@@ -645,10 +689,10 @@ public class BlockServiceImpl implements IBlockService {
         if (MedicalAccessPolicy.ROLE_PATIENT.equals(role)) {
             // 患者只能给自己挂号，忽略请求里的 patientId/patientName
             appointment.setPatientId(currentInfoId);
-            appointment.setPatientName(profile.getRealName());
+            appointment.setPatientName(actor.getRealName());
         } else if (MedicalAccessPolicy.ROLE_DOCTOR.equals(role)) {
             appointment.setDoctorId(currentInfoId);
-            appointment.setDoctorName(profile.getRealName());
+            appointment.setDoctorName(actor.getRealName());
         }
         // 兼容旧前端：仍只传姓名时按唯一姓名解析 ID；重名必须显式给 ID
         if (appointment.getPatientId() == null) {
@@ -687,6 +731,18 @@ public class BlockServiceImpl implements IBlockService {
         }
         appointment.setPatientName(patient.getName());
         appointment.setDoctorName(doctor.getName());
+        // issue #61：归属一律落认证主体（sys_user_id）。legacy infoId 仍需保留给展示/台账，
+        // 但两者不再假设相等——档案缺失即拒绝建档，避免写出无法判权的行。
+        MedicalUserProfile patientProfile = profileMapper.selectByInfoId(patient.getId());
+        MedicalUserProfile doctorProfile = profileMapper.selectByInfoId(doctor.getId());
+        if (patientProfile == null || patientProfile.getSysUserId() == null
+                || doctorProfile == null || doctorProfile.getSysUserId() == null) {
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "挂号预约失败：患者或医生尚未绑定认证主体");
+            return outPut;
+        }
+        appointment.setPatientSysUserId(patientProfile.getSysUserId());
+        appointment.setDoctorSysUserId(doctorProfile.getSysUserId());
 
         Hospital hospital = resolveHospital(appointment.getHospitalId(), appointment.getHospitalName());
         if (hospital == null) {
@@ -706,7 +762,7 @@ public class BlockServiceImpl implements IBlockService {
         appointment.setDepartmentId(department.getId());
         appointment.setDepartment(department.getDepartmentName());
         appointment.setStatus(Appointments.STATUS_SCHEDULED);
-        appointment.setCreateBy(profile.getRealName());
+        appointment.setCreateBy(actor.getRealName());
 
         // 链上存证尽力而为；本地库是业务事实来源
         try {
@@ -915,13 +971,13 @@ public class BlockServiceImpl implements IBlockService {
 
     @Override
     public List<Object> getAppointmentsList() {
-        MedicalUserProfile profile = identityService.currentProfile();
-        String role = profile.getMedicalRole();
+        MedicalActor actor = actorResolver.current();
+        String role = actor.getMedicalRole();
         List<Appointments> rows;
         if (MedicalAccessPolicy.ROLE_PATIENT.equals(role)) {
-            rows = appointmentsMapper.selectAppointmentsByPatientId(profile.getInfoId());
+            rows = appointmentsMapper.selectAppointmentsByPatientSysUserId(actor.getSysUserId());
         } else if (MedicalAccessPolicy.ROLE_DOCTOR.equals(role)) {
-            rows = appointmentsMapper.selectAppointmentsByDoctorId(profile.getInfoId());
+            rows = appointmentsMapper.selectAppointmentsByDoctorSysUserId(actor.getSysUserId());
         } else {
             // 管理员默认不读就诊正文（Q4 最小权限），只提供统计与元数据
             rows = Collections.emptyList();
@@ -943,17 +999,17 @@ public class BlockServiceImpl implements IBlockService {
             denied.put("msg", action + "失败：预约不存在");
             return denied;
         }
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         boolean allowed;
         if ("查看预约".equals(action)) {
-            allowed = MedicalAccessPolicy.canViewAppointment(profile.getMedicalRole(), profile.getInfoId(),
-                    existing.getPatientId(), existing.getDoctorId());
+            allowed = MedicalAccessPolicy.canViewAppointment(actor.getMedicalRole(), actor.getSysUserId(),
+                    existing.getPatientSysUserId(), existing.getDoctorSysUserId());
         } else {
-            allowed = MedicalAccessPolicy.canManageAppointment(profile.getMedicalRole(), profile.getInfoId(),
-                    existing.getPatientId(), existing.getDoctorId());
+            allowed = MedicalAccessPolicy.canManageAppointment(actor.getMedicalRole(), actor.getSysUserId(),
+                    existing.getPatientSysUserId(), existing.getDoctorSysUserId());
         }
         if (!allowed) {
-            auditService.accessDenied(profile.getMedicalRole(), profile.getRealName(), "appointment:" + existing.getId());
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "appointment:" + existing.getId());
             JSONObject denied = new JSONObject();
             denied.put("code", CODE_FORBIDDEN);
             denied.put("msg", "无权操作该预约");
@@ -989,15 +1045,15 @@ public class BlockServiceImpl implements IBlockService {
     @Transactional(rollbackFor = Exception.class)
     public JSONObject createMedicalRecord(MedicalRecord medicalRecord) {
         JSONObject outPut = new JSONObject();
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         if (medicalRecord == null) {
             outPut.put("code", CODE_BAD_REQUEST);
             outPut.put("msg", "病历添加失败：参数为空");
             return outPut;
         }
-        if (!MedicalAccessPolicy.canCreateMedicalRecord(profile.getMedicalRole(), profile.getInfoId(),
-                profile.getInfoId())) {
-            auditService.accessDenied(profile.getMedicalRole(), profile.getRealName(), "record:create");
+        if (!MedicalAccessPolicy.canCreateMedicalRecord(actor.getMedicalRole(), actor.getSysUserId(),
+                actor.getSysUserId())) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:create");
             outPut.put("code", CODE_FORBIDDEN);
             outPut.put("msg", "只有医生可以书写病历");
             return outPut;
@@ -1013,8 +1069,8 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("msg", "病历添加失败：预约不存在");
             return outPut;
         }
-        if (!MedicalAccessPolicy.sameId(profile.getInfoId(), appointment.getDoctorId())) {
-            auditService.accessDenied(profile.getMedicalRole(), profile.getRealName(),
+        if (!MedicalAccessPolicy.sameId(actor.getSysUserId(), appointment.getDoctorSysUserId())) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(),
                     "appointment:" + appointment.getId());
             outPut.put("code", CODE_FORBIDDEN);
             outPut.put("msg", "病历添加失败：只能为自己名下的预约书写病历");
@@ -1035,6 +1091,8 @@ public class BlockServiceImpl implements IBlockService {
         medicalRecord.setId(null);
         medicalRecord.setPatientId(appointment.getPatientId());
         medicalRecord.setDoctorId(appointment.getDoctorId());
+        medicalRecord.setPatientSysUserId(appointment.getPatientSysUserId());
+        medicalRecord.setDoctorSysUserId(appointment.getDoctorSysUserId());
         medicalRecord.setHospitalId(appointment.getHospitalId());
         medicalRecord.setDepartmentId(appointment.getDepartmentId());
         medicalRecord.setPatientName(appointment.getPatientName());
@@ -1044,8 +1102,8 @@ public class BlockServiceImpl implements IBlockService {
         medicalRecord.setStatus(MedicalRecord.STATUS_DRAFT);
         medicalRecord.setVersionNo(1);
         medicalRecord.setContentHash(null);
-        medicalRecord.setCreateBy(profile.getRealName());
-        medicalRecord.setUpdateBy(profile.getRealName());
+        medicalRecord.setCreateBy(actor.getRealName());
+        medicalRecord.setUpdateBy(actor.getRealName());
         medicalRecord.setCreatedAt(new java.sql.Timestamp(System.currentTimeMillis()));
 
         try {
@@ -1063,7 +1121,7 @@ public class BlockServiceImpl implements IBlockService {
             log.warn("病历链上存证失败（本地已写入）: {}", e.getMessage());
         }
         medicalRecordMapper.insertMedicalRecord(medicalRecord);
-        writeVersion(medicalRecord, MedicalRecordVersion.CHANGE_CREATE, profile.getInfoId());
+        writeVersion(medicalRecord, MedicalRecordVersion.CHANGE_CREATE, actor.getInfoId());
         outPut.put("msg", "病历添加成功");
         outPut.put("code", CODE_OK);
         outPut.put("recordId", medicalRecord.getId());
@@ -1085,7 +1143,7 @@ public class BlockServiceImpl implements IBlockService {
         if (denied != null) {
             return denied;
         }
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         int nextVersion = (existing.getVersionNo() == null ? 1 : existing.getVersionNo()) + 1;
         try {
             MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
@@ -1103,7 +1161,7 @@ public class BlockServiceImpl implements IBlockService {
         update.setPastMedicalHistory(medicalRecord.getPastMedicalHistory());
         update.setCurrentMedicalHistory(medicalRecord.getCurrentMedicalHistory());
         update.setVersionNo(nextVersion);
-        update.setUpdateBy(profile.getRealName());
+        update.setUpdateBy(actor.getRealName());
         medicalRecordMapper.updateMedicalRecord(update);
 
         // 版本快照取「本次写入后的完整内容」
@@ -1117,7 +1175,7 @@ public class BlockServiceImpl implements IBlockService {
             existing.setCurrentMedicalHistory(medicalRecord.getCurrentMedicalHistory());
         }
         existing.setVersionNo(nextVersion);
-        writeVersion(existing, MedicalRecordVersion.CHANGE_UPDATE, profile.getInfoId());
+        writeVersion(existing, MedicalRecordVersion.CHANGE_UPDATE, actor.getInfoId());
         outPut.put("msg", "病历信息更新成功");
         outPut.put("code", CODE_OK);
         outPut.put("versionNo", nextVersion);
@@ -1143,13 +1201,13 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("code", CODE_BAD_REQUEST);
             return outPut;
         }
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         int nextVersion = (existing.getVersionNo() == null ? 1 : existing.getVersionNo()) + 1;
         medicalRecordMapper.updateStatus(recordId.longValue(), MedicalRecord.STATUS_COMPLETED, nextVersion,
-                null, profile.getRealName());
+                null, actor.getRealName());
         existing.setStatus(MedicalRecord.STATUS_COMPLETED);
         existing.setVersionNo(nextVersion);
-        writeVersion(existing, MedicalRecordVersion.CHANGE_COMPLETE, profile.getInfoId());
+        writeVersion(existing, MedicalRecordVersion.CHANGE_COMPLETE, actor.getInfoId());
         outPut.put("msg", "病历信息已完成");
         outPut.put("code", CODE_OK);
         outPut.put("status", MedicalRecord.STATUS_COMPLETED);
@@ -1172,13 +1230,13 @@ public class BlockServiceImpl implements IBlockService {
             log.warn("删除病历链上存证失败（本地仍作废留痕）: id={}", recordId, e);
         }
         // T2 起不物理删除：作废也留版本轨迹，避免「删掉就查无此事」
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         int nextVersion = (existing.getVersionNo() == null ? 1 : existing.getVersionNo()) + 1;
         medicalRecordMapper.updateStatus(recordId.longValue(), MedicalRecord.STATUS_VOID, nextVersion,
-                null, profile.getRealName());
+                null, actor.getRealName());
         existing.setStatus(MedicalRecord.STATUS_VOID);
         existing.setVersionNo(nextVersion);
-        writeVersion(existing, MedicalRecordVersion.CHANGE_VOID, profile.getInfoId());
+        writeVersion(existing, MedicalRecordVersion.CHANGE_VOID, actor.getInfoId());
         outPut.put("msg", "病历信息已作废（保留版本轨迹）");
         outPut.put("code", CODE_OK);
         return outPut;
@@ -1186,21 +1244,21 @@ public class BlockServiceImpl implements IBlockService {
 
     @Override
     public List<JSONObject> getMedicalRecordList() {
-        MedicalUserProfile profile = identityService.currentProfile();
-        String role = profile.getMedicalRole();
+        MedicalActor actor = actorResolver.current();
+        String role = actor.getMedicalRole();
         List<MedicalRecord> rows;
         if (MedicalAccessPolicy.ROLE_PATIENT.equals(role)) {
-            rows = medicalRecordMapper.selectByPatientId(profile.getInfoId());
+            rows = medicalRecordMapper.selectByPatientSysUserId(actor.getSysUserId());
         } else if (MedicalAccessPolicy.ROLE_DOCTOR.equals(role)) {
             // 医生默认看自己主治的病历；被患者显式授权的病历也在列表里（只读）
             Map<Long, MedicalRecord> merged = new LinkedHashMap<>();
-            List<MedicalRecord> own = medicalRecordMapper.selectByDoctorId(profile.getInfoId());
+            List<MedicalRecord> own = medicalRecordMapper.selectByDoctorSysUserId(actor.getSysUserId());
             if (own != null) {
                 for (MedicalRecord row : own) {
                     merged.put(row.getId(), row);
                 }
             }
-            List<MedicalRecord> authorized = medicalRecordMapper.selectAuthorizedByDoctorId(profile.getInfoId());
+            List<MedicalRecord> authorized = medicalRecordMapper.selectAuthorizedByDoctorId(actor.getInfoId());
             if (authorized != null) {
                 for (MedicalRecord row : authorized) {
                     merged.putIfAbsent(row.getId(), row);
@@ -1216,7 +1274,7 @@ public class BlockServiceImpl implements IBlockService {
                 if (MedicalRecord.STATUS_VOID.equals(row.getStatus())) {
                     continue;
                 }
-                outPut.add(medicalRecordToJson(row, profile));
+                outPut.add(medicalRecordToJson(row, actor));
             }
         }
         return outPut;
@@ -1237,18 +1295,18 @@ public class BlockServiceImpl implements IBlockService {
             voided.put("msg", "病历已作废，不再提供内容");
             return voided;
         }
-        MedicalUserProfile profile = identityService.currentProfile();
-        boolean authorized = authorizationMapper.selectActive(existing.getId(), profile.getInfoId()) != null;
-        if (!MedicalAccessPolicy.canViewMedicalRecord(profile.getMedicalRole(), profile.getInfoId(),
-                existing.getPatientId(), existing.getDoctorId(), authorized)) {
-            auditService.accessDenied(profile.getMedicalRole(), profile.getRealName(), "record:" + recordId);
+        MedicalActor actor = actorResolver.current();
+        boolean authorized = authorizationMapper.selectActive(existing.getId(), actor.getInfoId()) != null;
+        if (!MedicalAccessPolicy.canViewMedicalRecord(actor.getMedicalRole(), actor.getSysUserId(),
+                existing.getPatientSysUserId(), existing.getDoctorSysUserId(), authorized)) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:" + recordId);
             JSONObject denied = new JSONObject();
             denied.put("code", CODE_FORBIDDEN);
             denied.put("msg", "无权查看该病历");
             return denied;
         }
-        auditService.sensitiveView(profile.getMedicalRole(), profile.getRealName(), "record:" + recordId);
-        return medicalRecordToJson(existing, profile);
+        auditService.sensitiveView(actor.getMedicalRole(), actor.getRealName(), "record:" + recordId);
+        return medicalRecordToJson(existing, actor);
     }
 
     private JSONObject requireMedicalRecordWrite(MedicalRecord existing) {
@@ -1258,10 +1316,10 @@ public class BlockServiceImpl implements IBlockService {
             denied.put("msg", "病历不存在");
             return denied;
         }
-        MedicalUserProfile profile = identityService.currentProfile();
-        if (!MedicalAccessPolicy.canWriteMedicalRecord(profile.getMedicalRole(), profile.getInfoId(),
-                existing.getDoctorId(), existing.getStatus())) {
-            auditService.accessDenied(profile.getMedicalRole(), profile.getRealName(), "record:" + existing.getId());
+        MedicalActor actor = actorResolver.current();
+        if (!MedicalAccessPolicy.canWriteMedicalRecord(actor.getMedicalRole(), actor.getSysUserId(),
+                existing.getDoctorSysUserId(), existing.getStatus())) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:" + existing.getId());
             JSONObject denied = new JSONObject();
             denied.put("code", CODE_FORBIDDEN);
             denied.put("msg", "只有该病历的主治医生可以修改，且仅限草稿状态");
@@ -1270,7 +1328,7 @@ public class BlockServiceImpl implements IBlockService {
         return null;
     }
 
-    private JSONObject medicalRecordToJson(MedicalRecord row, MedicalUserProfile profile) {
+    private JSONObject medicalRecordToJson(MedicalRecord row, MedicalActor actor) {
         JSONObject json = new JSONObject();
         json.put("code", CODE_OK);
         json.put("recordId", row.getId());
@@ -1309,12 +1367,12 @@ public class BlockServiceImpl implements IBlockService {
         json.put("isFilled", !MedicalRecord.STATUS_DRAFT.equals(row.getStatus())
                 && !MedicalRecord.STATUS_VOID.equals(row.getStatus()));
         // 是否可写：只有主治医生本人且仍是草稿。患者/被授权医生即使能看也只读。
-        json.put("canEdit", MedicalAccessPolicy.canWriteMedicalRecord(profile.getMedicalRole(), profile.getInfoId(),
-                row.getDoctorId(), row.getStatus()));
+        json.put("canEdit", MedicalAccessPolicy.canWriteMedicalRecord(actor.getMedicalRole(), actor.getSysUserId(),
+                row.getDoctorSysUserId(), row.getStatus()));
         // T3：签署/存证的动作权限同样只认「主治医生本人 + 状态」，由后端算好给前端，
         // 避免前端各自复制一份状态机（复制出来的那份迟早和后端不一致）。
-        boolean ownerDoctor = MedicalAccessPolicy.ROLE_DOCTOR.equals(profile.getMedicalRole())
-                && MedicalAccessPolicy.sameId(profile.getInfoId(), row.getDoctorId());
+        boolean ownerDoctor = MedicalAccessPolicy.ROLE_DOCTOR.equals(actor.getMedicalRole())
+                && MedicalAccessPolicy.sameId(actor.getSysUserId(), row.getDoctorSysUserId());
         String evidenceStatus = json.getString("evidenceStatus");
         json.put("canSign", ownerDoctor && (MedicalRecord.STATUS_COMPLETED.equals(row.getStatus())
                 || MedicalRecord.STATUS_SIGNED.equals(row.getStatus())));
@@ -1429,11 +1487,11 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("msg", "医院已存在：" + name);
             return outPut;
         }
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         hospital.setId(null);
         hospital.setHospitalName(name);
         hospital.setStatus(StringUtils.isBlank(hospital.getStatus()) ? "0" : hospital.getStatus());
-        hospital.setCreateBy(profile.getRealName());
+        hospital.setCreateBy(actor.getRealName());
         hospitalMapper.insertHospital(hospital);
         outPut.put("code", CODE_OK);
         outPut.put("msg", "医院已创建");
@@ -1465,11 +1523,11 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("msg", "该医院下已存在科室：" + name);
             return outPut;
         }
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         department.setId(null);
         department.setDepartmentName(name);
         department.setStatus(StringUtils.isBlank(department.getStatus()) ? "0" : department.getStatus());
-        department.setCreateBy(profile.getRealName());
+        department.setCreateBy(actor.getRealName());
         departmentMapper.insertDepartment(department);
         outPut.put("code", CODE_OK);
         outPut.put("msg", "科室已创建");
@@ -1511,7 +1569,7 @@ public class BlockServiceImpl implements IBlockService {
                 return outPut;
             }
         }
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         // 只挑编辑范围内的字段：启停走 changeHospitalStatus，避免一个接口两种语义
         Hospital update = new Hospital();
         update.setId(existing.getId());
@@ -1522,9 +1580,9 @@ public class BlockServiceImpl implements IBlockService {
         if (hospital.getSortNo() != null) {
             update.setSortNo(hospital.getSortNo());
         }
-        update.setUpdateBy(profile.getRealName());
+        update.setUpdateBy(actor.getRealName());
         hospitalMapper.updateHospital(update);
-        auditService.adminWrite(profile.getMedicalRole(), profile.getRealName(),
+        auditService.adminWrite(actor.getMedicalRole(), actor.getRealName(),
                 "UPDATE_HOSPITAL", "hospital:" + existing.getId());
         outPut.put("code", CODE_OK);
         outPut.put("msg", "医院已更新");
@@ -1560,7 +1618,7 @@ public class BlockServiceImpl implements IBlockService {
                 return outPut;
             }
         }
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         Department update = new Department();
         update.setId(existing.getId());
         update.setDepartmentName(name);
@@ -1570,9 +1628,9 @@ public class BlockServiceImpl implements IBlockService {
         if (department.getSortNo() != null) {
             update.setSortNo(department.getSortNo());
         }
-        update.setUpdateBy(profile.getRealName());
+        update.setUpdateBy(actor.getRealName());
         departmentMapper.updateDepartment(update);
-        auditService.adminWrite(profile.getMedicalRole(), profile.getRealName(),
+        auditService.adminWrite(actor.getMedicalRole(), actor.getRealName(),
                 "UPDATE_DEPARTMENT", "department:" + existing.getId());
         outPut.put("code", CODE_OK);
         outPut.put("msg", "科室已更新");
@@ -1611,14 +1669,14 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("hospitalId", existing.getId());
             return outPut;
         }
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         Hospital update = new Hospital();
         update.setId(existing.getId());
         update.setStatus(target);
-        update.setUpdateBy(profile.getRealName());
+        update.setUpdateBy(actor.getRealName());
         hospitalMapper.updateHospital(update);
         boolean disabled = DICTIONARY_STATUS_DISABLED.equals(target);
-        auditService.adminWrite(profile.getMedicalRole(), profile.getRealName(),
+        auditService.adminWrite(actor.getMedicalRole(), actor.getRealName(),
                 disabled ? "DISABLE_HOSPITAL" : "ENABLE_HOSPITAL", "hospital:" + existing.getId());
         outPut.put("code", CODE_OK);
         outPut.put("msg", disabled ? "医院已停用" : "医院已启用");
@@ -1657,14 +1715,14 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("departmentId", existing.getId());
             return outPut;
         }
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         Department update = new Department();
         update.setId(existing.getId());
         update.setStatus(target);
-        update.setUpdateBy(profile.getRealName());
+        update.setUpdateBy(actor.getRealName());
         departmentMapper.updateDepartment(update);
         boolean disabled = DICTIONARY_STATUS_DISABLED.equals(target);
-        auditService.adminWrite(profile.getMedicalRole(), profile.getRealName(),
+        auditService.adminWrite(actor.getMedicalRole(), actor.getRealName(),
                 disabled ? "DISABLE_DEPARTMENT" : "ENABLE_DEPARTMENT", "department:" + existing.getId());
         outPut.put("code", CODE_OK);
         outPut.put("msg", disabled ? "科室已停用" : "科室已启用");
@@ -1733,9 +1791,9 @@ public class BlockServiceImpl implements IBlockService {
     }
 
     private JSONObject requireAdmin(String action) {
-        MedicalUserProfile profile = identityService.currentProfile();
-        if (!MedicalAccessPolicy.ROLE_ADMIN.equals(profile.getMedicalRole())) {
-            auditService.accessDenied(profile.getMedicalRole(), profile.getRealName(), action);
+        MedicalActor actor = actorResolver.current();
+        if (!MedicalAccessPolicy.ROLE_ADMIN.equals(actor.getMedicalRole())) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), action);
             JSONObject denied = new JSONObject();
             denied.put("code", CODE_FORBIDDEN);
             denied.put("msg", "仅管理员可执行该操作");
@@ -1758,10 +1816,10 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("msg", "病历不存在");
             return outPut;
         }
-        MedicalUserProfile profile = identityService.currentProfile();
-        if (!MedicalAccessPolicy.canGrantAuthorization(profile.getMedicalRole(), profile.getInfoId(),
-                record.getPatientId())) {
-            auditService.accessDenied(profile.getMedicalRole(), profile.getRealName(), "record:" + recordId);
+        MedicalActor actor = actorResolver.current();
+        if (!MedicalAccessPolicy.canGrantAuthorization(actor.getMedicalRole(), actor.getSysUserId(),
+                record.getPatientSysUserId())) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:" + recordId);
             outPut.put("code", CODE_FORBIDDEN);
             outPut.put("msg", "只有该病历的患者本人可以授权");
             return outPut;
@@ -1795,7 +1853,7 @@ public class BlockServiceImpl implements IBlockService {
         if (existing != null) {
             // 重复授权幂等：重新置为 ACTIVE 并刷新有效期
             existing.setStatus(MedicalRecordAuthorization.STATUS_ACTIVE);
-            existing.setGrantedBy(profile.getInfoId());
+            existing.setGrantedBy(actor.getInfoId());
             existing.setGrantedAt(new Date(now));
             existing.setExpiresAt(expiresAt);
             existing.setRevokedAt(null);
@@ -1806,7 +1864,7 @@ public class BlockServiceImpl implements IBlockService {
             authorization.setRecordId(recordId);
             authorization.setPatientId(record.getPatientId());
             authorization.setDoctorId(doctorId);
-            authorization.setGrantedBy(profile.getInfoId());
+            authorization.setGrantedBy(actor.getInfoId());
             authorization.setGrantedAt(new Date(now));
             authorization.setExpiresAt(expiresAt);
             authorization.setStatus(MedicalRecordAuthorization.STATUS_ACTIVE);
@@ -1814,7 +1872,7 @@ public class BlockServiceImpl implements IBlockService {
             authorizationMapper.insertAuthorization(authorization);
             existing = authorization;
         }
-        auditService.sensitiveView(profile.getMedicalRole(), profile.getRealName(),
+        auditService.sensitiveView(actor.getMedicalRole(), actor.getRealName(),
                 "grant:" + recordId + "->" + doctorId);
         outPut.put("code", CODE_OK);
         outPut.put("msg", "已授权该医生查看本次病历");
@@ -1833,10 +1891,10 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("msg", "病历不存在");
             return outPut;
         }
-        MedicalUserProfile profile = identityService.currentProfile();
-        if (!MedicalAccessPolicy.canRevokeAuthorization(profile.getMedicalRole(), profile.getInfoId(),
-                record.getPatientId())) {
-            auditService.accessDenied(profile.getMedicalRole(), profile.getRealName(), "record:" + recordId);
+        MedicalActor actor = actorResolver.current();
+        if (!MedicalAccessPolicy.canRevokeAuthorization(actor.getMedicalRole(), actor.getSysUserId(),
+                record.getPatientSysUserId())) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:" + recordId);
             outPut.put("code", CODE_FORBIDDEN);
             outPut.put("msg", "只有该病历的患者本人可以撤销授权");
             return outPut;
@@ -1947,7 +2005,7 @@ public class BlockServiceImpl implements IBlockService {
         if (denied != null) {
             return outPut;
         }
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         List<MedicalRecord> rows = medicalRecordMapper.selectMetadataForAdmin();
         if (rows == null) {
             return outPut;
@@ -1978,7 +2036,7 @@ public class BlockServiceImpl implements IBlockService {
             json.put("updateTime", row.getUpdatedAt() == null ? null : row.getUpdatedAt().getTime());
             outPut.add(json);
         }
-        auditService.sensitiveView(profile.getMedicalRole(), profile.getRealName(), "medical-record-metadata");
+        auditService.sensitiveView(actor.getMedicalRole(), actor.getRealName(), "medical-record-metadata");
         return outPut;
     }
 
@@ -2108,14 +2166,14 @@ public class BlockServiceImpl implements IBlockService {
 
     /** 病历查看权限（含显式授权），返回 null 表示有权查看 */
     private JSONObject recordViewDenied(MedicalRecord record) {
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         boolean authorized = record.getId() != null
-                && authorizationMapper.selectActive(record.getId(), profile.getInfoId()) != null;
-        if (MedicalAccessPolicy.canViewMedicalRecord(profile.getMedicalRole(), profile.getInfoId(),
-                record.getPatientId(), record.getDoctorId(), authorized)) {
+                && authorizationMapper.selectActive(record.getId(), actor.getInfoId()) != null;
+        if (MedicalAccessPolicy.canViewMedicalRecord(actor.getMedicalRole(), actor.getSysUserId(),
+                record.getPatientSysUserId(), record.getDoctorSysUserId(), authorized)) {
             return null;
         }
-        auditService.accessDenied(profile.getMedicalRole(), profile.getRealName(), "record:" + record.getId());
+        auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:" + record.getId());
         JSONObject denied = new JSONObject();
         denied.put("code", CODE_FORBIDDEN);
         denied.put("msg", "无权查看该病历");
@@ -2129,15 +2187,15 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public Map<String, Object> getAll() {
         Map<String, Object> response = new HashMap<>();
-        MedicalUserProfile profile = identityService.currentProfile();
+        MedicalActor actor = actorResolver.current();
         int appointments;
         int records;
-        if (MedicalAccessPolicy.ROLE_PATIENT.equals(profile.getMedicalRole())) {
-            appointments = sizeOf(appointmentsMapper.selectAppointmentsByPatientId(profile.getInfoId()));
-            records = sizeOf(medicalRecordMapper.selectByPatientId(profile.getInfoId()));
-        } else if (MedicalAccessPolicy.ROLE_DOCTOR.equals(profile.getMedicalRole())) {
-            appointments = sizeOf(appointmentsMapper.selectAppointmentsByDoctorId(profile.getInfoId()));
-            records = sizeOf(medicalRecordMapper.selectByDoctorId(profile.getInfoId()));
+        if (MedicalAccessPolicy.ROLE_PATIENT.equals(actor.getMedicalRole())) {
+            appointments = sizeOf(appointmentsMapper.selectAppointmentsByPatientSysUserId(actor.getSysUserId()));
+            records = sizeOf(medicalRecordMapper.selectByPatientSysUserId(actor.getSysUserId()));
+        } else if (MedicalAccessPolicy.ROLE_DOCTOR.equals(actor.getMedicalRole())) {
+            appointments = sizeOf(appointmentsMapper.selectAppointmentsByDoctorSysUserId(actor.getSysUserId()));
+            records = sizeOf(medicalRecordMapper.selectByDoctorSysUserId(actor.getSysUserId()));
         } else {
             // 管理员只看全局计数（元数据），不把病历正文加载进内存
             appointments = appointmentsMapper.countAll();
