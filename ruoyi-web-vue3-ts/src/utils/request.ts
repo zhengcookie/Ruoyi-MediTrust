@@ -121,14 +121,33 @@ export class Service {
     // 响应拦截器
     this.instance.interceptors.response.use(
       (res) => {
-        // 未设置状态码则默认成功状态
-        const code = res.data.code || 200;
-        // 获取错误信息
-        const msg = errorCode[code] || res.data.msg || errorCode["default"];
         // 二进制数据则直接返回
         if (res.request.responseType === "blob" || res.request.responseType === "arraybuffer") {
           return res.data;
         }
+
+        const body = res.data;
+        // 字符串/原始文本通常意味着 JSON 解析失败或服务端返回了畸形响应（如双 JSON 粘连）。
+        // 不能默认当成功对象放行，否则调用方会把字符串当业务对象使用并白屏。
+        if (typeof body === "string") {
+          const preview = body.slice(0, 120);
+          const message = "系统接口返回了无法解析的响应";
+          console.error("[response] unexpected string payload:", preview);
+          ElMessage({ message, type: "error" });
+          return Promise.reject(new Error(message));
+        }
+        if (body === null || typeof body !== "object") {
+          const message = "系统接口返回了无效响应";
+          console.error("[response] unexpected payload type:", typeof body);
+          ElMessage({ message, type: "error" });
+          return Promise.reject(new Error(message));
+        }
+
+        const payload = body as Record<string, unknown>;
+        // 未设置状态码则默认成功状态（兼容直接返回数组/无 code 包装的对象）
+        const code = typeof payload.code === "number" ? payload.code : 200;
+        // 获取错误信息
+        const msg = (errorCode as Record<string | number, string>)[code] || (typeof payload.msg === "string" ? payload.msg : undefined) || errorCode["default"];
         if (code === 401) {
           // 注释掉或移除登录状态过期的弹窗
           /*
@@ -170,7 +189,7 @@ export class Service {
           ElNotification.error({ title: msg });
           return Promise.reject("error");
         } else {
-          return res.data;
+          return body;
         }
       },
       (error) => {
@@ -207,16 +226,10 @@ export class Service {
    * @param config
    * @returns Promise
    */
-  public requestT<T = unknown>(config: AxiosRequestConfig): Promise<ResponseData & T> {
-    try {
-      // axios 1.20 起 instance.request 的返回泛型变成 AxiosResponseResult<…> 包装；
-      // 本实例的响应拦截器已经 return response.data，运行时拿到的就是 ResponseData，
-      // 所以这里按既有约定断言回原类型（不是新引入的 any 逃逸）。
-      return this.instance.request(config) as unknown as Promise<ResponseData & T>;
-    } catch (error) {
-      console.error("请求出错:", error);
-      return Promise.reject(error);
-    }
+  public requestT<T = unknown>(config: AxiosRequestConfig): Promise<T> {
+    // 响应拦截器已把 AxiosResponse 解包并校验为对象后返回 body。
+    // 使用单次断言表达“拦截器解包后的运行时契约”，避免 as unknown as 双重断言掩盖无效 payload。
+    return this.instance.request<unknown, T>(config);
   }
 
   /**
@@ -225,13 +238,8 @@ export class Service {
    * @returns Promise
    */
   public request<T = unknown>(config: AxiosRequestConfig): Promise<ResponseData<T>> {
-    try {
-      // 同上：拦截器已把 AxiosResponse 解包成 data。
-      return this.instance.request(config) as unknown as Promise<ResponseData<T>>;
-    } catch (error) {
-      console.error("请求出错:", error);
-      return Promise.reject(error);
-    }
+    // 同上：拦截器已把 AxiosResponse 解包成 data，并拒绝字符串/无效 payload。
+    return this.instance.request<unknown, ResponseData<T>>(config);
   }
 
   /**

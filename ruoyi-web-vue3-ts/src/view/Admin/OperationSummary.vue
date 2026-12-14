@@ -18,33 +18,33 @@
         <el-col :span="6">
           <el-card shadow="never" class="stat-card">
             <div class="stat-label">待上链（PENDING）</div>
-            <div class="stat-value">{{ summary.evidence.pending }}</div>
+            <div class="stat-value">{{ summary?.evidence?.pending ?? 0 }}</div>
           </el-card>
         </el-col>
         <el-col :span="6">
           <el-card shadow="never" class="stat-card">
             <div class="stat-label">已存证（EVIDENCED）</div>
-            <div class="stat-value success">{{ summary.evidence.evidenced }}</div>
+            <div class="stat-value success">{{ summary?.evidence?.evidenced ?? 0 }}</div>
           </el-card>
         </el-col>
         <el-col :span="6">
           <el-card shadow="never" class="stat-card">
             <div class="stat-label">失败（FAILED）</div>
-            <div class="stat-value danger">{{ summary.evidence.failed }}</div>
+            <div class="stat-value danger">{{ summary?.evidence?.failed ?? 0 }}</div>
           </el-card>
         </el-col>
         <el-col :span="6">
           <el-card shadow="never" class="stat-card">
             <div class="stat-label">存证成功率</div>
-            <div class="stat-value">{{ summary.evidence.successRate }}%</div>
+            <div class="stat-value">{{ summary?.evidence?.successRate ?? 0 }}%</div>
           </el-card>
         </el-col>
       </el-row>
 
       <el-descriptions :column="3" border class="block-gap">
-        <el-descriptions-item label="存证总数">{{ summary.evidence.total }}</el-descriptions-item>
+        <el-descriptions-item label="存证总数">{{ summary?.evidence?.total ?? 0 }}</el-descriptions-item>
         <el-descriptions-item label="最近存证时间">
-          {{ formatTime(summary.evidence.latestEvidenceTime, "seconds") }}
+          {{ formatTime(summary?.evidence?.latestEvidenceTime, "seconds") }}
         </el-descriptions-item>
         <el-descriptions-item label="链服务">{{ summary.available ? "可用" : "不可用（降级）" }}</el-descriptions-item>
       </el-descriptions>
@@ -94,8 +94,55 @@ const summary = ref<EvidenceSummary | null>(null);
 const loading = ref(false);
 const errorText = ref("");
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function toNumber(value: unknown, fallback = 0): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function normalizeStatusMap(value: unknown): Record<string, number> {
+  if (!isRecord(value)) return {};
+  const out: Record<string, number> = {};
+  for (const [key, count] of Object.entries(value)) {
+    out[key] = toNumber(count, 0);
+  }
+  return out;
+}
+
+function normalizeSummary(payload: unknown): EvidenceSummary {
+  if (!isRecord(payload)) {
+    throw new Error("运营汇总返回了无效数据");
+  }
+  const evidenceRaw = isRecord(payload.evidence) ? payload.evidence : {};
+  const operationsRaw = isRecord(payload.operations) ? payload.operations : {};
+  const usersRaw = isRecord(operationsRaw.users) ? operationsRaw.users : {};
+  return {
+    code: toNumber(payload.code, 200),
+    available: typeof payload.available === "boolean" ? payload.available : false,
+    evidence: {
+      pending: toNumber(evidenceRaw.pending),
+      evidenced: toNumber(evidenceRaw.evidenced),
+      failed: toNumber(evidenceRaw.failed),
+      total: toNumber(evidenceRaw.total),
+      successRate: toNumber(evidenceRaw.successRate),
+      latestEvidenceTime: typeof evidenceRaw.latestEvidenceTime === "number" ? evidenceRaw.latestEvidenceTime : undefined,
+    },
+    operations: {
+      users: {
+        patient: toNumber(usersRaw.patient),
+        doctor: toNumber(usersRaw.doctor),
+        admin: toNumber(usersRaw.admin),
+      },
+      appointmentStatus: normalizeStatusMap(operationsRaw.appointmentStatus),
+      medicalRecordStatus: normalizeStatusMap(operationsRaw.medicalRecordStatus),
+    },
+  };
+}
+
 const userRows = computed(() => {
-  const users = summary.value?.operations.users;
+  const users = summary.value?.operations?.users;
   return [
     { label: "患者", count: users?.patient ?? 0 },
     { label: "医生", count: users?.doctor ?? 0 },
@@ -104,11 +151,12 @@ const userRows = computed(() => {
 });
 
 function statusRows(source?: Record<string, number>) {
-  return Object.entries(source || {}).map(([status, count]) => ({ status, count }));
+  if (!source || typeof source !== "object") return [];
+  return Object.entries(source).map(([status, count]) => ({ status, count: toNumber(count, 0) }));
 }
 
-const appointmentRows = computed(() => statusRows(summary.value?.operations.appointmentStatus));
-const recordRows = computed(() => statusRows(summary.value?.operations.medicalRecordStatus));
+const appointmentRows = computed(() => statusRows(summary.value?.operations?.appointmentStatus));
+const recordRows = computed(() => statusRows(summary.value?.operations?.medicalRecordStatus));
 
 function formatTime(value?: number, unit: "seconds" | "millis" = "millis") {
   if (!value) return "—";
@@ -120,8 +168,9 @@ async function load() {
   loading.value = true;
   errorText.value = "";
   try {
-    summary.value = await getEvidenceSummary();
+    summary.value = normalizeSummary(await getEvidenceSummary());
   } catch (error) {
+    summary.value = null;
     errorText.value = describeAdminApiError(error, "运营汇总");
   } finally {
     loading.value = false;

@@ -59,6 +59,18 @@
             <artifactId>ruoyi-system</artifactId>
         </dependency>
 
+        <!-- 测试：MockMvc / MockHttpServletRequest/Response（issue #74 post-commit 回归） -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+
     </dependencies>
 
 </project>
