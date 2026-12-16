@@ -77,4 +77,39 @@ class VerificationMailServiceTest {
         doThrow(new MailSendException("boom")).when(mailSender).send(any(SimpleMailMessage.class));
         assertThrows(ServiceException.class, () -> service.sendCode("patient@example.com", "123456"));
     }
+
+    @Test
+    @DisplayName("local-demo 模式：不连接 SMTP、不真实发送，允许无邮件配置")
+    void localDemoSkipsRealSendWithoutConfig() throws Exception {
+        inject("username", "");
+        inject("password", "");
+        inject("localDemoMode", true);
+
+        service.sendCode("patient@example.com", "123456");
+
+        org.mockito.Mockito.verifyNoInteractions(mailSender);
+    }
+
+    @Test
+    @DisplayName("local-demo 模式：即使配置了 SMTP 也不真实发送")
+    void localDemoSkipsRealSendEvenWhenConfigured() throws Exception {
+        inject("localDemoMode", true);
+
+        service.sendCode("patient@example.com", "123456");
+
+        org.mockito.Mockito.verifyNoInteractions(mailSender);
+    }
+
+    @Test
+    @DisplayName("非 local-demo：未配置时仍 fail-closed")
+    void nonLocalDemoFailsClosedWhenNotConfigured() throws Exception {
+        inject("username", "");
+        inject("password", "");
+        inject("localDemoMode", false);
+
+        ServiceException e = assertThrows(ServiceException.class,
+                () -> service.sendCode("patient@example.com", "123456"));
+        assertTrue(e.getMessage().contains("MAIL_USERNAME"));
+        org.mockito.Mockito.verifyNoInteractions(mailSender);
+    }
 }

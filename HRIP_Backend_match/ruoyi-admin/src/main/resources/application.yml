@@ -164,12 +164,26 @@ xss:
   urlPatterns: /system/*,/monitor/*,/tool/*
 
 
-# 可信病历存证（T3）
+# 可信病历存证（T3）/ 本地演示底座（#83）
 meditrust:
+  demo:
+    # local-demo：离线演示模式。true 时验证码不连接 SMTP、不真实发送；
+    # 验证码是否回传给前端仍由 security.expose-verification-code 单独控制（默认不回传）。
+    local-enabled: ${MEDITRUST_LOCAL_DEMO:false}
+  security:
+    # 仅本地/演示显式开启时才把验证码回传给调用方；默认 false（fail-closed）。
+    expose-verification-code: ${MEDITRUST_EXPOSE_VERIFICATION_CODE:false}
+  startup:
+    # 启动自检：缺少必需配置/依赖时快速失败并列出缺失项。
+    fail-fast: ${MEDITRUST_STARTUP_FAIL_FAST:true}
   evidence:
     # 医生私钥加密托管的主密钥：优先用环境变量注入，勿写入仓库
     # 支持 64 位 hex / 32 字节原文 / 32 字节 base64
     sign-master-key: "${MEDITRUST_SIGN_MASTER_KEY:}"
+  record:
+    # 病历链下加密主密钥（AES-256-GCM，32 字节）；独立于签名主密钥。
+    # #83 启动自检要求 fail-fast；实际加密读写由后续票据落地。
+    key: "${MEDITRUST_RECORD_KEY:}"
 
 fisco:
   nodeList: 127.0.0.1:20200
