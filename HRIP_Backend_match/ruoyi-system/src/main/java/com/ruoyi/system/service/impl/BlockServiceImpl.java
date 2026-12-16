@@ -6,7 +6,6 @@ import com.ruoyi.common.constant.HttpStatus;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
-import com.ruoyi.system.contract.MedicalPlatform;
 import com.ruoyi.system.domain.Appointments;
 import com.ruoyi.system.domain.Department;
 import com.ruoyi.system.domain.Hospital;
@@ -128,22 +127,15 @@ public class BlockServiceImpl implements IBlockService {
     @Autowired
     @Lazy
     private CryptoKeyPair cryptoKeyPair;
-    @Value("${fisco.contractAddress.asset}")
-    private String contractAddress;
-
-    // ------------------------------------------------------------------
-    // 注册 / 登录 / 验证码 / 改密
-    // ------------------------------------------------------------------
-
     @Override
     public JSONObject register(Info info, String code) {
         JSONObject outPut = new JSONObject();
-        // 自注册只允许患者/医生：管理员角色不能通过公开接口获得，否则任何人可自封超管
+        // 全站禁止再创建管理员：管理员由运维按 ADR-0001 发放，任何人都不可封装。
         if (info != null && info.getUserType() != null
                 && info.getUserType().intValue() == USER_TYPE_ADMIN) {
-            auditService.accessDenied("anonymous", "register-admin", "拒绝自注册管理员");
+            auditService.accessDenied("anonymous", "register-admin", "拒绝公开注册管理员");
             outPut.put("code", CODE_FORBIDDEN);
-            outPut.put("msg", "不允许注册管理员账号");
+            outPut.put("msg", "禁止公开注册管理员账号");
             return outPut;
         }
         if (info == null || info.getUserType() == null
@@ -155,7 +147,7 @@ public class BlockServiceImpl implements IBlockService {
         }
         if (!isAcceptablePassword(info.getPassword())) {
             outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "密码需为 8-32 位且同时包含字母和数字");
+            outPut.put("msg", "密码需为 8-32 位且同时包含字母、数字");
             return outPut;
         }
         if (StringUtils.isBlank(info.getEmail())) {
@@ -163,7 +155,7 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("msg", "邮箱不能为空");
             return outPut;
         }
-        // 注册同样必须服务端校验验证码：前端本地比对等于没有校验
+        // 注册同步保持验证码：前端必须先比对通过，后端再校验
         if (!verificationCodeService.verify(info.getEmail(), code)) {
             auditService.accessDenied("anonymous", "register", "验证码校验失败");
             outPut.put("code", CODE_BAD_REQUEST);
@@ -171,59 +163,39 @@ public class BlockServiceImpl implements IBlockService {
             return outPut;
         }
         try {
-            MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
-            // Convert UserType from String to BigInteger
-            TransactionReceipt receipt = medicalPlatform.register(
-                    info.getName(),
-                    info.getGender(),
-                    info.getAge(),
-                    info.getUserType(),
-                    info.getEmail());
-            if (receipt == null || !receipt.isStatusOK()) {
-                outPut.put("code", CODE_BAD_REQUEST);
-                outPut.put("msg", "用户创建失败! 链上存证未成功");
-                return outPut;
-            }
-            // ID 必须与链上同源：login 用链上 userId 作为 info 表主键查库，
-            // 若这里让 MySQL AUTO_INCREMENT 自己发号，两侧序号必然错位。
-            BigInteger chainUserId = resolveChainUserId(medicalPlatform, receipt, info.getName());
-            if (chainUserId == null) {
-                outPut.put("code", CODE_BAD_REQUEST);
-                outPut.put("msg", "用户创建失败! 无法获取链上用户ID");
-                return outPut;
-            }
-            info.setId(chainUserId.longValue());
-            // 落库前加密：此前明文存储，是独立的安全缺陷
+            // issue #87：旧 MedicalPlatform 退场后，新注册使用本地 info 自增 ID（DB AUTO_INCREMENT）。
+            // chain_user_id 仅作只读历史字段，不再由链上回执/事件/getUserId 发号。
             if (StringUtils.isNotBlank(info.getPassword())) {
                 info.setPassword(SecurityUtils.encryptPassword(info.getPassword()));
             }
             infoMapper.insertInfo(info);
-            // issue #61：认证主体在注册时一次性开好（provisioning），不再依赖「首次登录隐式绑定」。
-            // 失败必须回滚 info 行——否则会留下「能查到自己、却永远登录不了」的半成品账号。
+            // issue #61：验证码在注册时一次且仅一次使用（provisioning），避免绑定流程泄漏成“首次登录后绑定”。
+            // 失败必须回滚 info 行，否则会造成“本地已写入却永远登录不进”的半成品账号。
             try {
                 MedicalUserProfile profile = identityService.bindAccount(info);
                 provisionLoginAlias(profile, info);
             } catch (Exception bindEx) {
-                log.error("注册后建立医疗认证身份失败，回滚 info 行: infoId={}", info.getId(), bindEx);
+                log.error("注册绑定医身验证失败，回滚 info 行: infoId={}", info.getId(), bindEx);
                 try {
                     infoMapper.deleteInfoById(info.getId());
                 } catch (Exception rollbackEx) {
                     log.error("回滚 info 行失败，需人工核对: infoId={}", info.getId(), rollbackEx);
                 }
                 outPut.put("code", CODE_BAD_REQUEST);
-                outPut.put("msg", "用户创建失败：认证身份初始化失败，请稍后重试");
+                outPut.put("msg", "用户注册失败：身份绑定未完成，请稍后重试");
                 return outPut;
             }
+            outPut.put("id", info.getId());
             outPut.put("code", CODE_OK);
-            outPut.put("msg", "用户创建成功!");
-            return outPut;
+            outPut.put("msg", "用户注册成功!");
         } catch (Exception e) {
             log.error("用户注册失败", e);
             outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "用户创建失败!");
-            return outPut;
+            outPut.put("msg", "用户注册失败!");
         }
+        return outPut;
     }
+
 
     /**
      * 写入认证定位别名（issue #61）。
@@ -253,31 +225,7 @@ public class BlockServiceImpl implements IBlockService {
         profileMapper.updateProfile(profile);
     }
 
-    /**
-     * 解析链上为本次注册分配的 userId。
-     * 优先取合约 register 返回的交易回执中的 UserRegistered 事件（userId 为 indexed 参数），
-     * 事件缺失时退回按用户名查询链上 getUserId。
-     */
-    private BigInteger resolveChainUserId(MedicalPlatform medicalPlatform, TransactionReceipt receipt, String userName) {
-        try {
-            List<MedicalPlatform.UserRegisteredEventResponse> events =
-                    medicalPlatform.getUserRegisteredEvents(receipt);
-            if (events != null && !events.isEmpty() && events.get(0).userId != null) {
-                return events.get(0).userId;
-            }
-        } catch (Exception e) {
-            // 事件解析失败不致命，下面退回按用户名查询
-            log.warn("解析 UserRegistered 事件失败，退回按用户名查询链上 ID", e);
-        }
-        try {
-            BigInteger id = medicalPlatform.getUserId(userName);
-            // 合约里查不到的账号返回 0
-            return (id == null || BigInteger.ZERO.equals(id)) ? null : id;
-        } catch (Exception e) {
-            log.warn("按用户名查询链上 ID 失败", e);
-            return null;
-        }
-    }
+
 
     /** 密码强度：长度 8-32，且字母与数字都要有（不引入额外依赖，规则集中在此一处） */
     private boolean isAcceptablePassword(String password) {
@@ -330,7 +278,6 @@ public class BlockServiceImpl implements IBlockService {
         }
         return false;
     }
-
     @Override
     public JSONObject login(String userName, BigInteger userType, String password) {
         JSONObject outPut = new JSONObject();
@@ -339,67 +286,24 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("msg", "用户名或密码错误");
             return outPut;
         }
-        // 以数据库为准校验凭据，链不可用不影响登录
+        // 以本地数据库为准校验凭据（issue #87：删除按用户名查链的回退，不再访问旧 MedicalPlatform）。
         Info dbAccount = findAccountByName(userName, userType);
-        if (dbAccount != null) {
-            if (!verifyAndUpgradePassword(dbAccount, password)) {
-                auditService.login(userName, roleOf(dbAccount), false);
-                outPut.put("code", CODE_UNAUTHORIZED);
-                outPut.put("msg", "用户名或密码错误");
-                return outPut;
-            }
-            auditService.login(userName, roleOf(dbAccount), true);
-            return fillLoginResult(outPut, dbAccount);
+        if (dbAccount == null) {
+            auditService.login(userName, userType == null ? "unknown" : String.valueOf(userType), false);
+            outPut.put("code", CODE_UNAUTHORIZED);
+            outPut.put("msg", "用户名或密码错误");
+            return outPut;
         }
-        // 历史兼容：库内没有该用户名时，退回「链上 ID → info 主键」的旧定位方式
-        return loginViaChainFallback(userName, userType, password, outPut);
+        if (!verifyAndUpgradePassword(dbAccount, password)) {
+            auditService.login(userName, roleOf(dbAccount), false);
+            outPut.put("code", CODE_UNAUTHORIZED);
+            outPut.put("msg", "用户名或密码错误");
+            return outPut;
+        }
+        auditService.login(userName, roleOf(dbAccount), true);
+        return fillLoginResult(outPut, dbAccount);
     }
 
-    private JSONObject loginViaChainFallback(String userName, BigInteger userType, String password, JSONObject outPut) {
-        try {
-            MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
-            BigInteger userId = medicalPlatform.getUserId(userName);
-            if (userId == null || BigInteger.ZERO.equals(userId)) {
-                outPut.put("code", CODE_UNAUTHORIZED);
-                outPut.put("msg", "用户名或密码错误");
-                return outPut;
-            }
-            Tuple7<BigInteger, String, String, BigInteger, BigInteger, String, String> accountInfo =
-                    medicalPlatform.users(userId);
-            Info info = infoMapper.selectInfoById(userId.longValue());
-            if (info == null) {
-                outPut.put("code", CODE_UNAUTHORIZED);
-                outPut.put("msg", "用户名或密码错误");
-                return outPut;
-            }
-            boolean passwordOk = verifyAndUpgradePassword(info, password);
-            if (info.getName().equals(userName) && passwordOk && userType != null
-                    && userType.equals(accountInfo.getValue5())) {
-                outPut.put("code", CODE_OK);
-                outPut.put("msg", "用户登录成功");
-                outPut.put("id", accountInfo.getValue1());
-                outPut.put("name", accountInfo.getValue2());
-                outPut.put("gender", accountInfo.getValue3());
-                outPut.put("age", accountInfo.getValue4());
-                outPut.put("userType", accountInfo.getValue5());
-                outPut.put("address", accountInfo.getValue6());
-                outPut.put("email", accountInfo.getValue7());
-                outPut.put("avatar", info.getAvatar());
-                auditService.login(userName, roleOf(info), true);
-                return outPut;
-            }
-            auditService.login(userName, roleOf(info), false);
-            outPut.put("code", CODE_UNAUTHORIZED);
-            outPut.put("msg", "用户名或密码错误");
-            return outPut;
-        } catch (Exception e) {
-            // 链不可用时也绝不能把 500 抛给登录页
-            log.warn("链上回退登录失败: userName={}", userName, e);
-            outPut.put("code", CODE_UNAUTHORIZED);
-            outPut.put("msg", "用户名或密码错误");
-            return outPut;
-        }
-    }
 
     private JSONObject fillLoginResult(JSONObject outPut, Info account) {
         outPut.put("code", CODE_OK);
@@ -546,7 +450,6 @@ public class BlockServiceImpl implements IBlockService {
         outPut.put("msg", "获取数据成功!");
         return outPut;
     }
-
     @Override
     public JSONObject updateInfo(Info info) {
         JSONObject outPut = new JSONObject();
@@ -562,8 +465,8 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("msg", "用户信息更新失败!");
             return outPut;
         }
-        // 白名单：只允许改展示类字段；id / name / password / userType 一律忽略，
-        // 防止通过改姓名绕过基于姓名的归属校验，或直接改角色提权。
+        // 仅允许本人修改展示类字段：id / name / password / userType 一律忽略，
+        // 防止通过接口绕过管理员手工发放，也不能直接改角色越权。
         Info update = new Info();
         update.setId(current.getId());
         update.setGender(StringUtils.isNotBlank(info.getGender()) ? info.getGender() : null);
@@ -572,20 +475,12 @@ public class BlockServiceImpl implements IBlockService {
         update.setAvatar(StringUtils.isNotBlank(info.getAvatar()) ? info.getAvatar() : null);
         infoMapper.updateInfo(update);
 
-        // 档案快照与链上信息尽力同步（链不可用不阻断资料修改）
-        try {
-            MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
-            medicalPlatform.updateUser(BigInteger.valueOf(current.getId()), current.getName(),
-                    update.getGender() != null ? update.getGender() : current.getGender(),
-                    update.getAge() != null ? update.getAge() : current.getAge(),
-                    update.getEmail() != null ? update.getEmail() : current.getEmail());
-        } catch (Exception e) {
-            log.warn("链上用户资料同步失败（本地已更新）: infoId={}", current.getId(), e);
-        }
+        // issue #87：旧 MedicalPlatform 退场，本地资料为唯一事实来源，不再同步旧链。
         outPut.put("code", CODE_OK);
         outPut.put("msg", "用户信息更新成功!");
         return outPut;
     }
+
 
     // ------------------------------------------------------------------
     // 名单
@@ -665,126 +560,89 @@ public class BlockServiceImpl implements IBlockService {
         item.put("email", account.getEmail());
         return item;
     }
-
-    // ------------------------------------------------------------------
-    // 预约
-    // ------------------------------------------------------------------
-
     @Override
-    public JSONObject createAppointment(Appointments appointment) {
+    public JSONObject createAppointment(Appointments record) {
         JSONObject outPut = new JSONObject();
         MedicalActor actor = actorResolver.current();
-        String role = actor.getMedicalRole();
-        Long currentInfoId = actor.getInfoId();
-        if (appointment == null) {
+        if (record == null) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "appointment:create");
             outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "挂号预约失败");
+            outPut.put("msg", "预约信息不能为空");
             return outPut;
         }
-        if (MedicalAccessPolicy.ROLE_ADMIN.equals(role)) {
+        if (MedicalAccessPolicy.ROLE_ADMIN.equals(actor.getMedicalRole())) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "appointment:create");
             outPut.put("code", CODE_FORBIDDEN);
             outPut.put("msg", "管理员不参与挂号");
             return outPut;
         }
-        if (MedicalAccessPolicy.ROLE_PATIENT.equals(role)) {
-            // 患者只能给自己挂号，忽略请求里的 patientId/patientName
-            appointment.setPatientId(currentInfoId);
-            appointment.setPatientName(actor.getRealName());
-        } else if (MedicalAccessPolicy.ROLE_DOCTOR.equals(role)) {
-            appointment.setDoctorId(currentInfoId);
-            appointment.setDoctorName(actor.getRealName());
+        if (!MedicalAccessPolicy.ROLE_PATIENT.equals(actor.getMedicalRole())
+                && !MedicalAccessPolicy.ROLE_DOCTOR.equals(actor.getMedicalRole())) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "appointment:create");
+            outPut.put("code", CODE_FORBIDDEN);
+            outPut.put("msg", "无权挂号");
+            return outPut;
         }
-        // 兼容旧前端：仍只传姓名时按唯一姓名解析 ID；重名必须显式给 ID
-        if (appointment.getPatientId() == null) {
-            Info patient = findUniqueAccountByName(appointment.getPatientName(), USER_TYPE_PATIENT);
-            if (patient == null) {
+        if (record.getDoctorSysUserId() == null) {
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "预约必须选择医生");
+            return outPut;
+        }
+        MedicalUserProfile doctorProfile = profileMapper.selectBySysUserId(record.getDoctorSysUserId());
+        if (doctorProfile == null || !"0".equals(doctorProfile.getStatus())) {
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "医生不存在或未激活");
+            return outPut;
+        }
+        if (doctorProfile.getInfoId() != null) {
+            Info doctorInfo = infoMapper.selectInfoById(doctorProfile.getInfoId());
+            if (doctorInfo == null || doctorInfo.getUserType() == null
+                    || doctorInfo.getUserType().intValue() != USER_TYPE_DOCTOR) {
                 outPut.put("code", CODE_BAD_REQUEST);
-                outPut.put("msg", "挂号预约失败：无法唯一确定患者，请提供 patientId");
+                outPut.put("msg", "目标账号不是医生");
                 return outPut;
             }
-            appointment.setPatientId(patient.getId());
-            appointment.setPatientName(patient.getName());
         }
-        if (appointment.getDoctorId() == null) {
-            Info doctor = findUniqueAccountByName(appointment.getDoctorName(), USER_TYPE_DOCTOR);
-            if (doctor == null) {
-                outPut.put("code", CODE_BAD_REQUEST);
-                outPut.put("msg", "挂号预约失败：无法唯一确定医生，请提供 doctorId");
-                return outPut;
-            }
-            appointment.setDoctorId(doctor.getId());
-            appointment.setDoctorName(doctor.getName());
-        }
-        Info patient = infoMapper.selectInfoById(appointment.getPatientId());
-        Info doctor = infoMapper.selectInfoById(appointment.getDoctorId());
-        if (patient == null || patient.getUserType() == null
-                || patient.getUserType().intValue() != USER_TYPE_PATIENT) {
+        Department department = record.getDepartmentId() == null ? null
+                : departmentMapper.selectById(record.getDepartmentId());
+        if (department == null || ("1".equals(department.getStatus()))) {
             outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "挂号预约失败：患者账号不存在或类型错误");
+            outPut.put("msg", "科室不存在或已停用");
             return outPut;
         }
-        if (doctor == null || doctor.getUserType() == null
-                || doctor.getUserType().intValue() != USER_TYPE_DOCTOR) {
+        Hospital hospital = department.getHospitalId() == null ? null
+                : hospitalMapper.selectById(department.getHospitalId());
+        if (hospital == null || ("1".equals(hospital.getStatus()))) {
             outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "挂号预约失败：医生账号不存在或类型错误");
+            outPut.put("msg", "医院不存在或已停用");
             return outPut;
         }
-        appointment.setPatientName(patient.getName());
-        appointment.setDoctorName(doctor.getName());
-        // issue #61：归属一律落认证主体（sys_user_id）。legacy infoId 仍需保留给展示/台账，
-        // 但两者不再假设相等——档案缺失即拒绝建档，避免写出无法判权的行。
-        MedicalUserProfile patientProfile = profileMapper.selectByInfoId(patient.getId());
-        MedicalUserProfile doctorProfile = profileMapper.selectByInfoId(doctor.getId());
-        if (patientProfile == null || patientProfile.getSysUserId() == null
-                || doctorProfile == null || doctorProfile.getSysUserId() == null) {
-            outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "挂号预约失败：患者或医生尚未绑定认证主体");
-            return outPut;
-        }
-        appointment.setPatientSysUserId(patientProfile.getSysUserId());
-        appointment.setDoctorSysUserId(doctorProfile.getSysUserId());
 
-        Hospital hospital = resolveHospital(appointment.getHospitalId(), appointment.getHospitalName());
-        if (hospital == null) {
-            outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "挂号预约失败：医院不能为空");
-            return outPut;
-        }
-        Department department = resolveDepartment(hospital.getId(), appointment.getDepartmentId(),
-                appointment.getDepartment());
-        if (department == null) {
-            outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "挂号预约失败：科室不能为空");
-            return outPut;
-        }
+        Appointments appointment = new Appointments();
+        appointment.setPatientSysUserId(actor.getSysUserId());
+        appointment.setDoctorSysUserId(doctorProfile.getSysUserId());
         appointment.setHospitalId(hospital.getId());
-        appointment.setHospitalName(hospital.getHospitalName());
         appointment.setDepartmentId(department.getId());
-        appointment.setDepartment(department.getDepartmentName());
+        appointment.setRemark(record.getRemark());
         appointment.setStatus(Appointments.STATUS_SCHEDULED);
+        appointment.setPatientName(StringUtils.isNotBlank(actor.getRealName()) ? actor.getRealName() : "患者");
+        appointment.setDoctorName(StringUtils.isNotBlank(doctorProfile.getRealName())
+                ? doctorProfile.getRealName() : "医生");
+        appointment.setHospitalName(hospital.getHospitalName());
+        appointment.setDepartment(department.getDepartmentName());
         appointment.setCreateBy(actor.getRealName());
 
-        // 链上存证尽力而为；本地库是业务事实来源
-        try {
-            MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
-            BigInteger createdAt = BigInteger.valueOf(
-                    appointment.getCreatedAt() == null ? System.currentTimeMillis() : appointment.getCreatedAt().getTime());
-            TransactionReceipt receipt = medicalPlatform.createAppointment(
-                    appointment.getPatientName(), appointment.getDoctorName(),
-                    appointment.getHospitalName(), appointment.getDepartment(),
-                    appointment.getRemark(), createdAt);
-            if (receipt == null || !receipt.isStatusOK()) {
-                log.warn("预约链上存证未成功，已写入本地库: patientId={}", appointment.getPatientId());
-            }
-        } catch (Exception e) {
-            log.warn("预约链上存证失败（本地已写入）: {}", e.getMessage());
-        }
+        // issue #87：预约以本地状态为唯一事实来源，不再写旧 MedicalPlatform。
         appointmentsMapper.insertAppointment(appointment);
+        auditService.appointmentStatus(actor.getMedicalRole(), actor.getRealName(), "CREATE",
+                "appointment:" + appointment.getId(), true);
         outPut.put("code", CODE_OK);
-        outPut.put("msg", "挂号预约成功，请前往挂号预约的科室就诊");
+        outPut.put("msg", "预约成功!");
+        outPut.put("id", appointment.getId());
         outPut.put("appointmentId", appointment.getId());
         return outPut;
     }
+
 
     /** 按姓名解析唯一账号；查不到或重名都返回 null（重名必须显式给 ID） */
     private Info findUniqueAccountByName(String name, int expectedUserType) {
@@ -855,74 +713,54 @@ public class BlockServiceImpl implements IBlockService {
                 created.getId(), hospitalId, created.getDepartmentName());
         return created;
     }
-
     @Override
-    public JSONObject updateAppointment(Appointments appointment) {
+    public JSONObject updateAppointment(Appointments record) {
         JSONObject outPut = new JSONObject();
         MedicalActor actor = actorResolver.current();
-        if (appointment == null || appointment.getId() == null) {
-            auditService.appointmentStatus(actor.getMedicalRole(), actor.getRealName(), "UPDATE", "appointment:missing", false);
+        if (record == null || record.getId() == null) {
             outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "更新失败：缺少预约 ID");
+            outPut.put("msg", "更新预约失败，缺少预约 ID");
             return outPut;
         }
-        Appointments existing = appointmentsMapper.selectAppointmentById(appointment.getId());
+        Appointments existing = appointmentsMapper.selectAppointmentById(record.getId());
         JSONObject denied = requireAppointmentAccess(existing, "更新预约");
         if (denied != null) {
-            auditService.appointmentStatus(actor.getMedicalRole(), actor.getRealName(), "UPDATE", "appointment:" + appointment.getId(), false);
             return denied;
         }
-        Appointments update = new Appointments();
-        update.setId(appointment.getId());
-        update.setRemark(appointment.getRemark());
-        update.setUpdateBy(actor.getRealName());
-        if (appointment.getHospitalId() != null || StringUtils.isNotBlank(appointment.getHospitalName())) {
-            Hospital hospital = resolveHospital(appointment.getHospitalId(), appointment.getHospitalName());
+        Appointments appointment = new Appointments();
+        appointment.setId(existing.getId());
+        appointment.setRemark(StringUtils.isNotBlank(record.getRemark()) ? record.getRemark() : existing.getRemark());
+        appointment.setStatus(StringUtils.isNotBlank(record.getStatus()) ? record.getStatus() : existing.getStatus());
+        appointment.setUpdateBy(actor.getRealName());
+        if (record.getDepartmentId() != null) {
+            Department department = departmentMapper.selectById(record.getDepartmentId());
+            if (department == null || department.getHospitalId() == null) {
+                outPut.put("code", CODE_BAD_REQUEST);
+                outPut.put("msg", "科室不存在");
+                return outPut;
+            }
+            Hospital hospital = hospitalMapper.selectById(department.getHospitalId());
             if (hospital == null) {
-                auditService.appointmentStatus(actor.getMedicalRole(), actor.getRealName(), "UPDATE", "appointment:" + appointment.getId(), false);
                 outPut.put("code", CODE_BAD_REQUEST);
-                outPut.put("msg", "更新失败：医院无法解析");
+                outPut.put("msg", "医院不存在");
                 return outPut;
             }
-            update.setHospitalId(hospital.getId());
-            update.setHospitalName(hospital.getHospitalName());
+            appointment.setHospitalId(hospital.getId());
+            appointment.setDepartmentId(department.getId());
             appointment.setHospitalName(hospital.getHospitalName());
-        }
-        if (appointment.getDepartmentId() != null || StringUtils.isNotBlank(appointment.getDepartment())) {
-            Long hospitalId = update.getHospitalId() != null ? update.getHospitalId() : existing.getHospitalId();
-            if (hospitalId == null) {
-                auditService.appointmentStatus(actor.getMedicalRole(), actor.getRealName(), "UPDATE", "appointment:" + appointment.getId(), false);
-                outPut.put("code", CODE_BAD_REQUEST);
-                outPut.put("msg", "更新失败：缺少医院");
-                return outPut;
-            }
-            Department department = resolveDepartment(hospitalId, appointment.getDepartmentId(),
-                    appointment.getDepartment());
-            if (department == null) {
-                auditService.appointmentStatus(actor.getMedicalRole(), actor.getRealName(), "UPDATE", "appointment:" + appointment.getId(), false);
-                outPut.put("code", CODE_BAD_REQUEST);
-                outPut.put("msg", "更新失败：科室无法解析");
-                return outPut;
-            }
-            update.setDepartmentId(department.getId());
-            update.setDepartment(department.getDepartmentName());
             appointment.setDepartment(department.getDepartmentName());
+        } else {
+            appointment.setHospitalId(existing.getHospitalId());
+            appointment.setDepartmentId(existing.getDepartmentId());
+            appointment.setHospitalName(existing.getHospitalName());
+            appointment.setDepartment(existing.getDepartment());
         }
-        try {
-            MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
-            medicalPlatform.updateAppointment(BigInteger.valueOf(appointment.getId()),
-                    appointment.getHospitalName(), appointment.getDepartment(), appointment.getRemark(),
-                    BigInteger.valueOf(System.currentTimeMillis()));
-        } catch (Exception e) {
-            log.warn("预约更新链上存证失败（本地已更新）: id={}", appointment.getId(), e);
-        }
-        appointmentsMapper.updateAppointment(update);
-        auditService.appointmentStatus(actor.getMedicalRole(), actor.getRealName(), "UPDATE", "appointment:" + appointment.getId(), true);
+        // issue #87：预约以本地状态为唯一事实来源，不再写旧 MedicalPlatform。
+        appointmentsMapper.updateAppointment(appointment);
         outPut.put("code", CODE_OK);
-        outPut.put("msg", "更新成功");
+        outPut.put("msg", "预约信息更新成功!");
         return outPut;
     }
-
     @Override
     public JSONObject completeAppointment(BigInteger appointmentId) {
         JSONObject outPut = new JSONObject();
@@ -934,25 +772,14 @@ public class BlockServiceImpl implements IBlockService {
                     "appointment:" + appointmentId, false);
             return denied;
         }
-        try {
-            MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
-            medicalPlatform.completeAppointment(appointmentId);
-            appointmentsMapper.updateStatus(appointmentId.longValue(), Appointments.STATUS_COMPLETED,
-                    actor.getRealName());
-            auditService.appointmentStatus(actor.getMedicalRole(), actor.getRealName(), "COMPLETE",
-                    "appointment:" + appointmentId, true);
-            outPut.put("code", CODE_OK);
-            outPut.put("msg", "完成挂号预约成功");
-        } catch (Exception e) {
-            log.warn("完成预约链上调用失败: id={}", appointmentId, e);
-            auditService.appointmentStatus(actor.getMedicalRole(), actor.getRealName(), "COMPLETE",
-                    "appointment:" + appointmentId, false);
-            outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "链上服务不可用，无法完成预约，请稍后重试");
-        }
+        // issue #87：完成只更新本地状态并写审计，不再写旧 MedicalPlatform；本地为唯一事实来源。
+        appointmentsMapper.updateStatus(appointmentId.longValue(), Appointments.STATUS_COMPLETED, actor.getRealName());
+        auditService.appointmentStatus(actor.getMedicalRole(), actor.getRealName(), "COMPLETE",
+                "appointment:" + appointmentId, true);
+        outPut.put("code", CODE_OK);
+        outPut.put("msg", "预约已完成");
         return outPut;
     }
-
     @Override
     public JSONObject deleteAppointment(BigInteger appointmentId) {
         JSONObject outPut = new JSONObject();
@@ -964,19 +791,15 @@ public class BlockServiceImpl implements IBlockService {
                     "appointment:" + appointmentId, false);
             return denied;
         }
-        try {
-            MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
-            medicalPlatform.deleteAppointment(appointmentId);
-        } catch (Exception e) {
-            log.warn("取消预约链上存证失败（本地仍取消留痕）: id={}", appointmentId, e);
-        }
+        // issue #87：软取消（保留行），仅更新本地状态并写审计；不再物理删除、不再写旧 MedicalPlatform。
         appointmentsMapper.updateStatus(appointmentId.longValue(), Appointments.STATUS_CANCELLED, actor.getRealName());
         auditService.appointmentStatus(actor.getMedicalRole(), actor.getRealName(), "CANCEL",
                 "appointment:" + appointmentId, true);
         outPut.put("code", CODE_OK);
-        outPut.put("msg", "挂号预约已取消");
+        outPut.put("msg", "预约已取消");
         return outPut;
     }
+
 
     @Override
     public JSONObject getSickAppointment(BigInteger appointmentId) {
@@ -1055,11 +878,6 @@ public class BlockServiceImpl implements IBlockService {
         json.put("isCompleted", Appointments.STATUS_COMPLETED.equals(row.getStatus()));
         return json;
     }
-
-    // ------------------------------------------------------------------
-    // 病历
-    // ------------------------------------------------------------------
-
     @Override
     @Transactional(rollbackFor = Exception.class)
     public JSONObject createMedicalRecord(MedicalRecord medicalRecord) {
@@ -1068,7 +886,7 @@ public class BlockServiceImpl implements IBlockService {
         if (medicalRecord == null) {
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "CREATE", "record:unknown", false);
             outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "病历添加失败：参数为空");
+            outPut.put("msg", "添加病历失败：病历为空");
             return outPut;
         }
         if (!MedicalAccessPolicy.canCreateMedicalRecord(actor.getMedicalRole(), actor.getSysUserId(),
@@ -1076,13 +894,13 @@ public class BlockServiceImpl implements IBlockService {
             auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:create");
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "CREATE", "record:create", false);
             outPut.put("code", CODE_FORBIDDEN);
-            outPut.put("msg", "只有医生可以书写病历");
+            outPut.put("msg", "只有医生可以创建病历");
             return outPut;
         }
         if (medicalRecord.getAppointmentId() == null) {
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "CREATE", "appointment:missing", false);
             outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "病历添加失败：必须关联一条有效预约（appointmentId）");
+            outPut.put("msg", "添加病历失败：必须绑定一个有效预约（appointmentId）");
             return outPut;
         }
         Appointments appointment = appointmentsMapper.selectAppointmentById(medicalRecord.getAppointmentId());
@@ -1090,30 +908,45 @@ public class BlockServiceImpl implements IBlockService {
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "CREATE",
                     "appointment:" + medicalRecord.getAppointmentId(), false);
             outPut.put("code", CODE_NOT_FOUND);
-            outPut.put("msg", "病历添加失败：预约不存在");
+            outPut.put("msg", "添加病历失败：预约不存在");
             return outPut;
         }
-        if (!MedicalAccessPolicy.sameId(actor.getSysUserId(), appointment.getDoctorSysUserId())) {
+        JSONObject appointmentDenied = requireAppointmentAccess(appointment, "为预约创建病历");
+        if (appointmentDenied != null) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "CREATE",
+                    "appointment:" + medicalRecord.getAppointmentId(), false);
+            return appointmentDenied;
+        }
+        if (appointment.getDoctorSysUserId() == null || !appointment.getDoctorSysUserId().equals(actor.getSysUserId())) {
             auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(),
-                    "appointment:" + appointment.getId());
+                    "record:create:appointment:" + appointment.getId());
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "CREATE",
                     "appointment:" + appointment.getId(), false);
             outPut.put("code", CODE_FORBIDDEN);
-            outPut.put("msg", "病历添加失败：只能为自己名下的预约书写病历");
+            outPut.put("msg", "只能为自己名下的预约创建病历");
             return outPut;
         }
         if (Appointments.STATUS_CANCELLED.equals(appointment.getStatus())) {
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "CREATE",
                     "appointment:" + appointment.getId(), false);
             outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "病历添加失败：预约已取消");
+            outPut.put("msg", "已取消的预约不能创建病历");
             return outPut;
         }
-        if (medicalRecordMapper.selectByAppointmentId(appointment.getId()) != null) {
+        MedicalRecord existing = medicalRecordMapper.selectByAppointmentId(appointment.getId());
+        if (existing != null) {
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "CREATE",
                     "appointment:" + appointment.getId(), false);
             outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "病历添加失败：该预约已有病历");
+            outPut.put("msg", "该预约已关联病历，请勿重复创建");
+            return outPut;
+        }
+        MedicalUserProfile doctorProfile = profileMapper.selectBySysUserId(actor.getSysUserId());
+        if (doctorProfile == null || !"0".equals(doctorProfile.getStatus())) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "CREATE",
+                    "appointment:" + appointment.getId(), false);
+            outPut.put("code", CODE_FORBIDDEN);
+            outPut.put("msg", "医生身份未激活，不能创建病历");
             return outPut;
         }
 
@@ -1128,10 +961,12 @@ public class BlockServiceImpl implements IBlockService {
         medicalRecord.setDoctorId(appointment.getDoctorId());
         medicalRecord.setPatientSysUserId(appointment.getPatientSysUserId());
         medicalRecord.setDoctorSysUserId(appointment.getDoctorSysUserId());
+        medicalRecord.setAppointmentId(appointment.getId());
         medicalRecord.setHospitalId(appointment.getHospitalId());
         medicalRecord.setDepartmentId(appointment.getDepartmentId());
         medicalRecord.setPatientName(appointment.getPatientName());
-        medicalRecord.setDoctorName(appointment.getDoctorName());
+        medicalRecord.setDoctorName(StringUtils.isNotBlank(appointment.getDoctorName()) ? appointment.getDoctorName()
+                : doctorProfile.getRealName());
         medicalRecord.setHospitalName(appointment.getHospitalName());
         medicalRecord.setDepartment(appointment.getDepartment());
         medicalRecord.setTemplateVersion(resolveTemplateVersionForWrite(medicalRecord.getTemplateVersion()));
@@ -1142,20 +977,7 @@ public class BlockServiceImpl implements IBlockService {
         medicalRecord.setUpdateBy(actor.getRealName());
         medicalRecord.setCreatedAt(new java.sql.Timestamp(System.currentTimeMillis()));
 
-        try {
-            MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
-            BigInteger createdAt = BigInteger.valueOf(medicalRecord.getCreatedAt().getTime());
-            TransactionReceipt receipt = medicalPlatform.createMedicalRecord(
-                    medicalRecord.getPatientName(), medicalRecord.getDoctorName(),
-                    medicalRecord.getHospitalName(), medicalRecord.getDepartment(),
-                    medicalRecord.getRegistrationInfo(), medicalRecord.getPastMedicalHistory(),
-                    medicalRecord.getCurrentMedicalHistory(), createdAt);
-            if (receipt == null || !receipt.isStatusOK()) {
-                log.warn("病历链上存证未成功，已写入本地库: patientId={}", medicalRecord.getPatientId());
-            }
-        } catch (Exception e) {
-            log.warn("病历链上存证失败（本地已写入）: {}", e.getMessage());
-        }
+        // issue #87：病历写入不再调用旧 MedicalPlatform；本地库为业务事实来源。
         medicalRecordMapper.insertMedicalRecord(medicalRecord);
         writeVersion(medicalRecord, MedicalRecordVersion.CHANGE_CREATE, actor.getInfoId());
         auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "CREATE", "record:" + medicalRecord.getId(), true);
@@ -1165,7 +987,6 @@ public class BlockServiceImpl implements IBlockService {
         outPut.put("versionNo", medicalRecord.getVersionNo());
         return outPut;
     }
-
     @Override
     @Transactional(rollbackFor = Exception.class)
     public JSONObject updateMedicalRecord(MedicalRecord medicalRecord) {
@@ -1174,7 +995,7 @@ public class BlockServiceImpl implements IBlockService {
         if (medicalRecord == null || medicalRecord.getId() == null) {
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "UPDATE", "record:missing", false);
             outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "病历信息更新失败：缺少病历 ID");
+            outPut.put("msg", "病历信息更新失败，缺少病历 ID");
             return outPut;
         }
         MedicalRecord existing = medicalRecordMapper.selectMedicalRecordById(medicalRecord.getId());
@@ -1186,19 +1007,9 @@ public class BlockServiceImpl implements IBlockService {
         if (diagnosisError != null) {
             return diagnosisError;
         }
-        // 新写入（含修改旧 DRAFT 产生的新版本）走 v2。
+        // 新写入（含修改旧 DRAFT 产生的新版本）走 v2。issue #87：病历更新不再写旧 MedicalPlatform，本地库为唯一事实来源。
         medicalRecord.setTemplateVersion(resolveTemplateVersionForWrite(medicalRecord.getTemplateVersion()));
         int nextVersion = (existing.getVersionNo() == null ? 1 : existing.getVersionNo()) + 1;
-        try {
-            MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
-            medicalPlatform.updateMedicalRecord(BigInteger.valueOf(medicalRecord.getId()),
-                    existing.getHospitalName(), existing.getDepartment(),
-                    medicalRecord.getRegistrationInfo(), medicalRecord.getPastMedicalHistory(),
-                    medicalRecord.getCurrentMedicalHistory(),
-                    BigInteger.valueOf(System.currentTimeMillis()));
-        } catch (Exception e) {
-            log.warn("病历更新链上存证失败（本地已更新）: id={}", medicalRecord.getId(), e);
-        }
         MedicalRecord update = new MedicalRecord();
         update.setId(medicalRecord.getId());
         update.setRegistrationInfo(medicalRecord.getRegistrationInfo());
@@ -1211,8 +1022,6 @@ public class BlockServiceImpl implements IBlockService {
         update.setContentHash(null);
         update.setUpdateBy(actor.getRealName());
         medicalRecordMapper.updateMedicalRecord(update);
-
-        // 版本快照取「本次写入后的完整内容」
         if (medicalRecord.getRegistrationInfo() != null) {
             existing.setRegistrationInfo(medicalRecord.getRegistrationInfo());
         }
@@ -1238,7 +1047,6 @@ public class BlockServiceImpl implements IBlockService {
         outPut.put("versionNo", nextVersion);
         return outPut;
     }
-
     @Override
     @Transactional(rollbackFor = Exception.class)
     public JSONObject completeMedicalRecord(BigInteger recordId) {
@@ -1259,17 +1067,7 @@ public class BlockServiceImpl implements IBlockService {
         if (diagnosisError != null) {
             return diagnosisError;
         }
-        // 链上失败与本地写失败必须区分：catch 不能太宽把 DB 异常报成“链上不可用”。
-        try {
-            MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
-            medicalPlatform.completeMedicalRecord(recordId);
-        } catch (Exception e) {
-            log.warn("完成病历上链失败: id={}", recordId, e);
-            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "COMPLETE", "record:" + recordId, false);
-            outPut.put("msg", "链上服务不可用，无法完成病历，请稍后重试");
-            outPut.put("code", CODE_BAD_REQUEST);
-            return outPut;
-        }
+        // issue #87：完成只更新本地状态并写版本/审计，不再写旧 MedicalPlatform。
         // 完成是新写入动作：补齐 v2 字段后落库并生成 v2 版本快照。
         MedicalRecord diagnosisUpdate = new MedicalRecord();
         diagnosisUpdate.setId(existing.getId());
@@ -1285,12 +1083,11 @@ public class BlockServiceImpl implements IBlockService {
         existing.setVersionNo(nextVersion);
         writeVersion(existing, MedicalRecordVersion.CHANGE_COMPLETE, actor.getInfoId());
         auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "COMPLETE", "record:" + recordId, true);
-        outPut.put("msg", "病历信息已完成");
+        outPut.put("msg", "病历已完成");
         outPut.put("code", CODE_OK);
         outPut.put("status", MedicalRecord.STATUS_COMPLETED);
         return outPut;
     }
-
     @Override
     @Transactional(rollbackFor = Exception.class)
     public JSONObject deleteMedicalRecord(BigInteger recordId) {
@@ -1301,13 +1098,7 @@ public class BlockServiceImpl implements IBlockService {
         if (denied != null) {
             return denied;
         }
-        try {
-            MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
-            medicalPlatform.deleteMedicalRecord(recordId);
-        } catch (Exception e) {
-            log.warn("删除病历链上存证失败（本地仍作废留痕）: id={}", recordId, e);
-        }
-        // T2 起不物理删除：作废也留版本轨迹，避免「删掉就查无此事」
+        // issue #87：本地作废（保留版本轨迹），不再写旧 MedicalPlatform。
         int nextVersion = (existing.getVersionNo() == null ? 1 : existing.getVersionNo()) + 1;
         medicalRecordMapper.updateStatus(recordId.longValue(), MedicalRecord.STATUS_VOID, nextVersion,
                 null, actor.getRealName());
@@ -1315,10 +1106,11 @@ public class BlockServiceImpl implements IBlockService {
         existing.setVersionNo(nextVersion);
         writeVersion(existing, MedicalRecordVersion.CHANGE_VOID, actor.getInfoId());
         auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "DELETE", "record:" + recordId, true);
-        outPut.put("msg", "病历信息已作废（保留版本轨迹）");
+        outPut.put("msg", "病历已作废（保留版本轨迹）");
         outPut.put("code", CODE_OK);
         return outPut;
     }
+
 
     @Override
     public List<JSONObject> getMedicalRecordList() {
@@ -1389,6 +1181,27 @@ public class BlockServiceImpl implements IBlockService {
 
     private JSONObject requireMedicalRecordWrite(MedicalRecord existing) {
         return requireMedicalRecordWrite(existing, "WRITE");
+    }
+
+    private JSONObject requireMedicalRecordRead(MedicalRecord existing, String operation) {
+        MedicalActor actor = actorResolver.current();
+        if (existing == null) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:missing");
+            JSONObject denied = new JSONObject();
+            denied.put("code", CODE_NOT_FOUND);
+            denied.put("msg", "病历不存在");
+            return denied;
+        }
+        boolean authorized = authorizationMapper.selectActive(existing.getId(), actor.getInfoId()) != null;
+        if (!MedicalAccessPolicy.canViewMedicalRecord(actor.getMedicalRole(), actor.getSysUserId(),
+                existing.getPatientSysUserId(), existing.getDoctorSysUserId(), authorized)) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:" + existing.getId());
+            JSONObject denied = new JSONObject();
+            denied.put("code", CODE_FORBIDDEN);
+            denied.put("msg", "无权查看该病历");
+            return denied;
+        }
+        return null;
     }
 
     private JSONObject requireMedicalRecordWrite(MedicalRecord existing, String operation) {
@@ -2494,42 +2307,40 @@ public class BlockServiceImpl implements IBlockService {
         }
         return response;
     }
-
     @Override
     public JSONObject isCompleteMedicalRecord(BigInteger recordId) {
         JSONObject outPut = new JSONObject();
-        MedicalRecord existing = medicalRecordMapper.selectMedicalRecordById(recordId.longValue());
-        JSONObject denied = requireMedicalRecordWrite(existing);
+        MedicalActor actor = actorResolver.current();
+        MedicalRecord existing = medicalRecordMapper.selectMedicalRecordById(recordId == null ? null : recordId.longValue());
+        if (existing == null) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:status:missing");
+            outPut.put("code", CODE_NOT_FOUND);
+            outPut.put("msg", "病历不存在");
+            return outPut;
+        }
+        JSONObject denied = requireMedicalRecordRead(existing, "READ");
         if (denied != null) {
             return denied;
         }
-        try {
-            MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
-            outPut.put("code", CODE_OK);
-            outPut.put("data", medicalPlatform.iscompleteMedicalRecord(recordId));
-        } catch (Exception e) {
-            outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "链上服务不可用");
-        }
+        // issue #87：本地状态为唯一事实来源，不再读取旧 MedicalPlatform。
+        boolean completed = MedicalRecord.STATUS_COMPLETED.equals(existing.getStatus())
+                || MedicalRecord.STATUS_SIGNED.equals(existing.getStatus())
+                || MedicalRecord.STATUS_EVIDENCED.equals(existing.getStatus());
+        outPut.put("code", CODE_OK);
+        outPut.put("data", completed);
         return outPut;
     }
-
     @Override
     public JSONObject isCompletedAppointment(BigInteger appointmentId) {
         JSONObject outPut = new JSONObject();
-        Appointments existing = appointmentsMapper.selectAppointmentById(appointmentId.longValue());
+        Appointments existing = appointmentsMapper.selectAppointmentById(appointmentId == null ? null : appointmentId.longValue());
         JSONObject denied = requireAppointmentAccess(existing, "查看预约");
         if (denied != null) {
             return denied;
         }
-        try {
-            MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
-            outPut.put("code", CODE_OK);
-            outPut.put("data", medicalPlatform.isCompletedApoointment(appointmentId));
-        } catch (Exception e) {
-            outPut.put("code", CODE_BAD_REQUEST);
-            outPut.put("msg", "链上服务不可用");
-        }
+        // issue #87：本地状态为唯一事实来源，不再读取旧 MedicalPlatform。
+        outPut.put("code", CODE_OK);
+        outPut.put("data", Appointments.STATUS_COMPLETED.equals(existing.getStatus()));
         return outPut;
     }
 

@@ -33,7 +33,7 @@ import com.ruoyi.system.service.MedicalActorResolver;
  *   <li>档案不完整（info_id 空 / real_name 空 / 角色非 patient|doctor|admin）→ 403</li>
  *   <li>档案停用（status = 1）→ 403</li>
  *   <li>授权角色与医疗角色冲突（sys_role 里没有对应 role_key）→ 403</li>
- *   <li>医生未完成链上绑定（chain_user_id 为空）→ 403</li>
+ *   <li>chain_user_id 为历史只读字段，不作为医生访问门禁（issue #87）</li>
  * </ol>
  *
  * <p>注意：{@code chain_address} 现有数据普遍为空，<b>不能</b>拿它做门禁，否则所有医生都会被挡。
@@ -92,10 +92,8 @@ public class MedicalActorResolverImpl implements MedicalActorResolver {
                     sysUserId, profile.getMedicalRole(), roleKeys);
             throw new ServiceException("医疗身份角色与授权角色冲突，请联系管理员", HttpStatus.FORBIDDEN);
         }
-        if (MedicalAccessPolicy.ROLE_DOCTOR.equals(profile.getMedicalRole())
-                && profile.getChainUserId() == null) {
-            throw new ServiceException("医疗身份未完成链上绑定，请联系管理员", HttpStatus.FORBIDDEN);
-        }
+        // issue #87：旧 MedicalPlatform 退场后，chain_user_id 仅作历史只读字段，
+        // 不再作为医生访问门禁；医生身份以 sys_user 角色 + medical_user_profile 为准。
 
         MedicalActor actor = MedicalActor.of(profile);
         actor.setUsername(sysUser.getUserName());

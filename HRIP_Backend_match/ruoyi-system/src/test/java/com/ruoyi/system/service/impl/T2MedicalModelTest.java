@@ -86,8 +86,7 @@ class T2MedicalModelTest {
         set("versionMapper", versionMapper);
         set("client", client);
         set("cryptoKeyPair", cryptoKeyPair);
-        set("contractAddress", "0x0");
-    }
+}
 
     private void set(String name, Object value) throws Exception {
         Field field = BlockServiceImpl.class.getDeclaredField(name);
@@ -125,19 +124,20 @@ class T2MedicalModelTest {
     @DisplayName("挂号：患者身份与 ID 由服务端强制，客户端传的 patientId 被忽略")
     void patientAppointmentForcesSelfIdentity() {
         when(actorResolver.current()).thenReturn(actor(3L, "patient", "张三"));
+        com.ruoyi.system.domain.MedicalUserProfile doctorProfile = profile(5L, "doctor", "李医生");
+        when(profileMapper.selectBySysUserId(5L)).thenReturn(doctorProfile);
         when(infoMapper.selectInfoById(5L)).thenReturn(account(5L, "李医生", 2));
-        when(infoMapper.selectInfoById(3L)).thenReturn(account(3L, "张三", 1));
-        when(profileMapper.selectByInfoId(3L)).thenReturn(profile(3L, "patient", "张三"));
-        when(profileMapper.selectByInfoId(5L)).thenReturn(profile(5L, "doctor", "李医生"));
-        com.ruoyi.system.domain.Hospital hospital = new com.ruoyi.system.domain.Hospital();
-        hospital.setId(10L);
-        hospital.setHospitalName("第一医院");
-        when(hospitalMapper.selectByName("第一医院")).thenReturn(hospital);
         com.ruoyi.system.domain.Department department = new com.ruoyi.system.domain.Department();
         department.setId(20L);
         department.setHospitalId(10L);
         department.setDepartmentName("内科");
-        when(departmentMapper.selectByHospitalAndName(10L, "内科")).thenReturn(department);
+        department.setStatus("0");
+        when(departmentMapper.selectById(20L)).thenReturn(department);
+        com.ruoyi.system.domain.Hospital hospital = new com.ruoyi.system.domain.Hospital();
+        hospital.setId(10L);
+        hospital.setHospitalName("第一医院");
+        hospital.setStatus("0");
+        when(hospitalMapper.selectById(10L)).thenReturn(hospital);
 
         Appointments request = new Appointments();
         request.setPatientId(999L);
@@ -145,16 +145,15 @@ class T2MedicalModelTest {
         request.setPatientName("冒充者");
         request.setDoctorId(5L);
         request.setDoctorSysUserId(5L);
-        request.setHospitalName("第一医院");
-        request.setDepartment("内科");
+        request.setDepartmentId(20L);
 
         JSONObject out = svc.createAppointment(request);
 
         assertEquals(200, out.getIntValue("code"), "实际: " + out);
         verify(appointmentsMapper).insertAppointment(argThat(a ->
-                Long.valueOf(3L).equals(a.getPatientId())
+                Long.valueOf(3L).equals(a.getPatientSysUserId())
                         && "张三".equals(a.getPatientName())
-                        && Long.valueOf(5L).equals(a.getDoctorId())
+                        && Long.valueOf(5L).equals(a.getDoctorSysUserId())
                         && Long.valueOf(10L).equals(a.getHospitalId())
                         && Long.valueOf(20L).equals(a.getDepartmentId())
                         && Appointments.STATUS_SCHEDULED.equals(a.getStatus())));
@@ -164,8 +163,7 @@ class T2MedicalModelTest {
     @DisplayName("挂号：医生 ID 指向非医生账号时拒绝")
     void appointmentRejectsNonDoctorTarget() {
         when(actorResolver.current()).thenReturn(actor(3L, "patient", "张三"));
-        when(infoMapper.selectInfoById(3L)).thenReturn(account(3L, "张三", 1));
-        when(infoMapper.selectInfoById(9L)).thenReturn(account(9L, "其实是患者", 1));
+        when(profileMapper.selectBySysUserId(9L)).thenReturn(null);
 
         Appointments request = new Appointments();
         request.setDoctorId(9L);
@@ -183,6 +181,7 @@ class T2MedicalModelTest {
     @DisplayName("病历：必须绑定本人预约，归属取预约快照，初始为 DRAFT 且写 CREATE 版本")
     void createRecordUsesAppointmentOwnership() {
         when(actorResolver.current()).thenReturn(actor(5L, "doctor", "李医生"));
+        when(profileMapper.selectBySysUserId(5L)).thenReturn(profile(5L, "doctor", "李医生"));
         Appointments appointment = new Appointments();
         appointment.setId(11L);
         appointment.setPatientId(3L);
@@ -394,6 +393,7 @@ class T2MedicalModelTest {
     @DisplayName("病历：DRAFT 可保存空诊断（v2 新写入字段落库）")
     void createDraftAllowsEmptyDiagnoses() {
         when(actorResolver.current()).thenReturn(actor(5L, "doctor", "李医生"));
+        when(profileMapper.selectBySysUserId(5L)).thenReturn(profile(5L, "doctor", "李医生"));
         Appointments appointment = new Appointments();
         appointment.setId(11L);
         appointment.setPatientId(3L);
@@ -451,6 +451,7 @@ class T2MedicalModelTest {
     @DisplayName("病历：诊断超过10条拒绝")
     void diagnosisCountLimitEnforced() {
         when(actorResolver.current()).thenReturn(actor(5L, "doctor", "李医生"));
+        when(profileMapper.selectBySysUserId(5L)).thenReturn(profile(5L, "doctor", "李医生"));
         Appointments appointment = new Appointments();
         appointment.setId(11L);
         appointment.setPatientId(3L);

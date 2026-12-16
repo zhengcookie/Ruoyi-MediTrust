@@ -98,8 +98,7 @@ class T7RecordMetadataTest {
         set("evidenceMapper", evidenceMapper);
         set("client", client);
         set("cryptoKeyPair", cryptoKeyPair);
-        set("contractAddress", "0x0");
-    }
+}
 
     private void set(String name, Object value) throws Exception {
         Field field = BlockServiceImpl.class.getDeclaredField(name);
