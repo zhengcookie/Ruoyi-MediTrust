@@ -20,6 +20,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="registrationInfo" column="registration_info"/>
         <result property="pastMedicalHistory" column="past_medical_history"/>
         <result property="currentMedicalHistory" column="current_medical_history"/>
+        <result property="diagnoses" column="diagnoses" typeHandler="com.ruoyi.system.handler.MedicalDiagnosisListTypeHandler"/>
+        <result property="templateVersion" column="template_version"/>
         <result property="status" column="status"/>
         <result property="versionNo" column="version_no"/>
         <result property="contentHash" column="content_hash"/>
@@ -34,6 +36,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                hospital_id, department_id, appointment_id,
                patient_name, doctor_name, hospital_name, department,
                registration_info, past_medical_history, current_medical_history,
+               diagnoses, template_version,
                status, version_no, content_hash, create_by, update_by, created_at, update_time
         from medical_record
     </sql>
@@ -129,12 +132,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             hospital_id, department_id, appointment_id,
             patient_name, doctor_name, hospital_name, department,
             registration_info, past_medical_history, current_medical_history,
+            diagnoses, template_version,
             status, version_no, content_hash, create_by, update_by, created_at, update_time
         ) values (
             #{patientId}, #{doctorId}, #{patientSysUserId}, #{doctorSysUserId},
             #{hospitalId}, #{departmentId}, #{appointmentId},
             #{patientName}, #{doctorName}, #{hospitalName}, #{department},
             #{registrationInfo}, #{pastMedicalHistory}, #{currentMedicalHistory},
+            #{diagnoses, typeHandler=com.ruoyi.system.handler.MedicalDiagnosisListTypeHandler}, #{templateVersion},
             ifnull(#{status}, 'DRAFT'), ifnull(#{versionNo}, 1), #{contentHash}, #{createBy}, #{updateBy},
             ifnull(#{createdAt}, sysdate()), sysdate()
         )
@@ -150,6 +155,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="registrationInfo != null">registration_info = #{registrationInfo},</if>
             <if test="pastMedicalHistory != null">past_medical_history = #{pastMedicalHistory},</if>
             <if test="currentMedicalHistory != null">current_medical_history = #{currentMedicalHistory},</if>
+            <if test="diagnoses != null">diagnoses = #{diagnoses, typeHandler=com.ruoyi.system.handler.MedicalDiagnosisListTypeHandler},</if>
+            <if test="templateVersion != null">template_version = #{templateVersion},</if>
             <if test="status != null">status = #{status},</if>
             <if test="versionNo != null">version_no = #{versionNo},</if>
             <if test="contentHash != null">content_hash = #{contentHash},</if>

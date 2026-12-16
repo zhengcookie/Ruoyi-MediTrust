@@ -15,6 +15,7 @@ import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.service.DoctorSignatureService;
 import com.ruoyi.system.service.MedicalAuditService;
 import com.ruoyi.system.service.MedicalRecordEvidenceService;
+import com.ruoyi.system.service.MedicalRecordHasher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -259,6 +260,84 @@ class T3EvidenceFlowTest {
         assertEquals(400, sign.getIntValue("code"), "sign: " + sign);
         verify(versionMapper, never()).updateContentHashAndSignature(anyLong(), anyInt(), anyString(), anyString());
     }
+
+    @Test
+    @DisplayName("S3: 旧 v1 版本（canonicalVersion=1，无诊断字段）可验真通过")
+    void verifyLegacyV1RecordPasses() throws Exception {
+        MedicalActor doc = actor(7L);
+        when(actorResolver.current()).thenReturn(doc);
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doctor(7L));
+        storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
+        storedRecord.setDiagnoses(null);
+        storedRecord.setTemplateVersion(null);
+        storedVersion = new MedicalRecordVersion();
+        storedVersion.setRecordId(100L);
+        storedVersion.setVersionNo(1);
+        storedVersion.setCanonicalVersion(MedicalRecordVersion.CANONICAL_V1);
+
+        JSONObject sign = svc.signRecord(100L);
+        assertEquals(200, sign.getIntValue("code"), "sign: " + sign);
+        assertEquals(MedicalRecordHasher.CANONICAL_V1, storedVersion.getCanonicalVersion());
+        JSONObject ev = svc.evidenceRecord(100L);
+        assertEquals(200, ev.getIntValue("code"), "evidence: " + ev);
+
+        JSONObject verify = svc.verifyRecord(100L);
+        assertEquals(200, verify.getIntValue("code"), "verify: " + verify);
+        assertTrue(verify.getBooleanValue("hashMatch"));
+        assertTrue(verify.getBooleanValue("signatureValid"));
+        assertTrue(verify.getBooleanValue("chainReceipt"));
+        assertTrue(verify.getBooleanValue("trusted"));
+        assertEquals(1, verify.getIntValue("canonicalVersion"));
+    }
+
+    @Test
+    @DisplayName("S3: v2 记录（结构化诊断）签名+存证+验真通过，canonicalVersion=2")
+    void verifyV2DiagnosisRecordPasses() throws Exception {
+        MedicalActor doc = actor(7L);
+        when(actorResolver.current()).thenReturn(doc);
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doctor(7L));
+        storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
+        storedRecord.setTemplateVersion(MedicalRecord.TEMPLATE_OUTPATIENT_V1);
+        com.ruoyi.system.domain.MedicalRecordDiagnosis dx = new com.ruoyi.system.domain.MedicalRecordDiagnosis();
+        dx.setDiagnosisName("急性上呼吸道感染");
+        dx.setDiagnosisCode("J06.9");
+        dx.setPrimary(true);
+        storedRecord.setDiagnoses(java.util.Collections.singletonList(dx));
+        storedVersion = new MedicalRecordVersion();
+        storedVersion.setRecordId(100L);
+        storedVersion.setVersionNo(1);
+        // 无历史版本时按记录写入 v2
+
+        JSONObject sign = svc.signRecord(100L);
+        assertEquals(200, sign.getIntValue("code"), "sign: " + sign);
+        assertEquals(MedicalRecordHasher.CANONICAL_V2, storedVersion.getCanonicalVersion());
+        JSONObject ev = svc.evidenceRecord(100L);
+        assertEquals(200, ev.getIntValue("code"), "evidence: " + ev);
+
+        JSONObject verify = svc.verifyRecord(100L);
+        assertEquals(200, verify.getIntValue("code"), "verify: " + verify);
+        assertTrue(verify.getBooleanValue("hashMatch"));
+        assertTrue(verify.getBooleanValue("signatureValid"));
+        assertTrue(verify.getBooleanValue("chainReceipt"));
+        assertTrue(verify.getBooleanValue("trusted"));
+        assertEquals(2, verify.getIntValue("canonicalVersion"));
+        assertEquals(MedicalRecord.TEMPLATE_OUTPATIENT_V1, verify.getString("templateVersion"));
+    }
+
+    @Test
+    @DisplayName("S3: 版本快照缺失时验真 fail-closed（不猜 v1/v2）")
+    void verifyFailsClosedWhenVersionMissing() throws Exception {
+        MedicalActor doc = actor(7L);
+        when(actorResolver.current()).thenReturn(doc);
+        storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
+        storedVersion = null; // version row missing
+
+        JSONObject verify = svc.verifyRecord(100L);
+        assertEquals(400, verify.getIntValue("code"), "verify: " + verify);
+        assertFalse(verify.getBooleanValue("trusted"));
+        assertTrue(String.valueOf(verify.get("msg")).contains("版本快照缺失"));
+    }
+
 
     @Test
     @DisplayName("S3: 同一版本号已被另一份内容占用时拒绝重复上链")

@@ -16,4 +16,8 @@ public interface MedicalRecordVersionMapper {
                                       @Param("versionNo") Integer versionNo,
                                       @Param("contentHash") String contentHash,
                                       @Param("doctorSignature") String doctorSignature);
+
+    int updateCanonicalVersion(@Param("recordId") Long recordId,
+                               @Param("versionNo") Integer versionNo,
+                               @Param("canonicalVersion") Integer canonicalVersion);
 }

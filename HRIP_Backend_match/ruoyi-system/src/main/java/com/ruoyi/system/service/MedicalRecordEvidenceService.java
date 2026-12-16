@@ -119,13 +119,27 @@ public class MedicalRecordEvidenceService {
             String masterKey = signatureService.resolveMasterKey(signMasterKey);
             ensureDoctorKey(doctorProfile, masterKey);
 
-            String hash = computeRecordHash(record);
+            MedicalRecordVersion version = versionMapper.selectByRecordAndVersion(recordId, versionNo);
+            int canonicalVersion = resolveCanonicalVersionForSign(record, version);
+            if (canonicalVersion == MedicalRecordVersion.CANONICAL_V2) {
+                JSONObject diagnosisError = validateDiagnosesForFinalize(record);
+                if (diagnosisError != null) {
+                    return diagnosisError;
+                }
+            }
+            String hash = computeRecordHash(record, canonicalVersion);
             String signature = signatureService.sign(hash, doctorProfile.getSignPrivKeyCipher(), masterKey);
 
             record.setContentHash(hash);
             medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_SIGNED, versionNo, hash,
                     String.valueOf(actor.getInfoId()));
             versionMapper.updateContentHashAndSignature(recordId, versionNo, hash, signature);
+            if (version != null) {
+                version.setCanonicalVersion(canonicalVersion);
+                version.setContentHash(hash);
+                version.setDoctorSignature(signature);
+                versionMapper.updateCanonicalVersion(recordId, versionNo, canonicalVersion);
+            }
 
             MedicalRecordEvidence ev = existing != null ? existing : new MedicalRecordEvidence();
             ev.setRecordId(recordId);
@@ -315,10 +329,20 @@ public class MedicalRecordEvidenceService {
         Integer versionNo = record.getVersionNo() == null ? 1 : record.getVersionNo();
         MedicalRecordEvidence ev = evidenceMapper.selectByRecordAndVersion(recordId, versionNo);
         MedicalRecordVersion version = versionMapper.selectByRecordAndVersion(recordId, versionNo);
+        if (version == null) {
+            out.put("code", CODE_BAD_REQUEST);
+            out.put("msg", "验真失败：版本快照缺失，无法确定 canonical 版本");
+            out.put("recordId", recordId);
+            out.put("versionNo", versionNo);
+            out.put("trusted", false);
+            return out;
+        }
+        int canonicalVersion = version.getCanonicalVersion() == null
+                ? MedicalRecordVersion.CANONICAL_V1 : version.getCanonicalVersion().intValue();
 
-        String currentHash = computeRecordHash(record);
+        String currentHash = computeRecordHash(record, canonicalVersion);
         String storedHash = record.getContentHash();
-        if (isEmpty(storedHash) && version != null) {
+        if (isEmpty(storedHash)) {
             storedHash = version.getContentHash();
         }
         if (isEmpty(storedHash) && ev != null) {
@@ -358,6 +382,8 @@ public class MedicalRecordEvidenceService {
         out.put("code", CODE_OK);
         out.put("recordId", recordId);
         out.put("versionNo", versionNo);
+        out.put("canonicalVersion", canonicalVersion);
+        out.put("templateVersion", record.getTemplateVersion());
         out.put("status", record.getStatus());
         out.put("contentHash", isEmpty(storedHash) ? currentHash : storedHash);
         out.put("recomputedHash", currentHash);
@@ -387,6 +413,10 @@ public class MedicalRecordEvidenceService {
     /** 病历内容的规范化哈希（与版本快照、签名、链上存证同一口径） */
     public String computeRecordHash(MedicalRecord record) {
         return MedicalRecordHasher.hash(record);
+    }
+
+    public String computeRecordHash(MedicalRecord record, int canonicalVersion) {
+        return MedicalRecordHasher.hash(record, canonicalVersion);
     }
 
     // ------------------------------------------------------------------
@@ -448,6 +478,53 @@ public class MedicalRecordEvidenceService {
 
     private boolean isEmpty(String s) {
         return s == null || s.trim().isEmpty();
+    }
+
+    private int resolveCanonicalVersionForSign(MedicalRecord record, MedicalRecordVersion version) {
+        if (version != null && version.getCanonicalVersion() != null) {
+            return version.getCanonicalVersion().intValue();
+        }
+        // 旧版本行无 canonical_version 时按记录形状判定（仅 v2 字段存在才走 v2；旧记录无诊断/模板版本仍为 v1）。
+        return MedicalRecordHasher.resolveCanonicalVersion(record);
+    }
+
+    private JSONObject validateDiagnosesForFinalize(MedicalRecord record) {
+        java.util.List<com.ruoyi.system.domain.MedicalRecordDiagnosis> diagnoses = record.getDiagnoses();
+        JSONObject out = new JSONObject();
+        if (diagnoses == null || diagnoses.isEmpty()) {
+            out.put("code", CODE_BAD_REQUEST);
+            out.put("msg", "完成/签署前至少填写 1 条诊断，且必须有且仅有 1 条主要诊断");
+            return out;
+        }
+        if (diagnoses.size() > MedicalRecord.MAX_DIAGNOSES) {
+            out.put("code", CODE_BAD_REQUEST);
+            out.put("msg", "诊断最多 " + MedicalRecord.MAX_DIAGNOSES + " 条");
+            return out;
+        }
+        int primaryCount = 0;
+        for (int i = 0; i < diagnoses.size(); i++) {
+            com.ruoyi.system.domain.MedicalRecordDiagnosis item = diagnoses.get(i);
+            if (item == null) {
+                out.put("code", CODE_BAD_REQUEST);
+                out.put("msg", "诊断项不能为空");
+                return out;
+            }
+            String name = item.getDiagnosisName() == null ? null : item.getDiagnosisName().trim();
+            if (name == null || name.isEmpty()) {
+                out.put("code", CODE_BAD_REQUEST);
+                out.put("msg", "诊断名称不能为空");
+                return out;
+            }
+            if (item.getPrimary() != null && item.getPrimary().booleanValue()) {
+                primaryCount++;
+            }
+        }
+        if (primaryCount != 1) {
+            out.put("code", CODE_BAD_REQUEST);
+            out.put("msg", "完成/签署前必须有且仅有 1 条主要诊断");
+            return out;
+        }
+        return null;
     }
 
     private String safeMsg(Exception e) {
