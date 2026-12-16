@@ -37,6 +37,14 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
 
     @Override
     public EvidenceOnChainReceipt storeEvidence(EvidenceStoreCommand command) throws Exception {
+        try {
+            return doStoreEvidence(command);
+        } finally {
+            com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("storeEvidence");
+        }
+    }
+
+    private EvidenceOnChainReceipt doStoreEvidence(EvidenceStoreCommand command) throws Exception {
         String addr = requireAddress();
         MedicalEvidence contract = MedicalEvidence.load(addr, client, cryptoKeyPair);
         TransactionReceipt receipt = contract.storeEvidence(
@@ -66,6 +74,14 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
 
     @Override
     public EvidenceOnChainReceipt queryEvidence(Long recordId, Integer versionNo, String contentHash) throws Exception {
+        try {
+            return doQueryEvidence(recordId, versionNo, contentHash);
+        } finally {
+            com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("queryEvidence");
+        }
+    }
+
+    private EvidenceOnChainReceipt doQueryEvidence(Long recordId, Integer versionNo, String contentHash) throws Exception {
         String addr = requireAddress();
         MedicalEvidence contract = MedicalEvidence.load(addr, client, cryptoKeyPair);
         Tuple8<BigInteger, BigInteger, String, String, String, String, BigInteger, Boolean> t =
