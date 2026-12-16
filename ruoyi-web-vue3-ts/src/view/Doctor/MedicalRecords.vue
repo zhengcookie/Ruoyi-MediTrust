@@ -866,7 +866,7 @@ const saveRecord = async () => {
 
 const EditRecord = async (row: any) => {
   try {
-    const detail = await getMedicalRecordDetail(row.recordId);
+    const detail = await getMedicalRecordByIdentityNumber(row.recordId);
     const source = detail && typeof detail === "object" ? (detail as any) : row;
     Object.assign(recordForm, {
       recordId: source.recordId ?? row.recordId,
