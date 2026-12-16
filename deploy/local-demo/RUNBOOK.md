@@ -1,79 +1,109 @@
-# MediTrust local-demo runbook (issue #83)
+# MediTrust local-demo runbook
 
-Fictional demo only. No real patient data. No real SMTP/mail delivery.
+Fictional demo only. No real patient data (`@example.invalid` emails, `demo_*` accounts). No real SMTP/mail delivery. No AI entry or AI promises; no user-held private keys.
+
+This is the operator/judge runbook for the offline full-stack demo: one-click start, repeatable seed, 10-step UI smoke, expected fail-closed and degradation behavior, key handling, and the frontend build/e2e gates.
 
 ## What this delivers
-- Local-demo mode: no real SMTP send; registration/forgot-password can complete when verification code is explicitly exposed.
-- Startup fail-fast self-check for missing required config (DB/chain/sign/record keys) with clear missing-item message.
-- Repeatable seed/reset: demo accounts (BCrypt) + one complete record -> sign -> evidence -> verify chain.
-- 10-step smoke checklist for judges/operators.
+- **Local-demo mode**: no real SMTP send; registration/forgot-password complete offline when the verification code is explicitly exposed to the caller.
+- **Startup fail-fast self-check** for missing DB / JWT / sign / record / FISCO-address config and unsafe mail/expose policy, with an explicit missing-item list.
+- **Repeatable seed/reset**: fictional demo accounts (BCrypt) + one complete record (`900001`) through sign → evidence → verify.
+- **One-click start** (`一键启动.bat`) plus a **10-step judge UI smoke**; chain and mail degrade honestly instead of faking success.
+- **Two master keys** with backup/rotation runbooks; clear boundary between a real on-chain receipt and a local demo marker.
 
-## Preconditions
-- JDK 11, Maven 3.9+, MySQL 8 (or compatible), FISCO-BCOS node reachable.
-- Repo worktree: `D:\wt\medi\issue-83` (this ticket).
-- DB `meditrust` created and base schema + upgrades applied (at least `sql/ry_20231130.sql`, `upgrade_t1_identity.sql`, `upgrade_t2_medical_model.sql`, `upgrade_t3_record_evidence.sql`, `upgrade_t10_identity_seam.sql` as required by your environment).
+## Repo layout & prerequisites
+- The one-click script hardcodes `PROJ=D:\RUOYI_medical_trust\Ruoyi-MediTrust` and runs the backend jar from that main checkout. Agent worktrees under `D:\wt\medi\*` are isolated implementation checkouts, **not** the demo runtime.
+- Before a live demo, the integrated branch `spec/issue-82-trust-mainline` must be present in the main checkout and the backend jar built, because the script starts `HRIP_Backend_match\ruoyi-admin\target\ruoyi-admin.jar`:
+  ```bat
+  cd /d D:\RUOYI_medical_trust\Ruoyi-MediTrust\HRIP_Backend_match
+  D:\tools\apache-maven-3.9.16\bin\mvn.cmd -pl ruoyi-admin -am package -DskipTests
+  ```
+  (JDK 11, Maven 3.9+; `D:\tools\apache-maven-3.9.16` is the known-good path on this machine.) If the main checkout is on another branch (for example `chore/vue35-vue-tsc-upgrade`), switch/merge first — otherwise the jar and frontend dev server do not match the integrated code.
+- MySQL 8 on `localhost:3306`, database `meditrust`, base schema + upgrades applied as needed: `sql/ry_20231130.sql`, `upgrade_t1_identity.sql`, `upgrade_t2_medical_model.sql`, `upgrade_t3_record_evidence.sql`, `upgrade_t10_identity_seam.sql`. Demo data is separate (`seed-demo.sql`, below).
+- Redis on `localhost:6379` is required for login/token at runtime. The script tries to start it (scheduled task `RedisMediTrust`, or a local `redis-server.exe`); if that fails, start Redis manually before the UI smoke. A FISCO-BCOS node on `127.0.0.1:20200` is **optional**: without it the backend still starts and on-chain features degrade (see Degradation).
 
-## 1) Configure env (local-demo)
-Copy `deploy/local-demo/local-demo.env.example.bat` values into `local.env.bat` (or set env vars) and edit:
-- `DB_PASSWORD` (real local DB password)
-- `MEDITRUST_SIGN_MASTER_KEY` must be `MediTrustDemoMasterKey_2026_32B!` to match the seeded doctor key
-- `MEDITRUST_RECORD_KEY` any non-empty placeholder
-- FISCO vars if your node/certs/contracts differ (`FISCO_NODES`, `FISCO_CERT_PATH`, `FISCO_MEDICAL_CONTRACT`, `FISCO_EVIDENCE_CONTRACT`)
+## 1) Configure env
+Copy `deploy/local-demo/local-demo.env.example.bat` to repo-root `local.env.bat` (gitignored) and edit:
+- `DB_PASSWORD` — real local MySQL password. `DB_URL` / `DB_USERNAME` are optional overrides (`application-druid.yml` defaults to `localhost:3306/meditrust` + `root`).
+- `JWT_SECRET` — the dev default is fine for an offline demo; use a long random secret otherwise.
+- `MEDITRUST_SIGN_MASTER_KEY` **must** be `MediTrustDemoMasterKey_2026_32B!` — the seed wraps the doctor private key with this exact value.
+- `MEDITRUST_RECORD_KEY` — a valid, stable key (the example ships a fake 64-hex). Required non-empty by the self-check; protects ENC:v1 fields. Keep it stable for a given demo DB and back it up separately. A fresh `seed-demo.sql` is plaintext and is encrypted on startup, so a freshly re-seeded DB works with the example value.
+- `FISCO_EVIDENCE_ADDRESS` — required non-empty by the self-check even when the node is offline; the example zero address is an offline placeholder (evidence degrades). Set a real deployed address plus a reachable node/certs for on-chain verify. `FISCO_NODES` / `FISCO_CERT_PATH` are optional (defaults `127.0.0.1:20200`, `ruoyi-admin/src/main/resources/conf`).
+- Switches: `MEDITRUST_LOCAL_DEMO=true`, `MEDITRUST_EXPOSE_VERIFICATION_CODE=true`, `MEDITRUST_STARTUP_FAIL_FAST=true`.
+- Mail vars are unused in local-demo (`VerificationMailService` returns before SMTP). For a non-local-demo deployment, `MEDITRUST_LOCAL_DEMO=false` requires `MAIL_USERNAME` + `MAIL_PASSWORD`, and expose-code must stay `false` (startup self-check rejects the unsafe combination).
 
-Local-demo switches (must be explicit):
-- `MEDITRUST_LOCAL_DEMO=true`  -> no real SMTP connection/send.
-- `MEDITRUST_EXPOSE_VERIFICATION_CODE=true` -> `/sendCode` returns `verificationCode` for UI/offline demo. Default is false (fail-closed).
-- `MEDITRUST_STARTUP_FAIL_FAST=true` -> startup fails with missing-item list.
+## Keys (summary)
+Two independent master keys. Full procedure: `docs/key-management-runbook.md` and `docs/record-encryption-migration.md`.
 
-Non-local-demo safety:
-- `MEDITRUST_LOCAL_DEMO=false` requires `MAIL_USERNAME` + `MAIL_PASSWORD` (fail-closed).
-- `MEDITRUST_EXPOSE_VERIFICATION_CODE=true` is rejected when not local-demo.
+| Key | env / property | Protects | If lost |
+|---|---|---|---|
+| Sign master | `MEDITRUST_SIGN_MASTER_KEY` / `meditrust.evidence.sign-master-key` | AES-GCM wrapping of the doctor EC private key (`medical_user_profile.sign_priv_key_cipher`; public key `sign_pub_key`) | Cannot unwrap doctor keys or make new signatures; existing on-chain verify via public key + contentHash is unaffected. Recover from backup or doctor re-registration. Must match the seed value. |
+| Record key | `MEDITRUST_RECORD_KEY` / `meditrust.record.key` | ENC:v1 fields: `medical_record.registration_info / past_medical_history / current_medical_history / diagnoses` and `medical_record_version.snapshot` | Encrypted fields are permanently undecryptable. `content_hash`, signatures, evidence rows and the version chain are unaffected. |
+
+Back both keys up separately from the database; record fingerprints, never the secret itself. There is no automatic online rotation and no BYOK/user-held key: rotation is an offline maintenance window (one-time re-wrap / re-encrypt). Dry-run the rotation primitives with:
+```bat
+mvn -pl ruoyi-system -Dtest=KeyRotationDryRunTest test
+```
+Demo uses fake keys and fictional data only.
 
 ## 2) Seed / reset demo data (repeatable)
-Run:
-```bash
-mysql --default-character-set=utf8mb4 -uroot -p -D meditrust < deploy/local-demo/seed-demo.sql
+```bat
+mysql --default-character-set=utf8mb4 -uroot -p -D meditrust < deploy\local-demo\seed-demo.sql
 ```
-The script deletes demo IDs (900001-900003 range) then re-inserts. Repeat runs produce the same demo state.
+The script deletes the demo ID range `900001-900003` then re-inserts, so repeat runs return the same state.
 
-Demo accounts (fictional):
 | role | username | password | email |
 |---|---|---|---|
-| patient | demo_patient | DemoPatient@2026 | demo_patient@example.invalid |
-| doctor  | demo_doctor  | DemoDoctor@2026  | demo_doctor@example.invalid |
-| admin   | demo_admin   | DemoAdmin@2026   | demo_admin@example.invalid |
+| patient | `demo_patient` | `DemoPatient@2026` | demo_patient@example.invalid |
+| doctor  | `demo_doctor`  | `DemoDoctor@2026`  | demo_doctor@example.invalid |
+| admin   | `demo_admin`   | `DemoAdmin@2026`   | demo_admin@example.invalid |
 
-Seeded chain-ready demo: one EVIDENCED medical record (id=900001, version 1) with stored content hash, doctor signature, and evidence row.
+Seeded chain-ready demo: one EVIDENCED record (`id=900001`, version 1) with stored content hash, doctor signature and an evidence row. Its receipt marker `demo-local-seed-not-onchain` is a **local demo marker, not a real chain transaction**.
 
-## 3) Start backend
-From `HRIP_Backend_match`:
-```bat
-set JAVA_HOME=C:\Program Files\Java\jdk-11.0.2
-set PATH=%JAVA_HOME%\bin;D:\tools\apache-maven-3.9.9\bin;%PATH%
-mvn -pl ruoyi-admin spring-boot:run
-```
-Expected: startup succeeds when required env is present. Missing required items fail fast with:
-`MediTrust 启动自检失败，缺少必需配置/依赖: ...`
+## 3) Start and health checks
+Recommended: double-click repo-root `一键启动.bat`. It checks MySQL 3306, attempts to start Redis 6379 and (via WSL) FISCO 20200 — missing FISCO/WSL is WARN-only — then starts the backend jar on 8085 (`start /D ...\HRIP_Backend_match ... call local.env.bat && java -jar ruoyi-admin\target\ruoyi-admin.jar`) and the frontend on 5173 (`npm run dev`). Allow 1-3 minutes warmup.
+
+Manual backend (from `HRIP_Backend_match`, env loaded): `java -jar ruoyi-admin\target\ruoyi-admin.jar`, or `mvn -pl ruoyi-admin spring-boot:run`.
+
+| Check | Expected |
+|---|---|
+| Backend `http://localhost:8085` | log contains `MediTrust 启动自检通过`; login/captcha endpoint returns no 5xx |
+| Frontend `http://localhost:5173` | login page loads and proxies API to 8085 |
+| MySQL 3306 / Redis 6379 | reachable; login and token need both |
+| FISCO 20200 | optional; absent node degrades evidence, not backend startup |
+
+Missing required config fails fast with an `IllegalStateException` whose message starts `MediTrust 启动自检失败` and lists every missing item. The self-check validates configuration presence, not live DB/chain connectivity.
 
 ## 4) 10-step offline smoke (judge UI path)
-1. **Start self-check pass**: start backend with demo env; confirm no missing-config exception.
-2. **Health/login page loads**: open frontend login page (or backend reachable) and confirm no 5xx.
-3. **Register (offline email code)**: on register screen, enter new fictional email + password, click send code; because local-demo+expose is enabled, response includes `verificationCode` (UI can display for demo); no real email is sent.
+1. **Self-check pass**: start with demo env; no missing-config exception; log shows startup self-check passed.
+2. **Login page / health**: open `http://localhost:5173` (or hit backend); no 5xx.
+3. **Offline register code**: on the register screen enter a new fictional email + password, send code; with local-demo + expose enabled the response/UI carries `verificationCode`; no real email is sent.
 4. **Complete registration**: submit code + account info; registration succeeds.
-5. **Login**: login as `demo_patient` / `DemoPatient@2026`.
-6. **Appointment**: patient creates/views an appointment (or use seeded appointment) with fictional hospital/department/doctor.
-7. **Record**: doctor (`demo_doctor` / `DemoDoctor@2026`) creates/completes a medical record for the patient (or use seeded record 900001).
-8. **Sign + evidence**: doctor signs/completes then stores evidence on chain (requires configured FISCO evidence contract and reachable node).
-9. **Verify**: open verify view for the record; confirm hash/signature/chain receipt fields are shown. For seeded record 900001, hash/signature match; chain receipt depends on real chain containing the tx (seed inserts local evidence row for demo visibility).
-10. **Reset repeatability**: re-run `seed-demo.sql`, restart/check app; demo accounts and seeded record return to the same known state.
+5. **Login**: `demo_patient` / `DemoPatient@2026`.
+6. **Appointment**: patient creates/views an appointment with fictional hospital/department/doctor (or use seeded data).
+7. **Record**: doctor `demo_doctor` / `DemoDoctor@2026` creates and completes a record for the patient (or open seeded record `900001`).
+8. **Sign + evidence**: doctor signs/completes then stores evidence. On-chain success requires a reachable node, the deployed evidence contract and a real tx; otherwise the UI must show the degraded/local-receipt state — do not claim on-chain success when the node is down.
+9. **Verify + visibility**: open the record verify view; confirm hash/signature/receipt are shown, or the explicit degraded/local marker; also confirm authorization grant/revoke and the patient/doctor audit-access (`my/auditLogs`) records are visible. Keep these notice blocks on screen during judging; if a notice is missing, treat it as a demo defect rather than verbally claiming it.
+10. **Reset repeatability**: re-run `seed-demo.sql` and restart/check the app; demo accounts and record `900001` return to the same known state.
+
+## Degradation
+- **Chain down**: the FISCO SDK/client is lazy-loaded, so the backend starts and login, appointment, record, diagnosis and local sign flows work. Evidence store/verify return `available=false` / a local receipt marker instead of a 500. The seeded marker is not a real tx; real on-chain verify needs a running node, the deployed contract and an actual stored transaction.
+- **Mail down**: local-demo sends nothing; the code is returned via `/sendCode` only when `MEDITRUST_EXPOSE_VERIFICATION_CODE=true`. With local-demo off and SMTP unconfigured, `/sendCode` fails closed with `邮箱服务未配置，请设置环境变量 MAIL_USERNAME / MAIL_PASSWORD` and no code is exposed.
+- **MySQL / Redis**: no offline degrade — both are required for the login/token path.
 
 ## Expected fail-closed behavior
-- Local-demo OFF and SMTP missing: `/sendCode` fails with "邮箱服务未配置，请设置环境变量 MAIL_USERNAME / MAIL_PASSWORD" and no code is exposed.
-- Expose flag ON but local-demo OFF: startup fails (self-check rejects).
-- Missing DB/chain/sign-master-key/record-key: startup fails with explicit missing item names.
+- Local-demo OFF and SMTP missing: `/sendCode` fails with the "邮箱服务未配置" message and no verification code is exposed.
+- Expose-code ON while local-demo is OFF: startup self-check rejects the configuration.
+- Missing DB password / JWT / sign key / record key / FISCO evidence address: startup fails and names the missing items.
 
-## Notes / risks
-- "No real SMTP send" in local-demo is enforced by `VerificationMailService` (returns before mail send). Registration still requires code verification; expose flag is required for offline UI completion.
-- Startup self-check validates required config presence, not live DB/chain connectivity.
-- Seeded evidence tx (`demo-local-seed-not-onchain`) is a local demo receipt marker; real on-chain verify requires an actual stored evidence tx on configured FISCO node.
-- No AI, no user-held private keys. Demo data is fictional.
+## Frontend gates and e2e
+- Install with `npm ci --legacy-peer-deps` in `ruoyi-web-vue3-ts`. The pre-existing peer conflict is `pinia@2.3.1` (resolved from `^2.0.29`) requiring `vue ^2.7 || ^3.5.11` while the project locks `vue ~3.3.4`; `--legacy-peer-deps` installs from the lockfile without changing `package.json`/`package-lock.json`. Vue 3.5 / vue-tsc toolchain alignment is tracked separately on `chore/vue35-vue-tsc-upgrade`.
+- Gates: `npm run lint:check` (0 errors; warnings are pre-existing `any`/prettier/unused), `npm run type-check`, `npm run test` (vitest; currently no unit test files, `--passWithNoTests`), `npm run build:prod` (runs type-check + vite production build).
+- Playwright e2e is a **separate manual pre-demo regression**, not CI and not the judge path: see `ruoyi-web-vue3-ts/e2e/README.md` (independent npm project; accounts `testdoc` doctor info id 2 / `zheng` patient info id 3, password `Test123456`). It needs the live stack; `e2e/tests/seed.ts` only prepares data — sign/evidence/verify are clicked through the UI.
+
+## Known boundaries / follow-ups
+- All data is fictional; during judging use only the browser UI (no CLI/DB access).
+- No AI features or promises; no user-held keys.
+- Seeded evidence is a local marker unless a real chain transaction exists.
+- Startup self-check verifies configuration presence, not live DB/chain connectivity.
+- Toolchain follow-ups: vue 3.5 + vue-tsc upgrade on its own branch; `e2e/README.md` still mentions the old main-project Vite version (the main app is now Vite 8) — docs-only staleness.

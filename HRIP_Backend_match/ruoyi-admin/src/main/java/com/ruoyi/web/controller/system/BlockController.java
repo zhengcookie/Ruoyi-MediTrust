@@ -459,21 +459,6 @@ public class BlockController {
     }
 
     /**
-     * 本人相关审计记录（患者/医生）：仅返回脱敏字段，不含病历正文。
-     */
-    @ResponseBody
-    @CrossOrigin
-    @PreAuthorize("@ss.hasAnyRoles('patient,doctor')")
-    @GetMapping("/my/auditLogs")
-    public Map<String, Object> getMyAuditLogs(@RequestParam(value = "action", required = false) String action,
-                                              @RequestParam(value = "from", required = false) Long from,
-                                              @RequestParam(value = "to", required = false) Long to,
-                                              @RequestParam(value = "pageNum", required = false) Integer pageNum,
-                                              @RequestParam(value = "pageSize", required = false) Integer pageSize) {
-        return blockService.getMyAuditLogs(action, from, to, pageNum, pageSize);
-    }
-
-    /**
      * 运营汇总（T9）：存证统计 + 用户/挂号/病历分布。
      *
      * <p>链不可用时返回 200 且 {@code available=false}，由页面展示降级提示，不抛 500。

@@ -182,13 +182,14 @@ meditrust:
     sign-master-key: "${MEDITRUST_SIGN_MASTER_KEY:}"
   record:
     # 病历链下加密主密钥（AES-256-GCM，32 字节）；独立于签名主密钥。
-    # #83 启动自检要求 fail-fast；实际加密读写由后续票据落地。
+    # 启动自检 fail-fast 必需；ENC:v1 字段加解密见 MedicalRecordCryptoService，密钥备份/轮换见 docs/key-management-runbook.md。
     key: "${MEDITRUST_RECORD_KEY:}"
 
 fisco:
-  nodeList: 127.0.0.1:20200
+  # 默认本机单节点；可用 FISCO_NODES（nodeList，逗号分隔多节点）/ FISCO_CERT_PATH 覆盖
+  nodeList: "${FISCO_NODES:127.0.0.1:20200}"
   groupId: 1
-  certPath: ruoyi-admin/src/main/resources/conf
+  certPath: "${FISCO_CERT_PATH:ruoyi-admin/src/main/resources/conf}"
 
   contractAddress:
     # issue #87：旧 MedicalPlatform 已退场；不再配置 asset 地址，仅保留 evidence。
