@@ -42,12 +42,24 @@ public class VerificationMailService {
     @Value("${spring.mail.password:}")
     private String password;
 
+    /**
+     * 本地离线演示模式：不连接 SMTP、不真实发送验证码。
+     * 仅允许在显式 local-demo 配置下启用；验证码回传仍由 expose-verification-code 单独控制。
+     */
+    @Value("${meditrust.demo.local-enabled:false}")
+    private boolean localDemoMode;
+
     /** 是否已配置发件账号；未配置时不做投递，直接报错，不伪装成功 */
     public boolean isConfigured() {
         return StringUtils.isNotEmpty(username) && StringUtils.isNotEmpty(password);
     }
 
     public void sendCode(String to, String code) {
+        if (localDemoMode) {
+            log.info("local-demo 模式：跳过真实邮件发送（不连接 SMTP）: to={}",
+                    VerificationCodeService.maskEmail(to));
+            return;
+        }
         if (!isConfigured()) {
             throw new ServiceException("邮箱服务未配置，请设置环境变量 MAIL_USERNAME / MAIL_PASSWORD");
         }
