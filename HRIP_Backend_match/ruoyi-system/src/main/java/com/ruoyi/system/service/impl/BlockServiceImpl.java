@@ -2218,6 +2218,8 @@ public class BlockServiceImpl implements IBlockService {
         } catch (Exception e) {
             available = false;
             log.warn("运营汇总链探活失败，降级 available=false: {}", e.getClass().getSimpleName());
+        } finally {
+            com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("evidenceSummaryProbe");
         }
 
         outPut.put("code", CODE_OK);
@@ -2304,6 +2306,8 @@ public class BlockServiceImpl implements IBlockService {
             response.put("blockNumber", 0);
             response.put("transactionCount", 0);
             response.put("available", false);
+        } finally {
+            com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("blockchainInfo");
         }
         return response;
     }
