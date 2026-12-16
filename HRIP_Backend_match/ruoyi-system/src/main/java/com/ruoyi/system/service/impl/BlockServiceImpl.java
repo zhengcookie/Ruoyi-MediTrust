@@ -583,12 +583,16 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("msg", "无权挂号");
             return outPut;
         }
-        if (record.getDoctorSysUserId() == null) {
+        if (record.getDoctorSysUserId() == null && record.getDoctorId() == null) {
             outPut.put("code", CODE_BAD_REQUEST);
             outPut.put("msg", "预约必须选择医生");
             return outPut;
         }
-        MedicalUserProfile doctorProfile = profileMapper.selectBySysUserId(record.getDoctorSysUserId());
+        // live smoke #89：预约页面从 getAllDoctorsName 拿到的是 Info.id(doctorId)，旧契约传
+        // doctorSysUserId；两者都接受，统一解析为医生档案后再落库。
+        MedicalUserProfile doctorProfile = record.getDoctorSysUserId() != null
+                ? profileMapper.selectBySysUserId(record.getDoctorSysUserId())
+                : profileMapper.selectByInfoId(record.getDoctorId());
         if (doctorProfile == null || !"0".equals(doctorProfile.getStatus())) {
             outPut.put("code", CODE_BAD_REQUEST);
             outPut.put("msg", "医生不存在或未激活");
@@ -621,6 +625,8 @@ public class BlockServiceImpl implements IBlockService {
         Appointments appointment = new Appointments();
         appointment.setPatientSysUserId(actor.getSysUserId());
         appointment.setDoctorSysUserId(doctorProfile.getSysUserId());
+        appointment.setPatientId(actor.getInfoId());
+        appointment.setDoctorId(doctorProfile.getInfoId());
         appointment.setHospitalId(hospital.getId());
         appointment.setDepartmentId(department.getId());
         appointment.setRemark(record.getRemark());
