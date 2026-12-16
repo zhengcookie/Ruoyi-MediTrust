@@ -670,6 +670,14 @@ export function getAuditLogs(query: AuditLogQuery) {
   });
 }
 
+export function getMyAuditLogs(query: Omit<AuditLogQuery, "actor">) {
+  return server.requestT<AuditLogPage>({
+    url: "/my/auditLogs",
+    method: "get",
+    params: query,
+  });
+}
+
 // ==================== T9：运营汇总（管理员） ====================
 
 export interface EvidenceSummary {

@@ -44,6 +44,40 @@
         @current-change="handleCurrentChange"
       />
     </div>
+
+    <el-divider content-position="left">我的授权与访问审计</el-divider>
+    <div class="audit-toolbar">
+      <el-select v-model="auditQuery.action" clearable placeholder="动作筛选" style="width: 220px">
+        <el-option label="ACCESS_DENIED" value="ACCESS_DENIED" />
+        <el-option label="SENSITIVE_VIEW" value="SENSITIVE_VIEW" />
+        <el-option label="AUTHORIZATION_CHANGE" value="AUTHORIZATION_CHANGE" />
+        <el-option label="RECORD_WRITE" value="RECORD_WRITE" />
+        <el-option label="APPOINTMENT_STATUS" value="APPOINTMENT_STATUS" />
+      </el-select>
+      <el-button type="primary" :loading="auditLoading" @click="loadMyAuditLogs">查询</el-button>
+    </div>
+    <el-table v-loading="auditLoading" :data="auditRows" border size="small" style="width: 100%">
+      <el-table-column prop="createdAt" label="时间" width="180">
+        <template #default="scope">{{ formatDateTime(scope.row.createdAt) }}</template>
+      </el-table-column>
+      <el-table-column prop="action" label="动作" width="170" />
+      <el-table-column prop="actor" label="操作者(脱敏)" width="120" />
+      <el-table-column prop="role" label="角色" width="100" />
+      <el-table-column prop="resource" label="资源" min-width="160" show-overflow-tooltip />
+      <el-table-column prop="operation" label="操作" width="120" />
+      <el-table-column prop="result" label="结果" width="100" />
+    </el-table>
+    <div class="pagination">
+      <el-pagination
+        v-model:current-page="auditQuery.pageNum"
+        v-model:page-size="auditQuery.pageSize"
+        :page-sizes="[10, 20, 50]"
+        :total="auditTotal"
+        layout="total, sizes, prev, pager, next"
+        @size-change="loadMyAuditLogs"
+        @current-change="loadMyAuditLogs"
+      />
+    </div>
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="60%">
       <el-descriptions :column="2" border>
         <el-descriptions-item label="病历编号">
@@ -189,9 +223,11 @@ import {
   getMedicalRecordAuthorizations,
   authorizeMedicalRecord,
   revokeMedicalRecordAuthorization,
+  getMyAuditLogs,
   type MedicalVerifyResult,
   type DoctorInfo,
   type MedicalRecordAuthorizationItem,
+  type AuditLogItem,
 } from "../../api/medical";
 
 interface MedicalRecord {
@@ -218,6 +254,33 @@ const dialogVisible = ref(false);
 const dialogTitle = ref("病历详情");
 const verifyDialogVisible = ref(false);
 const verifyResult = ref<MedicalVerifyResult | null>(null);
+
+const auditDialogVisible = ref(false);
+const auditLoading = ref(false);
+const auditRows = ref<AuditLogItem[]>([]);
+const auditTotal = ref(0);
+const auditQuery = reactive({
+  action: "",
+  pageNum: 1,
+  pageSize: 10,
+});
+
+const loadMyAuditLogs = async () => {
+  auditLoading.value = true;
+  try {
+    const page = await getMyAuditLogs({
+      action: auditQuery.action || undefined,
+      pageNum: auditQuery.pageNum,
+      pageSize: auditQuery.pageSize,
+    });
+    auditRows.value = page.rows || [];
+    auditTotal.value = page.total || 0;
+  } catch (error) {
+    ElMessage.error("加载审计记录失败");
+  } finally {
+    auditLoading.value = false;
+  }
+};
 const selectedRecord = reactive({
   recordId: 0,
   patientName: "",
@@ -513,6 +576,7 @@ const handleRevoke = async (row: MedicalRecordAuthorizationItem) => {
 
 onMounted(() => {
   fetchMedicalRecords();
+  loadMyAuditLogs();
 });
 </script>
 

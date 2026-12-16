@@ -142,6 +142,12 @@ public interface IBlockService {
                                      Integer pageNum, Integer pageSize);
 
     /**
+     * 患者/医生查询与本人相关的审计记录（脱敏、无病历正文）。
+     */
+    Map<String, Object> getMyAuditLogs(String action, Long from, Long to,
+                                       Integer pageNum, Integer pageSize);
+
+    /**
      * 运营汇总（T9，管理员）：存证统计（PENDING/EVIDENCED/FAILED、成功率、最近存证时间）
      * + 按角色的用户数 + 挂号/病历状态分布。链不可用时降级 {@code available=false}，不抛异常。
      */
