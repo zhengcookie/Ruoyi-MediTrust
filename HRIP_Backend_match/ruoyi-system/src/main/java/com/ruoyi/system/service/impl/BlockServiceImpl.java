@@ -1249,7 +1249,6 @@ public class BlockServiceImpl implements IBlockService {
         if (denied != null) {
             return denied;
         }
-        MedicalActor actor = actorResolver.current();
         try {
             normalizeRecordDiagnosesInPlace(existing);
         } catch (IllegalArgumentException ex) {
