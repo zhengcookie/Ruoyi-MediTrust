@@ -699,7 +699,19 @@ const signRecord = async (row: any) => {
   }
 };
 
+const EVIDENCE_NOTICE =
+  "存证前告知：病历正文（三段文本、诊断、版本快照）加密保存在链下数据库（ENC:v1）。本次上链仅写入最小存证字段：recordId、versionNo、contentHash、医生签名、公钥，以及提交者与时间元数据；链上不包含病历正文/诊断明文。";
+
 const evidenceRecord = async (row: any) => {
+  try {
+    await ElMessageBox.confirm(EVIDENCE_NOTICE, "上链存证告知", {
+      confirmButtonText: "我已知悉，继续存证",
+      cancelButtonText: "取消",
+      type: "warning",
+    });
+  } catch {
+    return;
+  }
   try {
     const res = await evidenceMedicalRecord(Number(row.recordId));
     if (res && res.code === 200) {
@@ -1442,3 +1454,4 @@ onUnmounted(() => {
   box-shadow: 0 0 0 1px #67c23a !important;
 }
 </style>
+

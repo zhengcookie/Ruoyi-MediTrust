@@ -6,7 +6,7 @@
         <result property="recordId" column="record_id"/>
         <result property="versionNo" column="version_no"/>
         <result property="changeType" column="change_type"/>
-        <result property="snapshot" column="snapshot"/>
+        <result property="snapshot" column="snapshot" typeHandler="com.ruoyi.system.handler.EncryptedStringTypeHandler"/>
         <result property="contentHash" column="content_hash"/>
         <result property="doctorSignature" column="doctor_signature"/>
         <result property="canonicalVersion" column="canonical_version"/>
@@ -35,7 +35,7 @@
         insert into medical_record_version
             (record_id, version_no, change_type, snapshot, content_hash, doctor_signature, canonical_version, created_by)
         values
-            (#{recordId}, #{versionNo}, #{changeType}, #{snapshot}, #{contentHash}, #{doctorSignature}, #{canonicalVersion}, #{createdBy})
+            (#{recordId}, #{versionNo}, #{changeType}, #{snapshot, typeHandler=com.ruoyi.system.handler.EncryptedStringTypeHandler}, #{contentHash}, #{doctorSignature}, #{canonicalVersion}, #{createdBy})
     </insert>
 
     <update id="updateContentHashAndSignature">
@@ -53,3 +53,4 @@
         where record_id = #{recordId} and version_no = #{versionNo}
     </update>
 </mapper>
+
