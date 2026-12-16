@@ -160,6 +160,40 @@ class T2MedicalModelTest {
     }
 
     @Test
+    @DisplayName("挂号：live smoke #89 兼容页面传 Info.id(doctorId) 的医生选择并回填 Info.id")
+    void patientAppointmentResolvesDoctorInfoId() {
+        when(actorResolver.current()).thenReturn(actor(3L, "patient", "张三"));
+        com.ruoyi.system.domain.MedicalUserProfile doctorProfile = profile(5L, "doctor", "李医生");
+        when(profileMapper.selectByInfoId(5L)).thenReturn(doctorProfile);
+        when(infoMapper.selectInfoById(5L)).thenReturn(account(5L, "李医生", 2));
+        com.ruoyi.system.domain.Department department = new com.ruoyi.system.domain.Department();
+        department.setId(20L);
+        department.setHospitalId(10L);
+        department.setDepartmentName("内科");
+        department.setStatus("0");
+        when(departmentMapper.selectById(20L)).thenReturn(department);
+        com.ruoyi.system.domain.Hospital hospital = new com.ruoyi.system.domain.Hospital();
+        hospital.setId(10L);
+        hospital.setHospitalName("第一医院");
+        hospital.setStatus("0");
+        when(hospitalMapper.selectById(10L)).thenReturn(hospital);
+
+        Appointments request = new Appointments();
+        request.setDoctorId(5L); // 页面提交：getAllDoctorsName 的 doctorId 是 Info.id
+        request.setDepartmentId(20L);
+
+        JSONObject out = svc.createAppointment(request);
+
+        assertEquals(200, out.getIntValue("code"), "实际: " + out);
+        verify(profileMapper).selectByInfoId(5L);
+        verify(appointmentsMapper).insertAppointment(argThat(a ->
+                Long.valueOf(5L).equals(a.getDoctorSysUserId())
+                        && Long.valueOf(5L).equals(a.getDoctorId())
+                        && Long.valueOf(3L).equals(a.getPatientId())
+                        && Long.valueOf(3L).equals(a.getPatientSysUserId())));
+    }
+
+    @Test
     @DisplayName("挂号：医生 ID 指向非医生账号时拒绝")
     void appointmentRejectsNonDoctorTarget() {
         when(actorResolver.current()).thenReturn(actor(3L, "patient", "张三"));
