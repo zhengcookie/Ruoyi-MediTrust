@@ -17,9 +17,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="doctorName" column="doctor_name"/>
         <result property="hospitalName" column="hospital_name"/>
         <result property="department" column="department"/>
-        <result property="registrationInfo" column="registration_info"/>
-        <result property="pastMedicalHistory" column="past_medical_history"/>
-        <result property="currentMedicalHistory" column="current_medical_history"/>
+        <result property="registrationInfo" column="registration_info" typeHandler="com.ruoyi.system.handler.EncryptedStringTypeHandler"/>
+        <result property="pastMedicalHistory" column="past_medical_history" typeHandler="com.ruoyi.system.handler.EncryptedStringTypeHandler"/>
+        <result property="currentMedicalHistory" column="current_medical_history" typeHandler="com.ruoyi.system.handler.EncryptedStringTypeHandler"/>
         <result property="diagnoses" column="diagnoses" typeHandler="com.ruoyi.system.handler.MedicalDiagnosisListTypeHandler"/>
         <result property="templateVersion" column="template_version"/>
         <result property="status" column="status"/>
@@ -138,7 +138,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{patientId}, #{doctorId}, #{patientSysUserId}, #{doctorSysUserId},
             #{hospitalId}, #{departmentId}, #{appointmentId},
             #{patientName}, #{doctorName}, #{hospitalName}, #{department},
-            #{registrationInfo}, #{pastMedicalHistory}, #{currentMedicalHistory},
+            #{registrationInfo, typeHandler=com.ruoyi.system.handler.EncryptedStringTypeHandler}, #{pastMedicalHistory, typeHandler=com.ruoyi.system.handler.EncryptedStringTypeHandler}, #{currentMedicalHistory, typeHandler=com.ruoyi.system.handler.EncryptedStringTypeHandler},
             #{diagnoses, typeHandler=com.ruoyi.system.handler.MedicalDiagnosisListTypeHandler}, #{templateVersion},
             ifnull(#{status}, 'DRAFT'), ifnull(#{versionNo}, 1), #{contentHash}, #{createBy}, #{updateBy},
             ifnull(#{createdAt}, sysdate()), sysdate()
@@ -152,9 +152,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="departmentId != null">department_id = #{departmentId},</if>
             <if test="hospitalName != null and hospitalName != ''">hospital_name = #{hospitalName},</if>
             <if test="department != null and department != ''">department = #{department},</if>
-            <if test="registrationInfo != null">registration_info = #{registrationInfo},</if>
-            <if test="pastMedicalHistory != null">past_medical_history = #{pastMedicalHistory},</if>
-            <if test="currentMedicalHistory != null">current_medical_history = #{currentMedicalHistory},</if>
+            <if test="registrationInfo != null">registration_info = #{registrationInfo, typeHandler=com.ruoyi.system.handler.EncryptedStringTypeHandler},</if>
+            <if test="pastMedicalHistory != null">past_medical_history = #{pastMedicalHistory, typeHandler=com.ruoyi.system.handler.EncryptedStringTypeHandler},</if>
+            <if test="currentMedicalHistory != null">current_medical_history = #{currentMedicalHistory, typeHandler=com.ruoyi.system.handler.EncryptedStringTypeHandler},</if>
             <if test="diagnoses != null">diagnoses = #{diagnoses, typeHandler=com.ruoyi.system.handler.MedicalDiagnosisListTypeHandler},</if>
             <if test="templateVersion != null">template_version = #{templateVersion},</if>
             <if test="status != null">status = #{status},</if>
@@ -208,3 +208,4 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
 </mapper>
+
