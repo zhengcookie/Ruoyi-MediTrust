@@ -177,7 +177,7 @@ fisco:
   certPath: ruoyi-admin/src/main/resources/conf
 
   contractAddress:
-    asset: "0x988fbd93a649c62613070aa03cb6858c83ebbcba"
+    # issue #87：旧 MedicalPlatform 已退场；不再配置 asset 地址，仅保留 evidence。
     evidence: "${FISCO_EVIDENCE_ADDRESS:}"
   account:
     accountAddress: ruoyi-admin/src/main/resources/account

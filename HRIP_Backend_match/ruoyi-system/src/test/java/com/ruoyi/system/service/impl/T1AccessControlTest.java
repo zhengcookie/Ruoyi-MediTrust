@@ -95,8 +95,7 @@ class T1AccessControlTest {
         set("versionMapper", versionMapper);
         set("client", client);
         set("cryptoKeyPair", cryptoKeyPair);
-        set("contractAddress", "0x0");
-        securityUtils = Mockito.mockStatic(SecurityUtils.class);
+securityUtils = Mockito.mockStatic(SecurityUtils.class);
     }
 
     @AfterEach
