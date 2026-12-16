@@ -40,21 +40,48 @@ public class MedicalRecordCryptoService {
             return plaintext;
         }
         try {
-            byte[] key = normalizeKey(resolveKey(null));
-            byte[] iv = new byte[IV_LEN];
-            new SecureRandom().nextBytes(iv);
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(GCM_TAG_BITS, iv));
-            byte[] cipherText = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
-            byte[] packed = new byte[iv.length + cipherText.length];
-            System.arraycopy(iv, 0, packed, 0, iv.length);
-            System.arraycopy(cipherText, 0, packed, iv.length, cipherText.length);
-            return PREFIX + Base64.getEncoder().encodeToString(packed);
+            return encryptCore(plaintext, resolveKey(null));
         } catch (IllegalStateException | IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
             throw new IllegalStateException("病历字段加密失败", e);
         }
+    }
+
+    /**
+     * #88 密钥轮换原语：用显式密钥材料加密（离线 old-&gt;new 重加密时以新密钥调用）。
+     *
+     * <p>{@code key} 为 32 字节原文 / 64 hex / 32 字节 base64；不经过 env/配置解析，便于离线工具与干跑测试
+     * 同时持有旧、新两把密钥。null 与已带 {@code ENC:v1:} 前缀的值在解析密钥前原样返回（幂等、不校验密钥）。
+     * 异常口径与 1-arg 版本一致。
+     */
+    public String encrypt(String plaintext, String key) {
+        if (plaintext == null) {
+            return null;
+        }
+        if (isEncrypted(plaintext)) {
+            return plaintext;
+        }
+        try {
+            return encryptCore(plaintext, key);
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("病历字段加密失败", e);
+        }
+    }
+
+    private String encryptCore(String plaintext, String key) throws Exception {
+        byte[] normalized = normalizeKey(key);
+        byte[] iv = new byte[IV_LEN];
+        new SecureRandom().nextBytes(iv);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(normalized, "AES"), new GCMParameterSpec(GCM_TAG_BITS, iv));
+        byte[] cipherText = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
+        byte[] packed = new byte[iv.length + cipherText.length];
+        System.arraycopy(iv, 0, packed, 0, iv.length);
+        System.arraycopy(cipherText, 0, packed, iv.length, cipherText.length);
+        return PREFIX + Base64.getEncoder().encodeToString(packed);
     }
 
     public String decrypt(String value) {
@@ -65,23 +92,45 @@ public class MedicalRecordCryptoService {
             return value;
         }
         try {
-            byte[] key = normalizeKey(resolveKey(null));
-            byte[] packed = Base64.getDecoder().decode(value.substring(PREFIX.length()));
-            if (packed.length < IV_LEN + 1) {
-                throw new IllegalArgumentException("invalid encrypted record payload");
-            }
-            byte[] iv = new byte[IV_LEN];
-            byte[] cipherText = new byte[packed.length - IV_LEN];
-            System.arraycopy(packed, 0, iv, 0, IV_LEN);
-            System.arraycopy(packed, IV_LEN, cipherText, 0, cipherText.length);
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(GCM_TAG_BITS, iv));
-            return new String(cipher.doFinal(cipherText), StandardCharsets.UTF_8);
-        } catch (IllegalStateException | IllegalArgumentException e) {
-            throw new IllegalStateException("病历字段解密失败：密钥错误或密文损坏", e);
+            return decryptCore(value, resolveKey(null));
         } catch (Exception e) {
             throw new IllegalStateException("病历字段解密失败：密钥错误或密文损坏", e);
         }
+    }
+
+    /**
+     * #88 密钥轮换原语：用显式密钥材料解密（离线 old-&gt;new 重加密时以旧密钥解包）。
+     *
+     * <p>非密文 / null 在解析密钥前原样透传（不校验密钥）；密钥错误、密文损坏、GCM 校验失败一律
+     * fail-closed 抛 {@link IllegalStateException}，绝不返回明文。异常口径与 1-arg 版本一致。
+     */
+    public String decrypt(String value, String key) {
+        if (value == null) {
+            return null;
+        }
+        if (!isEncrypted(value)) {
+            return value;
+        }
+        try {
+            return decryptCore(value, key);
+        } catch (Exception e) {
+            throw new IllegalStateException("病历字段解密失败：密钥错误或密文损坏", e);
+        }
+    }
+
+    private String decryptCore(String value, String key) throws Exception {
+        byte[] normalized = normalizeKey(key);
+        byte[] packed = Base64.getDecoder().decode(value.substring(PREFIX.length()));
+        if (packed.length < IV_LEN + 1) {
+            throw new IllegalArgumentException("invalid encrypted record payload");
+        }
+        byte[] iv = new byte[IV_LEN];
+        byte[] cipherText = new byte[packed.length - IV_LEN];
+        System.arraycopy(packed, 0, iv, 0, IV_LEN);
+        System.arraycopy(packed, IV_LEN, cipherText, 0, cipherText.length);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(normalized, "AES"), new GCMParameterSpec(GCM_TAG_BITS, iv));
+        return new String(cipher.doFinal(cipherText), StandardCharsets.UTF_8);
     }
 
     /**
