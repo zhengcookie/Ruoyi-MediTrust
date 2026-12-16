@@ -72,7 +72,17 @@ import { getAuditLogs } from "@/api/medical";
 import type { AuditLogItem, AuditLogQuery } from "@/api/medical";
 import { describeAdminApiError } from "./errorText";
 
-const actions = ["LOGIN", "PASSWORD_RESET", "PASSWORD_UPGRADED", "SENSITIVE_VIEW", "ADMIN_WRITE", "ACCESS_DENIED"];
+const actions = [
+  "LOGIN",
+  "PASSWORD_RESET",
+  "PASSWORD_UPGRADED",
+  "SENSITIVE_VIEW",
+  "RECORD_WRITE",
+  "AUTHORIZATION_CHANGE",
+  "APPOINTMENT_STATUS",
+  "ADMIN_WRITE",
+  "ACCESS_DENIED",
+];
 
 const query = reactive<Required<Pick<AuditLogQuery, "action" | "actor" | "pageNum" | "pageSize">>>({
   action: "",

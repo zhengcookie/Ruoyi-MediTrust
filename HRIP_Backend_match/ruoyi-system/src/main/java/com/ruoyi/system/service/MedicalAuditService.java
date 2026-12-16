@@ -26,6 +26,14 @@ public class MedicalAuditService {
     private static final Logger appLog = LoggerFactory.getLogger(MedicalAuditService.class);
     private static final Logger auditLog = LoggerFactory.getLogger("MEDICAL_AUDIT");
 
+    public static final String ACTION_RECORD_WRITE = "RECORD_WRITE";
+    public static final String ACTION_AUTHORIZATION_CHANGE = "AUTHORIZATION_CHANGE";
+    public static final String ACTION_APPOINTMENT_STATUS = "APPOINTMENT_STATUS";
+    public static final String ACTION_SENSITIVE_VIEW = "SENSITIVE_VIEW";
+    public static final String ACTION_ACCESS_DENIED = "ACCESS_DENIED";
+    public static final String RESULT_SUCCESS = "SUCCESS";
+    public static final String RESULT_FAILURE = "FAILURE";
+
     @Resource
     private MedicalAuditLogMapper auditLogMapper;
 
@@ -53,7 +61,41 @@ public class MedicalAuditService {
     public void sensitiveView(String role, String name, String resource) {
         String actor = maskName(name);
         auditLog.info("action=SENSITIVE_VIEW, actor={}, role={}, resource={}", actor, role, resource);
-        record("SENSITIVE_VIEW", actor, role, resource, null, "SUCCESS");
+        record(ACTION_SENSITIVE_VIEW, actor, role, resource, null, RESULT_SUCCESS);
+    }
+
+    /**
+     * 病历写操作审计（创建/修改/删除/签署/存证）：成功与失败都记录。
+     */
+    public void recordWrite(String role, String name, String operation, String resource, boolean success) {
+        String actor = maskName(name);
+        String result = success ? RESULT_SUCCESS : RESULT_FAILURE;
+        auditLog.info("action=RECORD_WRITE, actor={}, role={}, operation={}, resource={}, result={}",
+                actor, role, operation, resource, result);
+        record(ACTION_RECORD_WRITE, actor, role, resource, operation, result);
+    }
+
+    /**
+     * 授权变更审计（授权/撤销）：成功与失败都记录，且不再归类为敏感查看。
+     */
+    public void authorizationChange(String role, String name, String operation, String resource, boolean success) {
+        String actor = maskName(name);
+        String result = success ? RESULT_SUCCESS : RESULT_FAILURE;
+        auditLog.info("action=AUTHORIZATION_CHANGE, actor={}, role={}, operation={}, resource={}, result={}",
+                actor, role, operation, resource, result);
+        record(ACTION_AUTHORIZATION_CHANGE, actor, role, resource, operation, result);
+    }
+
+    /**
+     * 预约流程审计（完成/软取消/状态变更）：谁、何时、对哪条预约做了什么。
+     * 提供统一动作分类，供后续 #87 复用。
+     */
+    public void appointmentStatus(String role, String name, String operation, String resource, boolean success) {
+        String actor = maskName(name);
+        String result = success ? RESULT_SUCCESS : RESULT_FAILURE;
+        auditLog.info("action=APPOINTMENT_STATUS, actor={}, role={}, operation={}, resource={}, result={}",
+                actor, role, operation, resource, result);
+        record(ACTION_APPOINTMENT_STATUS, actor, role, resource, operation, result);
     }
 
     /**
@@ -65,13 +107,13 @@ public class MedicalAuditService {
         String actor = maskName(name);
         auditLog.info("action=ADMIN_WRITE, actor={}, role={}, operation={}, resource={}, result=SUCCESS",
                 actor, role, action, resource);
-        record("ADMIN_WRITE", actor, role, resource, action, "SUCCESS");
+        record("ADMIN_WRITE", actor, role, resource, action, RESULT_SUCCESS);
     }
 
     public void accessDenied(String role, String name, String resource) {
         String actor = maskName(name);
         auditLog.warn("action=ACCESS_DENIED, actor={}, role={}, resource={}", actor, role, resource);
-        record("ACCESS_DENIED", actor, role, resource, null, "FAILURE");
+        record(ACTION_ACCESS_DENIED, actor, role, resource, null, RESULT_FAILURE);
     }
 
     /**
