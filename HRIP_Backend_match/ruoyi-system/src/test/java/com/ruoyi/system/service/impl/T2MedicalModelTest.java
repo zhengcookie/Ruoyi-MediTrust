@@ -105,6 +105,14 @@ class T2MedicalModelTest {
         return p;
     }
 
+    private com.ruoyi.system.domain.MedicalRecordDiagnosis dx(String name, String code, Boolean primary) {
+        com.ruoyi.system.domain.MedicalRecordDiagnosis d = new com.ruoyi.system.domain.MedicalRecordDiagnosis();
+        d.setDiagnosisName(name);
+        d.setDiagnosisCode(code);
+        d.setPrimary(primary);
+        return d;
+    }
+
     private Info account(long id, String name, int userType) {
         Info info = new Info();
         info.setId(id);
@@ -381,4 +389,92 @@ class T2MedicalModelTest {
         return MedicalActor.of(profile(infoId, role, realName));
     }
 
+
+    @Test
+    @DisplayName("病历：DRAFT 可保存空诊断（v2 新写入字段落库）")
+    void createDraftAllowsEmptyDiagnoses() {
+        when(actorResolver.current()).thenReturn(actor(5L, "doctor", "李医生"));
+        Appointments appointment = new Appointments();
+        appointment.setId(11L);
+        appointment.setPatientId(3L);
+        appointment.setPatientSysUserId(3L);
+        appointment.setDoctorId(5L);
+        appointment.setDoctorSysUserId(5L);
+        appointment.setPatientName("张三");
+        appointment.setDoctorName("李医生");
+        appointment.setHospitalId(10L);
+        appointment.setDepartmentId(20L);
+        appointment.setHospitalName("第一医院");
+        appointment.setDepartment("内科");
+        appointment.setStatus(Appointments.STATUS_SCHEDULED);
+        when(appointmentsMapper.selectAppointmentById(11L)).thenReturn(appointment);
+        when(medicalRecordMapper.selectByAppointmentId(11L)).thenReturn(null);
+        org.mockito.Mockito.doAnswer(inv -> { MedicalRecord r = inv.getArgument(0); r.setId(100L); return 1; })
+                .when(medicalRecordMapper).insertMedicalRecord(any());
+
+        MedicalRecord request = new MedicalRecord();
+        request.setAppointmentId(11L);
+        request.setCurrentMedicalHistory("主诉头痛");
+        request.setDiagnoses(java.util.Collections.emptyList());
+        request.setTemplateVersion("  "); // 归一化为 outpatient-v1
+
+        JSONObject out = svc.createMedicalRecord(request);
+        assertEquals(200, out.getIntValue("code"), "实际: " + out);
+        verify(medicalRecordMapper).insertMedicalRecord(argThat(r ->
+                MedicalRecord.TEMPLATE_OUTPATIENT_V1.equals(r.getTemplateVersion())
+                        && r.getDiagnoses() != null
+                        && r.getDiagnoses().isEmpty()
+                        && MedicalRecord.STATUS_DRAFT.equals(r.getStatus())));
+    }
+
+    @Test
+    @DisplayName("病历：完成前必须至少1条诊断且恰好1条主要诊断")
+    void completeRequiresPrimaryDiagnosis() {
+        when(actorResolver.current()).thenReturn(actor(5L, "doctor", "李医生"));
+        MedicalRecord existing = new MedicalRecord();
+        existing.setId(100L);
+        existing.setDoctorId(5L);
+        existing.setDoctorSysUserId(5L);
+        existing.setPatientId(3L);
+        existing.setStatus(MedicalRecord.STATUS_DRAFT);
+        existing.setVersionNo(1);
+        existing.setDiagnoses(java.util.Arrays.asList(dx("感冒", "J06.9", false), dx("咳嗽", "R05", false)));
+        when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(existing);
+
+        JSONObject out = svc.completeMedicalRecord(java.math.BigInteger.valueOf(100L));
+        assertEquals(400, out.getIntValue("code"), "实际: " + out);
+        assertTrue(String.valueOf(out.get("msg")).contains("主要诊断"));
+        verify(medicalRecordMapper, never()).updateStatus(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("病历：诊断超过10条拒绝")
+    void diagnosisCountLimitEnforced() {
+        when(actorResolver.current()).thenReturn(actor(5L, "doctor", "李医生"));
+        Appointments appointment = new Appointments();
+        appointment.setId(11L);
+        appointment.setPatientId(3L);
+        appointment.setPatientSysUserId(3L);
+        appointment.setDoctorId(5L);
+        appointment.setDoctorSysUserId(5L);
+        appointment.setPatientName("张三");
+        appointment.setDoctorName("李医生");
+        appointment.setStatus(Appointments.STATUS_SCHEDULED);
+        when(appointmentsMapper.selectAppointmentById(11L)).thenReturn(appointment);
+        when(medicalRecordMapper.selectByAppointmentId(11L)).thenReturn(null);
+
+        java.util.List<com.ruoyi.system.domain.MedicalRecordDiagnosis> list = new java.util.ArrayList<>();
+        for (int i = 0; i < 11; i++) {
+            list.add(dx("诊断" + i, "C" + i, i == 0));
+        }
+        MedicalRecord request = new MedicalRecord();
+        request.setAppointmentId(11L);
+        request.setCurrentMedicalHistory("主诉");
+        request.setDiagnoses(list);
+
+        JSONObject out = svc.createMedicalRecord(request);
+        assertEquals(400, out.getIntValue("code"), "实际: " + out);
+        assertTrue(String.valueOf(out.get("msg")).contains("最多"));
+        verify(medicalRecordMapper, never()).insertMedicalRecord(any());
+    }
 }

@@ -1118,6 +1118,11 @@ public class BlockServiceImpl implements IBlockService {
         }
 
         // 归属与机构一律以预约的稳定 ID 为准，忽略客户端伪造的 ID/姓名
+        JSONObject diagnosisError = normalizeDiagnosesForDraft(medicalRecord);
+        if (diagnosisError != null) {
+            return diagnosisError;
+        }
+
         medicalRecord.setId(null);
         medicalRecord.setPatientId(appointment.getPatientId());
         medicalRecord.setDoctorId(appointment.getDoctorId());
@@ -1129,6 +1134,7 @@ public class BlockServiceImpl implements IBlockService {
         medicalRecord.setDoctorName(appointment.getDoctorName());
         medicalRecord.setHospitalName(appointment.getHospitalName());
         medicalRecord.setDepartment(appointment.getDepartment());
+        medicalRecord.setTemplateVersion(resolveTemplateVersionForWrite(medicalRecord.getTemplateVersion()));
         medicalRecord.setStatus(MedicalRecord.STATUS_DRAFT);
         medicalRecord.setVersionNo(1);
         medicalRecord.setContentHash(null);
@@ -1176,6 +1182,12 @@ public class BlockServiceImpl implements IBlockService {
         if (denied != null) {
             return denied;
         }
+        JSONObject diagnosisError = normalizeDiagnosesForDraft(medicalRecord);
+        if (diagnosisError != null) {
+            return diagnosisError;
+        }
+        // 新写入（含修改旧 DRAFT 产生的新版本）走 v2。
+        medicalRecord.setTemplateVersion(resolveTemplateVersionForWrite(medicalRecord.getTemplateVersion()));
         int nextVersion = (existing.getVersionNo() == null ? 1 : existing.getVersionNo()) + 1;
         try {
             MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
@@ -1192,7 +1204,11 @@ public class BlockServiceImpl implements IBlockService {
         update.setRegistrationInfo(medicalRecord.getRegistrationInfo());
         update.setPastMedicalHistory(medicalRecord.getPastMedicalHistory());
         update.setCurrentMedicalHistory(medicalRecord.getCurrentMedicalHistory());
+        update.setDiagnoses(medicalRecord.getDiagnoses());
+        update.setTemplateVersion(medicalRecord.getTemplateVersion());
+        update.setStatus(MedicalRecord.STATUS_DRAFT);
         update.setVersionNo(nextVersion);
+        update.setContentHash(null);
         update.setUpdateBy(actor.getRealName());
         medicalRecordMapper.updateMedicalRecord(update);
 
@@ -1205,6 +1221,14 @@ public class BlockServiceImpl implements IBlockService {
         }
         if (medicalRecord.getCurrentMedicalHistory() != null) {
             existing.setCurrentMedicalHistory(medicalRecord.getCurrentMedicalHistory());
+        }
+        if (medicalRecord.getDiagnoses() != null) {
+            existing.setDiagnoses(medicalRecord.getDiagnoses());
+        }
+        if (medicalRecord.getTemplateVersion() != null) {
+            existing.setTemplateVersion(medicalRecord.getTemplateVersion());
+        } else {
+            existing.setTemplateVersion(resolveTemplateVersionForWrite(existing.getTemplateVersion()));
         }
         existing.setVersionNo(nextVersion);
         writeVersion(existing, MedicalRecordVersion.CHANGE_UPDATE, actor.getInfoId());
@@ -1225,17 +1249,35 @@ public class BlockServiceImpl implements IBlockService {
         if (denied != null) {
             return denied;
         }
-        // 链上失败与本地写失败必须区分：catch 得太宽会把 DB 异常误报成「链上不可用」
+        try {
+            normalizeRecordDiagnosesInPlace(existing);
+        } catch (IllegalArgumentException ex) {
+            return badRequest(ex.getMessage());
+        }
+        existing.setTemplateVersion(resolveTemplateVersionForWrite(existing.getTemplateVersion()));
+        JSONObject diagnosisError = validateDiagnosesForFinalize(existing);
+        if (diagnosisError != null) {
+            return diagnosisError;
+        }
+        // 链上失败与本地写失败必须区分：catch 不能太宽把 DB 异常报成“链上不可用”。
         try {
             MedicalPlatform medicalPlatform = MedicalPlatform.load(contractAddress, client, cryptoKeyPair);
             medicalPlatform.completeMedicalRecord(recordId);
         } catch (Exception e) {
-            log.warn("完成病历链上调用失败: id={}", recordId, e);
+            log.warn("完成病历上链失败: id={}", recordId, e);
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "COMPLETE", "record:" + recordId, false);
             outPut.put("msg", "链上服务不可用，无法完成病历，请稍后重试");
             outPut.put("code", CODE_BAD_REQUEST);
             return outPut;
         }
+        // 完成是新写入动作：补齐 v2 字段后落库并生成 v2 版本快照。
+        MedicalRecord diagnosisUpdate = new MedicalRecord();
+        diagnosisUpdate.setId(existing.getId());
+        diagnosisUpdate.setDiagnoses(existing.getDiagnoses());
+        diagnosisUpdate.setTemplateVersion(existing.getTemplateVersion());
+        diagnosisUpdate.setUpdateBy(actor.getRealName());
+        medicalRecordMapper.updateMedicalRecord(diagnosisUpdate);
+
         int nextVersion = (existing.getVersionNo() == null ? 1 : existing.getVersionNo()) + 1;
         medicalRecordMapper.updateStatus(recordId.longValue(), MedicalRecord.STATUS_COMPLETED, nextVersion,
                 null, actor.getRealName());
@@ -1386,6 +1428,9 @@ public class BlockServiceImpl implements IBlockService {
         json.put("registrationInfo", row.getRegistrationInfo());
         json.put("pastMedicalHistory", row.getPastMedicalHistory());
         json.put("currentMedicalHistory", row.getCurrentMedicalHistory());
+        json.put("diagnoses", row.getDiagnoses());
+        json.put("templateVersion", row.getTemplateVersion());
+        json.put("canonicalVersion", MedicalRecordHasher.resolveCanonicalVersion(row));
         json.put("status", row.getStatus());
         json.put("versionNo", row.getVersionNo());
         json.put("contentHash", row.getContentHash());
@@ -1394,6 +1439,9 @@ public class BlockServiceImpl implements IBlockService {
             MedicalRecordVersion v = versionMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
             if (v != null) {
                 json.put("doctorSignature", v.getDoctorSignature());
+                if (v.getCanonicalVersion() != null) {
+                    json.put("canonicalVersion", v.getCanonicalVersion());
+                }
             }
             MedicalRecordEvidence ev = evidenceMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
             if (ev != null) {
@@ -1436,15 +1484,17 @@ public class BlockServiceImpl implements IBlockService {
         MedicalRecordVersion version = new MedicalRecordVersion();
         version.setRecordId(record.getId());
         version.setVersionNo(record.getVersionNo() == null ? 1 : record.getVersionNo());
+        int canonicalVersion = MedicalRecordHasher.resolveCanonicalVersion(record);
+        version.setCanonicalVersion(canonicalVersion);
         version.setChangeType(changeType);
-        version.setSnapshot(snapshotOf(record));
-        version.setContentHash(MedicalRecordHasher.hash(record));
+        version.setSnapshot(snapshotOf(record, canonicalVersion));
+        version.setContentHash(MedicalRecordHasher.hash(record, canonicalVersion));
         version.setCreatedBy(operatorInfoId);
         versionMapper.insertVersion(version);
     }
 
-    /** 版本快照内容（字段固定顺序，便于 T3 在此基础上做规范化哈希） */
-    private String snapshotOf(MedicalRecord record) {
+    /** 版本快照内容：v1 保持旧字段；v2 存完整规范化 canonical 输入（含诊断与模板版本）。 */
+    private String snapshotOf(MedicalRecord record, int canonicalVersion) {
         JSONObject snapshot = new JSONObject();
         snapshot.put("recordId", record.getId());
         snapshot.put("patientId", record.getPatientId());
@@ -1452,9 +1502,18 @@ public class BlockServiceImpl implements IBlockService {
         snapshot.put("hospitalId", record.getHospitalId());
         snapshot.put("departmentId", record.getDepartmentId());
         snapshot.put("appointmentId", record.getAppointmentId());
+        snapshot.put("patientName", record.getPatientName());
+        snapshot.put("doctorName", record.getDoctorName());
+        snapshot.put("hospitalName", record.getHospitalName());
+        snapshot.put("department", record.getDepartment());
         snapshot.put("registrationInfo", record.getRegistrationInfo());
         snapshot.put("pastMedicalHistory", record.getPastMedicalHistory());
         snapshot.put("currentMedicalHistory", record.getCurrentMedicalHistory());
+        if (canonicalVersion == MedicalRecordHasher.CANONICAL_V2) {
+            snapshot.put("diagnoses", MedicalRecordHasher.normalizeDiagnoses(record.getDiagnoses()));
+            snapshot.put("templateVersion", MedicalRecordHasher.normalizeTemplateVersion(record.getTemplateVersion()));
+            snapshot.put("canonicalVersion", MedicalRecordHasher.CANONICAL_V2);
+        }
         snapshot.put("status", record.getStatus());
         snapshot.put("versionNo", record.getVersionNo());
         return snapshot.toJSONString();
@@ -2032,6 +2091,8 @@ public class BlockServiceImpl implements IBlockService {
             json.put("changeType", row.getChangeType());
             json.put("contentHash", row.getContentHash());
             json.put("doctorSignature", row.getDoctorSignature());
+            json.put("canonicalVersion", row.getCanonicalVersion() == null
+                    ? MedicalRecordVersion.CANONICAL_V1 : row.getCanonicalVersion());
             json.put("createdBy", row.getCreatedBy());
             json.put("createdAt", row.getCreatedAt() == null ? null : row.getCreatedAt().getTime());
             outPut.add(json);
@@ -2470,5 +2531,77 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("msg", "链上服务不可用");
         }
         return outPut;
+    }
+
+    private JSONObject badRequest(String msg) {
+        JSONObject out = new JSONObject();
+        out.put("code", CODE_BAD_REQUEST);
+        out.put("msg", msg);
+        return out;
+    }
+
+    private String resolveTemplateVersionForWrite(String templateVersion) {
+        String trimmed = MedicalRecordHasher.trimToNull(templateVersion);
+        return trimmed == null ? MedicalRecord.TEMPLATE_OUTPATIENT_V1 : trimmed;
+    }
+
+    private JSONObject normalizeDiagnosesForDraft(MedicalRecord record) {
+        try {
+            normalizeRecordDiagnosesInPlace(record);
+            return null;
+        } catch (IllegalArgumentException ex) {
+            return badRequest(ex.getMessage());
+        }
+    }
+
+    private void normalizeRecordDiagnosesInPlace(MedicalRecord record) {
+        if (record == null || record.getDiagnoses() == null) {
+            return;
+        }
+        if (record.getDiagnoses().size() > MedicalRecord.MAX_DIAGNOSES) {
+            throw new IllegalArgumentException("\u8bca\u65ad\u6700\u591a " + MedicalRecord.MAX_DIAGNOSES + " \u6761");
+        }
+        java.util.List<com.ruoyi.system.domain.MedicalRecordDiagnosis> normalized =
+                new java.util.ArrayList<com.ruoyi.system.domain.MedicalRecordDiagnosis>(record.getDiagnoses().size());
+        for (int i = 0; i < record.getDiagnoses().size(); i++) {
+            com.ruoyi.system.domain.MedicalRecordDiagnosis item = record.getDiagnoses().get(i);
+            if (item == null) {
+                throw new IllegalArgumentException("\u8bca\u65ad\u9879\u4e0d\u80fd\u4e3a\u7a7a");
+            }
+            com.ruoyi.system.domain.MedicalRecordDiagnosis n = new com.ruoyi.system.domain.MedicalRecordDiagnosis();
+            n.setDiagnosisName(MedicalRecordHasher.trimToNull(item.getDiagnosisName()));
+            n.setDiagnosisCode(MedicalRecordHasher.trimToNull(item.getDiagnosisCode()));
+            n.setPrimary(item.getPrimary() != null && item.getPrimary().booleanValue());
+            normalized.add(n);
+        }
+        record.setDiagnoses(normalized);
+    }
+
+    private JSONObject validateDiagnosesForFinalize(MedicalRecord record) {
+        java.util.List<com.ruoyi.system.domain.MedicalRecordDiagnosis> diagnoses = record.getDiagnoses();
+        if (diagnoses == null || diagnoses.isEmpty()) {
+            return badRequest("\u5b8c\u6210/\u7b7e\u7f72\u524d\u81f3\u5c11\u586b\u5199 1 \u6761\u8bca\u65ad\uff0c\u4e14\u5fc5\u987b\u6709\u4e14\u4ec5\u6709 1 \u6761\u4e3b\u8981\u8bca\u65ad");
+        }
+        if (diagnoses.size() > MedicalRecord.MAX_DIAGNOSES) {
+            return badRequest("\u8bca\u65ad\u6700\u591a " + MedicalRecord.MAX_DIAGNOSES + " \u6761");
+        }
+        int primaryCount = 0;
+        for (int i = 0; i < diagnoses.size(); i++) {
+            com.ruoyi.system.domain.MedicalRecordDiagnosis item = diagnoses.get(i);
+            if (item == null) {
+                return badRequest("\u8bca\u65ad\u9879\u4e0d\u80fd\u4e3a\u7a7a");
+            }
+            String name = MedicalRecordHasher.trimToNull(item.getDiagnosisName());
+            if (name == null) {
+                return badRequest("\u8bca\u65ad\u540d\u79f0\u4e0d\u80fd\u4e3a\u7a7a");
+            }
+            if (item.getPrimary() != null && item.getPrimary().booleanValue()) {
+                primaryCount++;
+            }
+        }
+        if (primaryCount != 1) {
+            return badRequest("\u5b8c\u6210/\u7b7e\u7f72\u524d\u5fc5\u987b\u6709\u4e14\u4ec5\u6709 1 \u6761\u4e3b\u8981\u8bca\u65ad");
+        }
+        return null;
     }
 }

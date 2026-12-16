@@ -78,6 +78,118 @@ class T3EvidenceCryptoTest {
     }
 
     @Test
+    @DisplayName("S1-v1: 旧 v1 黄金样例哈希固定不漂移（issue #85）")
+    void v1GoldenHashFrozen() {
+        MedicalRecord record = new MedicalRecord();
+        record.setId(100L);
+        record.setVersionNo(2);
+        record.setAppointmentId(11L);
+        record.setPatientId(3L);
+        record.setDoctorId(7L);
+        record.setHospitalId(10L);
+        record.setDepartmentId(20L);
+        record.setPatientName("张三");
+        record.setDoctorName("王医生");
+        record.setHospitalName("市一医院");
+        record.setDepartment("内科");
+        record.setRegistrationInfo("门诊");
+        record.setPastMedicalHistory("无");
+        record.setCurrentMedicalHistory("咳嗽三天");
+        // no diagnoses/templateVersion => v1
+
+        assertEquals("0caab0874668cc65196c80585c51c41a34f786a63af85eea53f543c872c279f8",
+                MedicalRecordHasher.hash(record));
+        assertEquals(MedicalRecordHasher.CANONICAL_V1,
+                MedicalRecordHasher.resolveCanonicalVersion(record));
+    }
+
+    @Test
+    @DisplayName("S1-v2: v2 哈希纳入 canonicalVersion/templateVersion/diagnoses，且保序/trim/空串转null/primary缺省false")
+    void v2CanonicalHashCoversDiagnoses() {
+        MedicalRecord record = baseV2Record();
+        record.setDiagnoses(java.util.Arrays.asList(
+                dx(" 感冒 ", " J06.9 ", true),
+                dx("咳嗽", "", null)
+        ));
+        record.setTemplateVersion("outpatient-v1");
+
+        String h1 = MedicalRecordHasher.hash(record);
+        assertEquals(h1, MedicalRecordHasher.hash(record));
+        assertEquals(MedicalRecordHasher.CANONICAL_V2, MedicalRecordHasher.resolveCanonicalVersion(record));
+
+        // same semantic after normalization
+        MedicalRecord normalizedSame = baseV2Record();
+        com.ruoyi.system.domain.MedicalRecordDiagnosis d1 = dx("感冒", "J06.9", true);
+        com.ruoyi.system.domain.MedicalRecordDiagnosis d2 = dx("咳嗽", null, false);
+        normalizedSame.setDiagnoses(java.util.Arrays.asList(d1, d2));
+        normalizedSame.setTemplateVersion(MedicalRecord.TEMPLATE_OUTPATIENT_V1);
+        assertEquals(h1, MedicalRecordHasher.hash(normalizedSame));
+
+        // order matters
+        MedicalRecord reordered = baseV2Record();
+        reordered.setTemplateVersion("outpatient-v1");
+        reordered.setDiagnoses(java.util.Arrays.asList(dx("咳嗽", null, false), dx("感冒", "J06.9", true)));
+        assertNotEquals(h1, MedicalRecordHasher.hash(reordered));
+
+        // diagnosis field changes hash
+        MedicalRecord changed = baseV2Record();
+        changed.setTemplateVersion("outpatient-v1");
+        changed.setDiagnoses(java.util.Arrays.asList(dx("感冒", "J06.9", false), dx("咳嗽", null, false)));
+        assertNotEquals(h1, MedicalRecordHasher.hash(changed));
+
+        // template version changes hash
+        MedicalRecord otherTemplate = baseV2Record();
+        otherTemplate.setTemplateVersion("other-template");
+        otherTemplate.setDiagnoses(java.util.Arrays.asList(dx("感冒", "J06.9", true), dx("咳嗽", null, false)));
+        assertNotEquals(h1, MedicalRecordHasher.hash(otherTemplate));
+    }
+
+    @Test
+    @DisplayName("S1-v2: 空诊断列表与 null 诊断在 v2 语义下都是 []，且忽略多余字段不进入 canonical")
+    void v2EmptyDiagnosesAndExtraFields() {
+        MedicalRecord nullList = baseV2Record();
+        nullList.setTemplateVersion(MedicalRecord.TEMPLATE_OUTPATIENT_V1);
+        nullList.setDiagnoses(null);
+
+        MedicalRecord emptyList = baseV2Record();
+        emptyList.setTemplateVersion(MedicalRecord.TEMPLATE_OUTPATIENT_V1);
+        emptyList.setDiagnoses(java.util.Collections.emptyList());
+
+        assertEquals(MedicalRecordHasher.hash(nullList), MedicalRecordHasher.hash(emptyList));
+
+        // explicit v2 (template present) differs from v1 (no template, no diagnoses)
+        MedicalRecord v1 = baseV2Record();
+        assertNotEquals(MedicalRecordHasher.hash(v1), MedicalRecordHasher.hash(emptyList));
+    }
+
+    private static MedicalRecord baseV2Record() {
+        MedicalRecord record = new MedicalRecord();
+        record.setId(100L);
+        record.setVersionNo(2);
+        record.setAppointmentId(11L);
+        record.setPatientId(3L);
+        record.setDoctorId(7L);
+        record.setHospitalId(10L);
+        record.setDepartmentId(20L);
+        record.setPatientName("张三");
+        record.setDoctorName("王医生");
+        record.setHospitalName("市一医院");
+        record.setDepartment("内科");
+        record.setRegistrationInfo("门诊");
+        record.setPastMedicalHistory("无");
+        record.setCurrentMedicalHistory("咳嗽三天");
+        return record;
+    }
+
+    private static com.ruoyi.system.domain.MedicalRecordDiagnosis dx(String name, String code, Boolean primary) {
+        com.ruoyi.system.domain.MedicalRecordDiagnosis d = new com.ruoyi.system.domain.MedicalRecordDiagnosis();
+        d.setDiagnosisName(name);
+        d.setDiagnosisCode(code);
+        d.setPrimary(primary);
+        return d;
+    }
+
+    @Test
     @DisplayName("S2: 医生签名可验签；篡改哈希则验签失败；私钥密文可解密回用")
     void signVerifyAndEncryptedCustody() throws Exception {
         DoctorSignatureService svc = new DoctorSignatureService();

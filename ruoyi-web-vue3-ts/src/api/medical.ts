@@ -38,6 +38,12 @@ export interface AppointmentDetail {
   isCompleted: boolean;
 }
 
+export interface MedicalDiagnosisItem {
+  diagnosisName: string;
+  diagnosisCode?: string | null;
+  primary?: boolean;
+}
+
 export interface MedicalRecordDetail {
   recordId: number;
   patientId: number;
@@ -52,6 +58,9 @@ export interface MedicalRecordDetail {
   registrationInfo: string;
   pastMedicalHistory: string;
   currentMedicalHistory: string;
+  diagnoses?: MedicalDiagnosisItem[] | null;
+  templateVersion?: string | null;
+  canonicalVersion?: number;
   status: string;
   versionNo: number;
   contentHash?: string;
@@ -95,6 +104,7 @@ export interface MedicalRecordVersionItem {
   versionNo: number;
   changeType: string;
   contentHash?: string;
+  canonicalVersion?: number;
   createdBy?: string;
   createdAt: number;
 }
@@ -322,7 +332,13 @@ export function deleteAppointment(appointmentId: number) {
  * 创建病历：归属与机构快照一律由后端从预约记录读取，
  * 前端只提交「哪一次预约」与临床内容，避免伪造患者/医生。
  */
-export function createMedicalRecord(appointmentId: number, registrationInfo: string, pastMedicalHistory: string, currentMedicalHistory: string) {
+export function createMedicalRecord(
+  appointmentId: number,
+  registrationInfo: string,
+  pastMedicalHistory: string,
+  currentMedicalHistory: string,
+  diagnoses?: MedicalDiagnosisItem[]
+) {
   return server.request({
     url: "/createMedicalRecord",
     method: "post",
@@ -331,6 +347,7 @@ export function createMedicalRecord(appointmentId: number, registrationInfo: str
       registrationInfo,
       pastMedicalHistory,
       currentMedicalHistory,
+      ...(diagnoses !== undefined ? { diagnoses } : {}),
     },
   });
 }
@@ -352,7 +369,8 @@ export function updateMedicalRecord(
   registrationInfo: string,
   pastMedicalHistory: string,
   currentMedicalHistory: string,
-  createdAt: number
+  createdAt: number,
+  diagnoses?: MedicalDiagnosisItem[]
 ) {
   return server.request({
     url: "/updateMedicalRecord",
@@ -365,6 +383,7 @@ export function updateMedicalRecord(
       pastMedicalHistory,
       currentMedicalHistory,
       createdAt,
+      ...(diagnoses !== undefined ? { diagnoses } : {}),
     },
   });
 }
@@ -553,6 +572,8 @@ export interface MedicalVerifyResult {
   msg?: string;
   recordId?: number;
   versionNo?: number;
+  canonicalVersion?: number;
+  templateVersion?: string | null;
   status?: string;
   contentHash?: string;
   recomputedHash?: string;

@@ -120,6 +120,8 @@
           show-icon
         />
         <el-descriptions :column="1" border style="margin-top: 16px">
+          <el-descriptions-item label="canonical 版本">{{ verifyResult.canonicalVersion ?? "—" }}{{ (verifyResult.canonicalVersion ?? 1) <= 1 ? "（旧版 v1）" : "（v2）" }}</el-descriptions-item>
+          <el-descriptions-item label="模板版本">{{ verifyResult.templateVersion || ((verifyResult.canonicalVersion ?? 1) <= 1 ? "旧版病历，无结构化诊断字段" : "—") }}</el-descriptions-item>
           <el-descriptions-item label="哈希一致">
             <el-tag :type="verifyResult.hashMatch ? 'success' : 'danger'" size="small">
               {{ verifyResult.hashMatch ? "通过" : "不通过" }}
