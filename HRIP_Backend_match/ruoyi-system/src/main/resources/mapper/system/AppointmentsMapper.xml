@@ -138,7 +138,6 @@
             <if test="hospitalName != null">hospital_name = #{hospitalName},</if>
             <if test="department != null">department = #{department},</if>
             <if test="remark != null">remark = #{remark},</if>
-            <if test="status != null">status = #{status},</if>
             <if test="updateBy != null">update_by = #{updateBy},</if>
             update_time = sysdate()
         </set>

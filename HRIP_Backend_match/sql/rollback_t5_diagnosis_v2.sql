@@ -39,10 +39,22 @@ PREPARE stmt FROM @ddl;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
+SET @has_version_template_version := (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'medical_record_version' AND COLUMN_NAME = 'template_version'
+);
+SET @ddl := IF(@has_version_template_version > 0,
+    'ALTER TABLE `medical_record_version` DROP COLUMN `template_version`',
+    'DO 0');
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
 DELETE FROM sys_dict_data WHERE dict_type = 'med_diagnosis';
 DELETE FROM sys_dict_type WHERE dict_type = 'med_diagnosis';
 
 SHOW COLUMNS FROM medical_record LIKE 'diagnoses';
 SHOW COLUMNS FROM medical_record LIKE 'template_version';
 SHOW COLUMNS FROM medical_record_version LIKE 'canonical_version';
+SHOW COLUMNS FROM medical_record_version LIKE 'template_version';
 SELECT COUNT(*) AS med_diagnosis_type_count FROM sys_dict_type WHERE dict_type = 'med_diagnosis';

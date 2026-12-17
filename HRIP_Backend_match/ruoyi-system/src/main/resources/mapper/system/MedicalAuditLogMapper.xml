@@ -50,4 +50,68 @@
         select count(1) from medical_audit_log
         <include refid="auditLogWhere"/>
     </select>
+
+    <!-- 本人相关审计的可见性口径（P9：完整历史过滤下推到 SQL，不再先取前 500 行） -->
+    <sql id="myAuditLogWhere">
+        <where>
+            <if test="action != null and action != ''">
+                AND action = #{action}
+            </if>
+            <if test="from != null">
+                AND created_at &gt;= #{from}
+            </if>
+            <if test="to != null">
+                AND created_at &lt;= #{to}
+            </if>
+            <choose>
+                <when test="role == 'doctor'">
+                    AND action = 'AUTHORIZATION_CHANGE'
+                    AND (
+                        actor = #{maskedActor}
+                        <if test="recordResources != null and recordResources.size() > 0">
+                            OR SUBSTRING_INDEX(resource, '-&gt;', 1) IN
+                            <foreach collection="recordResources" item="res" open="(" separator="," close=")">#{res}</foreach>
+                        </if>
+                    )
+                </when>
+                <otherwise>
+                    AND (
+                        actor = #{maskedActor}
+                        <if test="allowedActions != null and allowedActions.size() > 0">
+                            OR (
+                                action IN
+                                <foreach collection="allowedActions" item="act" open="(" separator="," close=")">#{act}</foreach>
+                                AND (
+                                    <if test="appointmentResources != null and appointmentResources.size() > 0">
+                                        resource IN
+                                        <foreach collection="appointmentResources" item="res" open="(" separator="," close=")">#{res}</foreach>
+                                        OR
+                                    </if>
+                                    <if test="recordResources != null and recordResources.size() > 0">
+                                        resource IN
+                                        <foreach collection="recordResources" item="res" open="(" separator="," close=")">#{res}</foreach>
+                                        OR SUBSTRING_INDEX(resource, '-&gt;', 1) IN
+                                        <foreach collection="recordResources" item="res" open="(" separator="," close=")">#{res}</foreach>
+                                    </if>
+                                    1 = 0
+                                )
+                            )
+                        </if>
+                    )
+                </otherwise>
+            </choose>
+        </where>
+    </sql>
+
+    <select id="selectMyAuditLogs" resultMap="AuditLogResult">
+        <include refid="selectAuditLogVo"/>
+        <include refid="myAuditLogWhere"/>
+        order by created_at desc, id desc
+        limit #{offset}, #{limit}
+    </select>
+
+    <select id="countMyAuditLogs" resultType="int">
+        select count(1) from medical_audit_log
+        <include refid="myAuditLogWhere"/>
+    </select>
 </mapper>

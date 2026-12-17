@@ -32,6 +32,8 @@ public class MedicalRecordVersion implements Serializable {
     private String doctorSignature;
     /** 规范化哈希/快照算法版本：null/1=v1（旧），2=v2。 */
     private Integer canonicalVersion;
+    /** #85：该版本快照的模板版本（v2 固定 outpatient-v1；旧 v1 版本为 null）。 */
+    private String templateVersion;
     private Long createdBy;
     private Date createdAt;
 }

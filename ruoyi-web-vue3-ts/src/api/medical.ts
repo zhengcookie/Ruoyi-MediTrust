@@ -105,8 +105,17 @@ export interface MedicalRecordVersionItem {
   changeType: string;
   contentHash?: string;
   canonicalVersion?: number;
+  /** 该版本快照的模板版本；旧 v1 版本为 null */
+  templateVersion?: string | null;
   createdBy?: string;
   createdAt: number;
+}
+
+/** P1：门诊诊断词典（med_diagnosis，ICD-10 子集） */
+export interface DiagnosisDictionaryItem {
+  diagnosisName: string;
+  diagnosisCode?: string | null;
+  sort?: number;
 }
 
 export interface StatisticsInfo {
@@ -554,6 +563,14 @@ export function getMedicalRecordAuthorizations(recordId: number) {
     url: "/getMedicalRecordAuthorizations",
     method: "get",
     params: { recordId },
+  });
+}
+
+/** P1：诊断下拉候选；仅作输入辅助，医生仍可手写名称/编码 */
+export function getDiagnosisDictionary() {
+  return server.requestT<DiagnosisDictionaryItem[]>({
+    url: "/diagnoses",
+    method: "get",
   });
 }
 

@@ -297,6 +297,14 @@ public class BlockController {
         return blockService.getDepartments(hospitalId);
     }
 
+    /** 门诊诊断常用词典（med_diagnosis 启用项；下拉辅助输入，仍允许手写） */
+    @ResponseBody
+    @CrossOrigin
+    @GetMapping("/diagnoses")
+    public List<JSONObject> getDiagnosisDictionary() {
+        return blockService.getDiagnosisDictionary();
+    }
+
     /** 维护医院字典：仅管理员 */
     @ResponseBody
     @CrossOrigin
