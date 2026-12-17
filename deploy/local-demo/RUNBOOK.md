@@ -12,15 +12,18 @@ This is the operator/judge runbook for the offline full-stack demo: one-click st
 - **Two master keys** with backup/rotation runbooks; clear boundary between a real on-chain receipt and a local demo marker.
 
 ## Repo layout & prerequisites
-- The one-click script hardcodes `PROJ=D:\RUOYI_medical_trust\Ruoyi-MediTrust` and runs the backend jar from that main checkout. Agent worktrees under `D:\wt\medi\*` are isolated implementation checkouts, **not** the demo runtime.
-- Before a live demo, the integrated branch `spec/issue-82-trust-mainline` must be present in the main checkout and the backend jar built, because the script starts `HRIP_Backend_match\ruoyi-admin\target\ruoyi-admin.jar`:
+- The one-click script resolves the repo root from its own location (`%~dp0`) and uses the JDK from `JAVA_HOME` (or `java.exe` on PATH). It works in any checkout/worktree; there is no hardcoded project, JDK, Redis or WSL path.
+- Before a live demo the backend jar and frontend `dist` must be built in the same checkout that holds the integrated branch (run the commands from that checkout's root):
   ```bat
-  cd /d D:\RUOYI_medical_trust\Ruoyi-MediTrust\HRIP_Backend_match
-  D:\tools\apache-maven-3.9.16\bin\mvn.cmd -pl ruoyi-admin -am package -DskipTests
+  cd HRIP_Backend_match
+  mvn -pl ruoyi-admin -am package -DskipTests
+  cd ..\ruoyi-web-vue3-ts
+  npm ci --legacy-peer-deps
+  npm run build:prod
   ```
-  (JDK 11, Maven 3.9+; `D:\tools\apache-maven-3.9.16` is the known-good path on this machine.) If the main checkout is on another branch (for example `chore/vue35-vue-tsc-upgrade`), switch/merge first — otherwise the jar and frontend dev server do not match the integrated code.
+  JDK 11 + Maven 3.x on PATH (`JAVA_HOME` set) and Node `^20.19.0 || >=22.12.0`. A fresh worktree has no `target`, `dist`, `node_modules`, `conf` or `account` (all gitignored); the preflight names each missing one. The script serves the built `dist` via `npm run preview` on 5173 and proxies `/prod-api` to 8085, so the frontend does not need a dev server.
 - MySQL 8 on `localhost:3306`, database `meditrust`. All schema SQL lives under `HRIP_Backend_match/sql/`. For a fresh DB import `HRIP_Backend_match/sql/ry_20231130.sql` (plus `quartz.sql` for the Quartz tables), then apply the upgrades in order: `upgrade_t1_identity.sql`, `upgrade_t2_medical_model.sql`, `upgrade_t3_record_evidence.sql`, `upgrade_t4_admin_menu.sql`, `upgrade_t5_diagnosis_v2.sql`, `upgrade_t8_audit_log.sql`, `upgrade_t10_identity_seam.sql`, `upgrade_t11_authorization_identity.sql`. `upgrade_t5_diagnosis_v2.sql` and `upgrade_t11_authorization_identity.sql` are idempotent and repeatable (information_schema guards, dict `WHERE NOT EXISTS`, version/auth sys-column backfill); the other upgrades are one-time. `upgrade_t11_authorization_identity.sql` adds `patient_sys_user_id` / `doctor_sys_user_id` / `granted_by_sys_user_id` to `medical_record_authorization` and backfills them from `medical_user_profile`, then verifies no NULL remains — apply it to any existing database before relying on record authorization (seeing `Unknown column doctor_sys_user_id` means t11 is missing; old authorization rows are not recognized by the new checks until backfilled) — check existing objects before re-running on an old database. Demo seed data is separate (`deploy/local-demo/seed-demo.sql`, below). If the records list/detail 500s with `Unknown column 'diagnoses'`, `'template_version'`, or `'canonical_version'`, the database is missing t5: apply `HRIP_Backend_match/sql/upgrade_t5_diagnosis_v2.sql` (safe to re-run).
-- Redis on `localhost:6379` is required for login/token at runtime. The script tries to start it (scheduled task `RedisMediTrust`, or a local `redis-server.exe`); if that fails, start Redis manually before the UI smoke. A FISCO-BCOS node on `127.0.0.1:20200` is **optional**: without it the backend still starts and on-chain features degrade (see Degradation).
+- MySQL on `localhost:3306`, Redis on `localhost:6379`, the FISCO-BCOS node on `127.0.0.1:20200` and the FISCO SDK certificates/account key are all **required by the one-click preflight** (start them first). At runtime a stopped FISCO node still degrades gracefully instead of crashing the backend (see Degradation); the backend startup self-check itself only validates configuration presence, not live connectivity.
 
 ## 1) Configure env
 Copy `deploy/local-demo/local-demo.env.example.bat` to repo-root `local.env.bat` (gitignored) and edit:
@@ -28,8 +31,8 @@ Copy `deploy/local-demo/local-demo.env.example.bat` to repo-root `local.env.bat`
 - `JWT_SECRET` — the dev default is fine for an offline demo; use a long random secret otherwise.
 - `MEDITRUST_SIGN_MASTER_KEY` **must** be `MediTrustDemoMasterKey_2026_32B!` — the seed wraps the doctor private key with this exact value.
 - `MEDITRUST_RECORD_KEY` — a valid, stable key (the example ships a fake 64-hex). Required non-empty by the self-check; protects ENC:v1 fields (settings via `meditrust.record.key` — YAML, env `MEDITRUST_RECORD_KEY`, or `--meditrust.record.key=...` — are all honoured; explicit argument > env > JVM system property > Spring property). Keep it stable for a given demo DB and back it up separately. New and updated record fields are encrypted automatically on write by the MyBatis type handler, and reads transparently decrypt `ENC:v1` or pass plaintext through, so a fresh plaintext `seed-demo.sql` works with the example value. Bulk backfill of existing plaintext rows is opt-in and OFF by default: set `MEDITRUST_RECORD_MIGRATE=true` (or `--meditrust.record.migrate=true`) for one startup to run `MedicalRecordEncryptionMigrator` (idempotent, transactional via `TransactionTemplate` so any failure rolls back the whole migration; it skips already-`ENC:v1` rows and does not touch `content_hash`, signatures, evidence rows, or version numbers), then remove the flag. With the flag unset, startup never bulk-encrypts; existing plaintext rows stay readable.
-- `FISCO_EVIDENCE_ADDRESS` — required non-empty by the self-check even when the node is offline; the example zero address is an offline placeholder (evidence degrades). Set a real deployed address plus a reachable node/certs for on-chain verify. `FISCO_NODES` / `FISCO_CERT_PATH` are optional (defaults `127.0.0.1:20200`, `ruoyi-admin/src/main/resources/conf`).
-- Switches: `MEDITRUST_LOCAL_DEMO=true`, `MEDITRUST_EXPOSE_VERIFICATION_CODE=true`, `MEDITRUST_STARTUP_FAIL_FAST=true`.
+- `FISCO_EVIDENCE_ADDRESS` — required non-empty by the self-check and the one-click preflight even when the node is offline; the example zero address is an offline placeholder (evidence degrades; preflight prints a `[WARN]`). Set a real deployed address plus a reachable node/certs for on-chain verify. `FISCO_NODES` / `FISCO_CERT_PATH` are optional (defaults `127.0.0.1:20200`, `ruoyi-admin/src/main/resources/conf`). The one-click preflight requires the node to be reachable and `ca.crt`/`sdk.crt`/`sdk.key` plus the `account/0Admin_key_*.pem` key to exist; those gitignored files are not in the repo.
+- Switches: `MEDITRUST_LOCAL_DEMO=true`, `MEDITRUST_EXPOSE_VERIFICATION_CODE=true`, `MEDITRUST_STARTUP_FAIL_FAST=true`. Any template value containing `CHANGE_ME` is rejected by the one-click preflight.
 - Mail vars are unused in local-demo (`VerificationMailService` returns before SMTP). For a non-local-demo deployment, `MEDITRUST_LOCAL_DEMO=false` requires `MAIL_USERNAME` + `MAIL_PASSWORD`, and expose-code must stay `false` (startup self-check rejects the unsafe combination).
 
 ## Keys (summary)
@@ -61,7 +64,7 @@ The script deletes the demo ID range `900001-900003` then re-inserts, so repeat 
 Seeded chain-ready demo: one EVIDENCED record (`id=900001`, version 1) with stored content hash, doctor signature and an evidence row. Its receipt marker `demo-local-seed-not-onchain` is a **local demo marker, not a real chain transaction**.
 
 ## 3) Start and health checks
-Recommended: double-click repo-root `一键启动.bat`. It checks MySQL 3306, attempts to start Redis 6379 and (via WSL) FISCO 20200 — missing FISCO/WSL is WARN-only — then starts the backend jar on 8085 (`start /D ...\HRIP_Backend_match ... call local.env.bat && java -jar ruoyi-admin\target\ruoyi-admin.jar`) and the frontend on 5173 (`npm run dev`). Allow 1-3 minutes warmup.
+Recommended: double-click repo-root `一键启动.bat`. After loading `local.env.bat` it runs `scripts\oneclick-preflight.ps1`, which checks all required env vars/keys, JDK, Node/npm, MySQL 3306, Redis 6379, FISCO node 20200, SDK certs (`ca.crt`/`sdk.crt`/`sdk.key`) and account key, backend jar, frontend `dist` and `node_modules`. If anything is missing it lists every missing item and exits 1 without starting anything. Only when the preflight passes does it start the backend jar on 8085 (`java -jar ruoyi-admin\target\ruoyi-admin.jar`) and the frontend preview on 5173 (`npm run preview`, serving the built `dist` with `/prod-api` proxied to 8085). Allow 1-3 minutes warmup.
 
 Manual backend (from `HRIP_Backend_match`, env loaded): `java -jar ruoyi-admin\target\ruoyi-admin.jar`, or `mvn -pl ruoyi-admin spring-boot:run`.
 
@@ -72,7 +75,7 @@ Manual backend (from `HRIP_Backend_match`, env loaded): `java -jar ruoyi-admin\t
 | MySQL 3306 / Redis 6379 | reachable; login and token need both |
 | FISCO 20200 | optional; absent node degrades evidence, not backend startup |
 
-Missing required config fails fast with an `IllegalStateException` whose message starts `MediTrust 启动自检失败` and lists every missing item. The self-check validates configuration presence, not live DB/chain connectivity.
+Two layers fail fast before the demo: (1) `scripts\oneclick-preflight.ps1` (one-click start only) checks env vars/keys, JDK, Node/npm, reachable MySQL/Redis/FISCO ports, SDK certs/account key and built artifacts, printing `[FAIL] One-click preflight found N missing item(s)` with the list and exiting 1; (2) at backend startup `MediTrustStartupSelfCheck` throws an `IllegalStateException` whose message starts `MediTrust 启动自检失败` and lists every missing required config. The self-check validates configuration presence, not live DB/chain connectivity or credential validity.
 
 ## 4) 10-step offline smoke (judge UI path)
 1. **Self-check pass**: start with demo env; no missing-config exception; log shows startup self-check passed.
@@ -109,6 +112,6 @@ Missing required config fails fast with an `IllegalStateException` whose message
 - All data is fictional; during judging use only the browser UI (no CLI/DB access).
 - No AI features or promises; no user-held keys.
 - Seeded evidence is a local marker unless a real chain transaction exists.
-- Startup self-check verifies configuration presence, not live DB/chain connectivity.
+- Startup self-check verifies configuration presence, not live DB/chain connectivity; the one-click preflight also only probes TCP reachability and file existence, not credentials or contract validity.
 - The record list is server-side role-scoped: `BlockServiceImpl.getMedicalRecordList` returns `selectByPatientSysUserId` for patients, own plus explicitly authorized records for doctors, and an empty list for other roles (admin uses the separate `/admin/*` metadata/audit/evidence endpoints); record detail additionally passes through `MedicalAccessPolicy.canViewMedicalRecord` and writes a `SENSITIVE_VIEW` / `ACCESS_DENIED` audit row. In a single-doctor/single-patient demo dataset both demo logins can legitimately see the same records because they are the two parties on them — expected, not a cross-tenant leak. The negative case (an unrelated second account seeing 0 records / 403) is covered by `T1AccessControlTest`, `MedicalAccessPolicyTest`, `MedicalActorResolverTest`, and `LoginIdContractTest`; the judge UI stays on the seeded demo accounts.
 - Toolchain follow-ups: vue 3.5 + vue-tsc upgrade on its own branch; `e2e/README.md` still mentions the old main-project Vite version (the main app is now Vite 8) — docs-only staleness.

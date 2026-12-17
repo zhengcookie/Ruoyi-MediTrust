@@ -40,7 +40,7 @@ GLOSSARY.md           领域术语表
 
 ### 环境要求
 
-- JDK 11（`一键启动.bat` 固定使用 `jdk-11.0.2`；Maven 编译目标为 Java 8）
+- JDK 11（`一键启动.bat` 优先用 `JAVA_HOME` 下的 `java.exe`，否则用 PATH 上的 `java.exe`；Maven 编译目标为 Java 8）
 - Maven 3.x（仓库未附带 wrapper）
 - Node.js `^20.19.0 || >=22.12.0`（Vite 8 的要求）
 - MySQL 8.0、Redis（默认 `127.0.0.1:6379`）
@@ -54,14 +54,15 @@ GLOSSARY.md           领域术语表
 copy local.env.bat.example local.env.bat
 ```
 
-模板包含 `DB_PASSWORD`、`DRUID_PASSWORD`、`JWT_SECRET`、`MAIL_*`。链相关功能还需在环境中提供：
+模板包含 `DB_PASSWORD`、`DRUID_PASSWORD`、`JWT_SECRET`、`MAIL_*`。一键启动预检还要求：
 
 | 变量 | 用途 |
 | --- | --- |
 | `MEDITRUST_SIGN_MASTER_KEY` | 医生签名私钥加密托管的主密钥 |
-| `FISCO_EVIDENCE_ADDRESS` | 已部署的存证合约地址 |
+| `MEDITRUST_RECORD_KEY` | 病历内容字段加密（ENC:v1）的主密钥 |
+| `FISCO_EVIDENCE_ADDRESS` | 已部署的存证合约地址（非空，`0x` 开头 40 位 hex） |
 
-详见 [密钥与配置安全管理](docs/fixes/secrets-management.md)。
+非本地演示（`MEDITRUST_LOCAL_DEMO` 未设为 `true`）时还必须提供 `MAIL_USERNAME`、`MAIL_PASSWORD`，且 `MEDITRUST_EXPOSE_VERIFICATION_CODE` 不能为 `true`。离线演示可直接复制 `deploy/local-demo/local-demo.env.example.bat` 为 `local.env.bat`（模板里的 `CHANGE_ME` 占位值会被预检拒绝）。详见 [密钥与配置安全管理](docs/fixes/secrets-management.md)。
 
 ### 2. 准备数据库
 
@@ -92,9 +93,18 @@ npm run dev
 
 ### 一键启动
 
-配置好 MySQL、Redis、FISCO 节点后，可直接运行根目录的 `一键启动.bat`：它会检查 3306 / 6379 / 20200 端口、拉起缺失的服务并启动前后端。
+配置好环境变量并构建好前后端后，可直接运行根目录的 `一键启动.bat`：
 
-> 脚本中的工程路径、JDK 路径和 WSL 节点路径是作者本机配置，换机器时需要修改脚本顶部的变量。
+- 工程根目录按脚本自身位置解析，JDK 取 `JAVA_HOME\bin\java.exe` 或 PATH 上的 `java.exe`，不再写死本机路径。
+- 启动前先跑 `scripts/oneclick-preflight.ps1`，一次性检查：`local.env.bat` 与必需密钥/变量、JDK、Node/npm、MySQL 端口、Redis、FISCO 节点、SDK 证书（`ca.crt`/`sdk.crt`/`sdk.key`）与账户私钥、后端 `ruoyi-admin.jar`、前端 `dist/index.html` 与 `node_modules`。缺任何一项就列出全部缺项并退出（exit 1），不启动任何服务；全部通过后才启动后端 8085 与前端 5173（`vite preview` 托管已构建的 `dist`，`/prod-api` 代理到 8085）。
+- 预检只判断依赖是否可达与产物/证书是否存在，不验证数据库口令或链上合约是否有效；后端启动时还有 `MediTrustStartupSelfCheck` 校验必需配置。
+
+先构建产物（新克隆的工作区没有 `target`/`dist`，预检会提示）：
+
+```bat
+cd HRIP_Backend_match && mvn -pl ruoyi-admin -am package -DskipTests
+cd ..\ruoyi-web-vue3-ts && npm ci --legacy-peer-deps && npm run build:prod
+```
 
 ## 测试与检查
 
