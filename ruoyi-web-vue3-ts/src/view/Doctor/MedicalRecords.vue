@@ -412,8 +412,23 @@ const appointmentsLoading = ref(false);
 const fetchAppointmentOptions = async () => {
   appointmentsLoading.value = true;
   try {
-    const list = await getAppointmentsList();
-    appointmentOptions.value = (Array.isArray(list) ? list : []).filter((item: any) => item.status !== "CANCELLED" && item.status !== "COMPLETED");
+    const [list, records] = await Promise.all([
+      getAppointmentsList(),
+      Array.isArray(tableData.value) && tableData.value.length > 0
+        ? Promise.resolve(tableData.value)
+        : getMedicalRecordList(),
+    ]);
+    const recordSource = Array.isArray(records) ? records : (Array.isArray(tableData.value) ? tableData.value : []);
+    const recordedAppointmentIds = new Set(
+      recordSource
+        .map((record: any) => Number(record?.appointmentId))
+        .filter((appointmentId: number) => Number.isFinite(appointmentId) && appointmentId > 0)
+    );
+    appointmentOptions.value = (Array.isArray(list) ? list : []).filter((item: any) => {
+      const appointmentId = Number(item?.appointmentId);
+      const alreadyHasRecord = Number.isFinite(appointmentId) && recordedAppointmentIds.has(appointmentId);
+      return item?.status !== "CANCELLED" && item?.status !== "COMPLETED" && !alreadyHasRecord;
+    });
   } catch (error) {
     console.error("获取可关联预约失败", error);
     appointmentOptions.value = [];
