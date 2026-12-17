@@ -9,6 +9,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Map;
@@ -29,12 +31,19 @@ public class MedicalRecordEncryptionMigrator implements ApplicationRunner {
     @Autowired
     private MedicalRecordCryptoService cryptoService;
 
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
     @Override
     public void run(ApplicationArguments args) {
-        MigrationResult result = migrate();
+        // S3：run() → migrate() 是自调用，@Transactional 不经过 Spring 代理，实际不会开启事务；
+        // 这里用 TransactionTemplate 显式包住整次迁移，任一步失败整体回滚，避免「病历已改、版本未改」的撕裂状态。
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+        MigrationResult result = transactionTemplate.execute(status -> migrate());
         log.info("[record-migrate] completed: {}", result);
     }
 
+    /** 直接经过代理调用时仍受 @Transactional 保护；启动入口 run() 走 TransactionTemplate。 */
     @Transactional(rollbackFor = Exception.class)
     public MigrationResult migrate() {
         MigrationResult r = new MigrationResult();

@@ -86,15 +86,13 @@ public final class MedicalRecordHasher {
         if (diagnoses.size() > MAX_DIAGNOSES) {
             throw new IllegalArgumentException("诊断最多 " + MAX_DIAGNOSES + " 条");
         }
-        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>(diagnoses.size());
-        for (int i = 0; i < diagnoses.size(); i++) {
-            MedicalRecordDiagnosis d = diagnoses.get(i);
-            if (d == null) {
-                throw new IllegalArgumentException("诊断项不能为空");
-            }
+        List<MedicalRecordDiagnosis> normalized = MedicalRecordDiagnosisRules.normalizeForStorage(diagnoses);
+        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>(normalized.size());
+        for (int i = 0; i < normalized.size(); i++) {
+            MedicalRecordDiagnosis d = normalized.get(i);
             Map<String, Object> item = new LinkedHashMap<String, Object>();
-            item.put("diagnosisName", trimToNull(d.getDiagnosisName()));
-            item.put("diagnosisCode", trimToNull(d.getDiagnosisCode()));
+            item.put("diagnosisName", d.getDiagnosisName());
+            item.put("diagnosisCode", d.getDiagnosisCode());
             item.put("primary", d.getPrimary() != null && d.getPrimary().booleanValue());
             out.add(item);
         }

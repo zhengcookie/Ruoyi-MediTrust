@@ -2,6 +2,7 @@ package com.ruoyi.system.service;
 
 import com.alibaba.fastjson2.JSON;
 import com.ruoyi.system.domain.MedicalRecordDiagnosis;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.Cipher;
@@ -16,7 +17,8 @@ import java.util.List;
  * #86 病历链下加密（AES-256-GCM）。
  *
  * <p>密文格式固定为 {@code ENC:v1:<base64(iv + ciphertext + tag)>}，便于识别与幂等迁移。
- * 密钥独立于签名主密钥：{@value #KEY_ENV} / {@value #KEY_PROPERTY}。
+ * 密钥独立于签名主密钥：{@value #KEY_ENV} / {@value #KEY_PROPERTY}（Spring 配置与环境变量都生效，
+ * 优先级为显式入参 &gt; 环境变量 &gt; JVM 系统属性 &gt; Spring 绑定的 {@code meditrust.record.key}）。
  */
 @Service
 public class MedicalRecordCryptoService {
@@ -27,6 +29,10 @@ public class MedicalRecordCryptoService {
 
     private static final int IV_LEN = 12;
     private static final int GCM_TAG_BITS = 128;
+
+    /** S2：application.yml 的 meditrust.record.key（通常由 MEDITRUST_RECORD_KEY 占位符注入）。 */
+    @Value("${" + KEY_PROPERTY + ":}")
+    private String configuredRecordKey;
 
     public boolean isEncrypted(String value) {
         return value != null && value.startsWith(PREFIX);
@@ -192,6 +198,10 @@ public class MedicalRecordCryptoService {
         String prop = System.getProperty(KEY_PROPERTY);
         if (prop != null && !prop.trim().isEmpty()) {
             return prop.trim();
+        }
+        // S2：只设了 Spring 配置（YAML / 启动参数 --meditrust.record.key）而未设环境变量时，也必须能取到密钥
+        if (configuredRecordKey != null && !configuredRecordKey.trim().isEmpty()) {
+            return configuredRecordKey.trim();
         }
         throw new IllegalStateException("缺少病历加密密钥：请配置 " + KEY_PROPERTY + " 或环境变量 " + KEY_ENV);
     }

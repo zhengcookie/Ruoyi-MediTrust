@@ -2,6 +2,7 @@ package com.ruoyi.system.service.impl;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.common.core.domain.entity.SysUser;
+import com.ruoyi.common.core.domain.entity.SysDictData;
 import com.ruoyi.common.constant.HttpStatus;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.SecurityUtils;
@@ -28,12 +29,14 @@ import com.ruoyi.system.mapper.MedicalRecordMapper;
 import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
+import com.ruoyi.system.mapper.SysDictDataMapper;
 import com.ruoyi.system.service.IBlockService;
 import com.ruoyi.system.service.IMedicalIdentityService;
 import com.ruoyi.system.service.MedicalAccessPolicy;
 import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.MedicalAuditService;
 import com.ruoyi.system.service.MedicalRecordEvidenceService;
+import com.ruoyi.system.service.MedicalRecordDiagnosisRules;
 import com.ruoyi.system.service.MedicalRecordHasher;
 import com.ruoyi.system.service.VerificationCodeService;
 
@@ -120,6 +123,8 @@ public class BlockServiceImpl implements IBlockService {
     private MedicalRecordEvidenceMapper evidenceMapper;
     @Resource
     private MedicalAuditLogMapper auditLogMapper;
+    @Resource
+    private SysDictDataMapper dictDataMapper;
 
     @Autowired
     @Lazy
@@ -736,7 +741,9 @@ public class BlockServiceImpl implements IBlockService {
         Appointments appointment = new Appointments();
         appointment.setId(existing.getId());
         appointment.setRemark(StringUtils.isNotBlank(record.getRemark()) ? record.getRemark() : existing.getRemark());
-        appointment.setStatus(StringUtils.isNotBlank(record.getStatus()) ? record.getStatus() : existing.getStatus());
+        // P4：状态只能通过带审计的完成/取消路径修改，更新预约接口忽略请求体里的 status，
+        // 保留数据库中的现有状态（否则主治医生可直接绕过 APPOINTMENT_STATUS 审计）。
+        appointment.setStatus(existing.getStatus());
         appointment.setUpdateBy(actor.getRealName());
         if (record.getDepartmentId() != null) {
             Department department = departmentMapper.selectById(record.getDepartmentId());
@@ -959,6 +966,8 @@ public class BlockServiceImpl implements IBlockService {
         // 归属与机构一律以预约的稳定 ID 为准，忽略客户端伪造的 ID/姓名
         JSONObject diagnosisError = normalizeDiagnosesForDraft(medicalRecord);
         if (diagnosisError != null) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "CREATE",
+                    "appointment:" + appointment.getId(), false);
             return diagnosisError;
         }
 
@@ -1011,6 +1020,8 @@ public class BlockServiceImpl implements IBlockService {
         }
         JSONObject diagnosisError = normalizeDiagnosesForDraft(medicalRecord);
         if (diagnosisError != null) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "UPDATE",
+                    "record:" + medicalRecord.getId(), false);
             return diagnosisError;
         }
         // 新写入（含修改旧 DRAFT 产生的新版本）走 v2。issue #87：病历更新不再写旧 MedicalPlatform，本地库为唯一事实来源。
@@ -1063,14 +1074,24 @@ public class BlockServiceImpl implements IBlockService {
         if (denied != null) {
             return denied;
         }
-        try {
-            normalizeRecordDiagnosesInPlace(existing);
-        } catch (IllegalArgumentException ex) {
-            return badRequest(ex.getMessage());
+        // P5：旧 v1 草稿（diagnoses 与 templateVersion 均为 NULL 的存量行）不能被「完成」顺手改写成 v2。
+        // 只有新写入（诊断非 null，或已是 v2）才规范化并升模板版本；旧行按旧口径校验后原样保留。
+        boolean legacyV1 = existing.getDiagnoses() == null
+                && MedicalRecordHasher.trimToNull(existing.getTemplateVersion()) == null;
+        if (!legacyV1) {
+            try {
+                normalizeRecordDiagnosesInPlace(existing);
+            } catch (IllegalArgumentException ex) {
+                auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "COMPLETE",
+                        "record:" + recordId, false);
+                return badRequest(ex.getMessage());
+            }
+            existing.setTemplateVersion(resolveTemplateVersionForWrite(existing.getTemplateVersion()));
         }
-        existing.setTemplateVersion(resolveTemplateVersionForWrite(existing.getTemplateVersion()));
         JSONObject diagnosisError = validateDiagnosesForFinalize(existing);
         if (diagnosisError != null) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "COMPLETE",
+                    "record:" + recordId, false);
             return diagnosisError;
         }
         // issue #87：完成只更新本地状态并写版本/审计，不再写旧 MedicalPlatform。
@@ -1134,7 +1155,8 @@ public class BlockServiceImpl implements IBlockService {
                     merged.put(row.getId(), row);
                 }
             }
-            List<MedicalRecord> authorized = medicalRecordMapper.selectAuthorizedByDoctorId(actor.getInfoId());
+            // S1：授权关系只认 sys_user_id，禁止用 info_id 做授权判定（docs/medical-identity-baseline.md）
+            List<MedicalRecord> authorized = medicalRecordMapper.selectAuthorizedByDoctorId(actor.getSysUserId());
             if (authorized != null) {
                 for (MedicalRecord row : authorized) {
                     merged.putIfAbsent(row.getId(), row);
@@ -1172,7 +1194,7 @@ public class BlockServiceImpl implements IBlockService {
             return voided;
         }
         MedicalActor actor = actorResolver.current();
-        boolean authorized = authorizationMapper.selectActive(existing.getId(), actor.getInfoId()) != null;
+        boolean authorized = authorizationMapper.selectActive(existing.getId(), actor.getSysUserId()) != null;
         if (!MedicalAccessPolicy.canViewMedicalRecord(actor.getMedicalRole(), actor.getSysUserId(),
                 existing.getPatientSysUserId(), existing.getDoctorSysUserId(), authorized)) {
             auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:" + recordId);
@@ -1189,7 +1211,8 @@ public class BlockServiceImpl implements IBlockService {
         return requireMedicalRecordWrite(existing, "WRITE");
     }
 
-    private JSONObject requireMedicalRecordRead(MedicalRecord existing, String operation) {
+    /** M3：只读权限判断只依赖病历与当前身份，不需要多余的 operation 参数 */
+    private JSONObject requireMedicalRecordRead(MedicalRecord existing) {
         MedicalActor actor = actorResolver.current();
         if (existing == null) {
             auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:missing");
@@ -1198,7 +1221,7 @@ public class BlockServiceImpl implements IBlockService {
             denied.put("msg", "病历不存在");
             return denied;
         }
-        boolean authorized = authorizationMapper.selectActive(existing.getId(), actor.getInfoId()) != null;
+        boolean authorized = authorizationMapper.selectActive(existing.getId(), actor.getSysUserId()) != null;
         if (!MedicalAccessPolicy.canViewMedicalRecord(actor.getMedicalRole(), actor.getSysUserId(),
                 existing.getPatientSysUserId(), existing.getDoctorSysUserId(), authorized)) {
             auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:" + existing.getId());
@@ -1305,6 +1328,9 @@ public class BlockServiceImpl implements IBlockService {
         version.setVersionNo(record.getVersionNo() == null ? 1 : record.getVersionNo());
         int canonicalVersion = MedicalRecordHasher.resolveCanonicalVersion(record);
         version.setCanonicalVersion(canonicalVersion);
+        // P2：版本快照列 template_version（v2 固定 outpatient-v1，旧 v1 版本留 null）
+        version.setTemplateVersion(canonicalVersion == MedicalRecordHasher.CANONICAL_V2
+                ? MedicalRecordHasher.normalizeTemplateVersion(record.getTemplateVersion()) : null);
         version.setChangeType(changeType);
         version.setSnapshot(snapshotOf(record, canonicalVersion));
         version.setContentHash(MedicalRecordHasher.hash(record, canonicalVersion));
@@ -1384,6 +1410,35 @@ public class BlockServiceImpl implements IBlockService {
             json.put("departmentName", row.getDepartmentName());
             json.put("departmentCode", row.getDepartmentCode());
             json.put("status", row.getStatus());
+            outPut.add(json);
+        }
+        return outPut;
+    }
+
+    /**
+     * P1：门诊诊断词典（sys_dict_type = med_diagnosis，ICD-10 子集）。
+     * 只返回启用项；前端下拉仅作输入辅助，医生仍可手写名称/编码。
+     */
+    @Override
+    public List<JSONObject> getDiagnosisDictionary() {
+        List<JSONObject> outPut = new ArrayList<>();
+        List<SysDictData> rows = dictDataMapper.selectDictDataByType("med_diagnosis");
+        if (rows == null) {
+            return outPut;
+        }
+        for (SysDictData row : rows) {
+            if (row == null || !DICTIONARY_STATUS_ENABLED.equals(row.getStatus())) {
+                continue;
+            }
+            String name = row.getDictLabel() == null ? null : row.getDictLabel().trim();
+            String code = row.getDictValue() == null ? null : row.getDictValue().trim();
+            if (StringUtils.isEmpty(name)) {
+                continue;
+            }
+            JSONObject json = new JSONObject();
+            json.put("diagnosisName", name);
+            json.put("diagnosisCode", code);
+            json.put("sort", row.getDictSort());
             outPut.add(json);
         }
         return outPut;
@@ -1726,20 +1781,43 @@ public class BlockServiceImpl implements IBlockService {
     // 记录授权（T2 3.1 的最小子集）：默认按治疗关系放行，单条记录再按需授权
     // ------------------------------------------------------------------
 
+    /**
+     * 授权入参兼容旧契约（info.id），也接受 sys_user_id；统一解析成医生档案后以 sys_user_id 落库。
+     */
+    private MedicalUserProfile resolveDoctorProfile(Long idOrSysUserId) {
+        if (idOrSysUserId == null) {
+            return null;
+        }
+        MedicalUserProfile profile = profileMapper.selectByInfoId(idOrSysUserId);
+        if (profile == null) {
+            profile = profileMapper.selectBySysUserId(idOrSysUserId);
+        }
+        if (profile == null || profile.getSysUserId() == null
+                || !MedicalAccessPolicy.ROLE_DOCTOR.equals(profile.getMedicalRole())
+                || !"0".equals(profile.getStatus())) {
+            return null;
+        }
+        return profile;
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public JSONObject authorizeMedicalRecord(Long recordId, Long doctorId, Integer expiresInHours, String reason) {
         JSONObject outPut = new JSONObject();
+        MedicalActor actor = actorResolver.current();
+        String auditResource = "record:" + recordId + "->doctor:" + doctorId;
         MedicalRecord record = medicalRecordMapper.selectMedicalRecordById(recordId);
         if (record == null) {
+            // P3：授权失败（含 404）同样记 AUTHORIZATION_CHANGE，不能只记 ACCESS_DENIED 或漏记。
+            auditService.authorizationChange(actor.getMedicalRole(), actor.getRealName(), "GRANT", auditResource, false);
             outPut.put("code", CODE_NOT_FOUND);
             outPut.put("msg", "病历不存在");
             return outPut;
         }
-        MedicalActor actor = actorResolver.current();
         if (!MedicalAccessPolicy.canGrantAuthorization(actor.getMedicalRole(), actor.getSysUserId(),
                 record.getPatientSysUserId())) {
             auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:" + recordId);
+            auditService.authorizationChange(actor.getMedicalRole(), actor.getRealName(), "GRANT", auditResource, false);
             outPut.put("code", CODE_FORBIDDEN);
             outPut.put("msg", "只有该病历的患者本人可以授权");
             return outPut;
@@ -1750,14 +1828,16 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("msg", "请选择要授权的医生");
             return outPut;
         }
-        Info doctor = infoMapper.selectInfoById(doctorId);
-        if (doctor == null || doctor.getUserType() == null
-                || doctor.getUserType().intValue() != USER_TYPE_DOCTOR) {
-            auditService.authorizationChange(actor.getMedicalRole(), actor.getRealName(), "GRANT", "record:" + recordId + "->doctor:" + doctorId, false);
+        // S1：授权主体以 sys_user_id 为准（medical_user_profile.sys_user_id），info_id 只作历史映射与展示。
+        MedicalUserProfile doctorProfile = resolveDoctorProfile(doctorId);
+        if (doctorProfile == null) {
+            auditService.authorizationChange(actor.getMedicalRole(), actor.getRealName(), "GRANT", auditResource, false);
             outPut.put("code", CODE_BAD_REQUEST);
             outPut.put("msg", "被授权账号不是医生");
             return outPut;
         }
+        Long targetSysUserId = doctorProfile.getSysUserId();
+        Long legacyDoctorId = doctorProfile.getInfoId() != null ? doctorProfile.getInfoId() : doctorId;
         long now = System.currentTimeMillis();
         Date expiresAt = (expiresInHours != null && expiresInHours > 0)
                 ? new Date(now + expiresInHours * 3600_000L) : null;
@@ -1766,16 +1846,21 @@ public class BlockServiceImpl implements IBlockService {
         List<MedicalRecordAuthorization> rows = authorizationMapper.selectByRecord(recordId);
         if (rows != null) {
             for (MedicalRecordAuthorization row : rows) {
-                if (MedicalAccessPolicy.sameId(row.getDoctorId(), doctorId)) {
+                if (MedicalAccessPolicy.sameId(row.getDoctorSysUserId(), targetSysUserId)) {
                     existing = row;
                     break;
                 }
             }
         }
         if (existing != null) {
-            // 重复授权幂等：重新置为 ACTIVE 并刷新有效期
+            // 重复授权幂等：重新置为 ACTIVE 并刷新有效期；sys 列每次同步校正，避免旧行缺列导致判定失效
             existing.setStatus(MedicalRecordAuthorization.STATUS_ACTIVE);
+            existing.setPatientId(record.getPatientId());
+            existing.setPatientSysUserId(record.getPatientSysUserId());
+            existing.setDoctorId(legacyDoctorId);
+            existing.setDoctorSysUserId(targetSysUserId);
             existing.setGrantedBy(actor.getInfoId());
+            existing.setGrantedBySysUserId(actor.getSysUserId());
             existing.setGrantedAt(new Date(now));
             existing.setExpiresAt(expiresAt);
             existing.setRevokedAt(null);
@@ -1785,8 +1870,11 @@ public class BlockServiceImpl implements IBlockService {
             MedicalRecordAuthorization authorization = new MedicalRecordAuthorization();
             authorization.setRecordId(recordId);
             authorization.setPatientId(record.getPatientId());
-            authorization.setDoctorId(doctorId);
+            authorization.setPatientSysUserId(record.getPatientSysUserId());
+            authorization.setDoctorId(legacyDoctorId);
+            authorization.setDoctorSysUserId(targetSysUserId);
             authorization.setGrantedBy(actor.getInfoId());
+            authorization.setGrantedBySysUserId(actor.getSysUserId());
             authorization.setGrantedAt(new Date(now));
             authorization.setExpiresAt(expiresAt);
             authorization.setStatus(MedicalRecordAuthorization.STATUS_ACTIVE);
@@ -1795,7 +1883,7 @@ public class BlockServiceImpl implements IBlockService {
             existing = authorization;
         }
         auditService.authorizationChange(actor.getMedicalRole(), actor.getRealName(), "GRANT",
-                "record:" + recordId + "->doctor:" + doctorId, true);
+                auditResource, true);
         outPut.put("code", CODE_OK);
         outPut.put("msg", "已授权该医生查看本次病历");
         outPut.put("authorizationId", existing.getId());
@@ -1807,30 +1895,41 @@ public class BlockServiceImpl implements IBlockService {
     @Transactional(rollbackFor = Exception.class)
     public JSONObject revokeMedicalRecordAuthorization(Long recordId, Long doctorId) {
         JSONObject outPut = new JSONObject();
+        MedicalActor actor = actorResolver.current();
+        String auditResource = "record:" + recordId + "->doctor:" + doctorId;
         MedicalRecord record = medicalRecordMapper.selectMedicalRecordById(recordId);
         if (record == null) {
+            // P3：撤销失败（含 404）同样记 AUTHORIZATION_CHANGE
+            auditService.authorizationChange(actor.getMedicalRole(), actor.getRealName(), "REVOKE", auditResource, false);
             outPut.put("code", CODE_NOT_FOUND);
             outPut.put("msg", "病历不存在");
             return outPut;
         }
-        MedicalActor actor = actorResolver.current();
         if (!MedicalAccessPolicy.canRevokeAuthorization(actor.getMedicalRole(), actor.getSysUserId(),
                 record.getPatientSysUserId())) {
             auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:" + recordId);
+            auditService.authorizationChange(actor.getMedicalRole(), actor.getRealName(), "REVOKE", auditResource, false);
             outPut.put("code", CODE_FORBIDDEN);
             outPut.put("msg", "只有该病历的患者本人可以撤销授权");
             return outPut;
         }
-        int affected = authorizationMapper.revoke(recordId, doctorId);
+        MedicalUserProfile doctorProfile = resolveDoctorProfile(doctorId);
+        if (doctorProfile == null) {
+            auditService.authorizationChange(actor.getMedicalRole(), actor.getRealName(), "REVOKE", auditResource, false);
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "被授权医生不存在");
+            return outPut;
+        }
+        int affected = authorizationMapper.revoke(recordId, doctorProfile.getSysUserId());
         if (affected <= 0) {
             auditService.authorizationChange(actor.getMedicalRole(), actor.getRealName(), "REVOKE",
-                    "record:" + recordId + "->doctor:" + doctorId, false);
+                    auditResource, false);
             outPut.put("code", CODE_NOT_FOUND);
             outPut.put("msg", "没有可撤销的授权");
             return outPut;
         }
         auditService.authorizationChange(actor.getMedicalRole(), actor.getRealName(), "REVOKE",
-                "record:" + recordId + "->doctor:" + doctorId, true);
+                auditResource, true);
         outPut.put("code", CODE_OK);
         outPut.put("msg", "授权已撤销");
         return outPut;
@@ -1912,6 +2011,7 @@ public class BlockServiceImpl implements IBlockService {
             json.put("doctorSignature", row.getDoctorSignature());
             json.put("canonicalVersion", row.getCanonicalVersion() == null
                     ? MedicalRecordVersion.CANONICAL_V1 : row.getCanonicalVersion());
+            json.put("templateVersion", row.getTemplateVersion());
             json.put("createdBy", row.getCreatedBy());
             json.put("createdAt", row.getCreatedAt() == null ? null : row.getCreatedAt().getTime());
             outPut.add(json);
@@ -2022,8 +2122,8 @@ public class BlockServiceImpl implements IBlockService {
     public java.util.Map<String, Object> getMyAuditLogs(String action, Long from, Long to,
                                                         Integer pageNum, Integer pageSize) {
         MedicalActor actor = actorResolver.current();
-        if (!MedicalAccessPolicy.ROLE_PATIENT.equals(actor.getMedicalRole())
-                && !MedicalAccessPolicy.ROLE_DOCTOR.equals(actor.getMedicalRole())) {
+        String role = actor.getMedicalRole();
+        if (!MedicalAccessPolicy.ROLE_PATIENT.equals(role) && !MedicalAccessPolicy.ROLE_DOCTOR.equals(role)) {
             return getAuditLogs(action, null, from, to, pageNum, pageSize);
         }
         int safePageNum = (pageNum == null || pageNum < 1) ? 1 : pageNum;
@@ -2031,132 +2131,101 @@ public class BlockServiceImpl implements IBlockService {
         String actionFilter = StringUtils.isNotBlank(action) ? action.trim() : null;
         java.util.Date fromDate = from == null ? null : new java.util.Date(from.longValue());
         java.util.Date toDate = to == null ? null : new java.util.Date(to.longValue());
-        // 拉宽取数后在内存做“本人相关”过滤，避免引入新 SQL/新表字段。
-        List<MedicalAuditLog> rows = auditLogMapper.selectLogList(actionFilter, null, fromDate, toDate, 0, 500);
-        java.util.Set<String> myRecordResources = new java.util.HashSet<>();
-        java.util.Set<String> myAppointmentResources = new java.util.HashSet<>();
+        boolean doctorMode = MedicalAccessPolicy.ROLE_DOCTOR.equals(role);
+
+        // M2：资源集合统一收集，不再复制四段近似循环
+        java.util.Set<String> myRecordResources = new java.util.LinkedHashSet<>();
+        java.util.Set<String> myAppointmentResources = new java.util.LinkedHashSet<>();
         if (actor.getSysUserId() != null) {
-            List<MedicalRecord> myRecords = medicalRecordMapper.selectByPatientSysUserId(actor.getSysUserId());
-            if (myRecords != null) {
-                for (MedicalRecord r : myRecords) {
-                    if (r != null && r.getId() != null) {
-                        myRecordResources.add("record:" + r.getId());
-                    }
-                }
-            }
-            List<Appointments> myApts = appointmentsMapper.selectAppointmentsByPatientSysUserId(actor.getSysUserId());
-            if (myApts != null) {
-                for (Appointments a : myApts) {
-                    if (a != null && a.getId() != null) {
-                        myAppointmentResources.add("appointment:" + a.getId());
-                    }
-                }
-            }
-            List<MedicalRecord> doctorRecords = medicalRecordMapper.selectByDoctorSysUserId(actor.getSysUserId());
-            if (doctorRecords != null) {
-                for (MedicalRecord r : doctorRecords) {
-                    if (r != null && r.getId() != null) {
-                        myRecordResources.add("record:" + r.getId());
-                    }
-                }
-            }
-            List<Appointments> doctorApts = appointmentsMapper.selectAppointmentsByDoctorSysUserId(actor.getSysUserId());
-            if (doctorApts != null) {
-                for (Appointments a : doctorApts) {
-                    if (a != null && a.getId() != null) {
-                        myAppointmentResources.add("appointment:" + a.getId());
-                    }
-                }
+            if (doctorMode) {
+                addRecordResources(myRecordResources, medicalRecordMapper.selectByDoctorSysUserId(actor.getSysUserId()));
+                addAppointmentResources(myAppointmentResources,
+                        appointmentsMapper.selectAppointmentsByDoctorSysUserId(actor.getSysUserId()));
+                // P8：被授权（含已撤销、已过期等历史关系）的病历也属于「与自己相关」，
+                // 否则被授权医生看不到该病历的授权/撤销审计。关系仍按 sys_user_id 查询。
+                addRecordIds(myRecordResources, authorizationMapper.selectRecordIdsByDoctorSysUserId(actor.getSysUserId()));
+            } else {
+                addRecordResources(myRecordResources, medicalRecordMapper.selectByPatientSysUserId(actor.getSysUserId()));
+                addAppointmentResources(myAppointmentResources,
+                        appointmentsMapper.selectAppointmentsByPatientSysUserId(actor.getSysUserId()));
             }
         }
-        String myActor = auditService.maskName(actor.getRealName());
-        List<java.util.Map<String, Object>> filtered = new java.util.ArrayList<>();
-        for (MedicalAuditLog row : rows) {
-            if (row == null) {
-                continue;
-            }
-            boolean visible = false;
-            if (myActor != null && myActor.equals(row.getActor())) {
-                visible = true;
-            }
-            String resource = row.getResource();
-            if (!visible && resource != null) {
-                if ((myRecordResources.contains(resource) || myAppointmentResources.contains(resource))
-                        && isPatientOrDoctorVisibleAction(row.getAction(), actor.getMedicalRole())) {
-                    visible = true;
-                }
-                if (!visible && resource.startsWith("record:") && isPatientOrDoctorVisibleAction(row.getAction(), actor.getMedicalRole())) {
-                    String recPart = resource;
-                    int arrow = recPart.indexOf("->");
-                    if (arrow > 0) {
-                        recPart = recPart.substring(0, arrow);
-                    }
-                    if (myRecordResources.contains(recPart)) {
-                        visible = true;
-                    }
-                }
-            }
-            if (visible && MedicalAccessPolicy.ROLE_DOCTOR.equals(actor.getMedicalRole())) {
-                if (!MedicalAuditService.ACTION_AUTHORIZATION_CHANGE.equals(row.getAction())) {
-                    visible = false;
-                }
-                if (!myActor.equals(row.getActor()) && !resourceVisibleToDoctor(resource, myRecordResources)) {
-                    visible = false;
-                }
-            }
-            if (visible && MedicalAccessPolicy.ROLE_PATIENT.equals(actor.getMedicalRole())) {
-                if (!isPatientVisibleAction(row.getAction()) && !myActor.equals(row.getActor())) {
-                    visible = false;
-                }
-            }
-            if (!visible) {
-                continue;
-            }
-            java.util.Map<String, Object> item = new java.util.LinkedHashMap<>();
-            item.put("id", row.getId());
-            item.put("action", row.getAction());
-            item.put("actor", row.getActor());
-            item.put("role", row.getRole());
-            item.put("resource", row.getResource());
-            item.put("operation", row.getOperation());
-            item.put("result", row.getResult());
-            item.put("createdAt", row.getCreatedAt());
-            filtered.add(item);
+        String maskedActor = auditService.maskName(actor.getRealName());
+        java.util.List<String> allowedActions;
+        if (doctorMode) {
+            // 医生只看到授权变更类记录
+            allowedActions = java.util.Collections.singletonList(MedicalAuditService.ACTION_AUTHORIZATION_CHANGE);
+        } else {
+            allowedActions = java.util.Arrays.asList(
+                    MedicalAuditService.ACTION_ACCESS_DENIED,
+                    MedicalAuditService.ACTION_SENSITIVE_VIEW,
+                    MedicalAuditService.ACTION_AUTHORIZATION_CHANGE,
+                    MedicalAuditService.ACTION_RECORD_WRITE,
+                    MedicalAuditService.ACTION_APPOINTMENT_STATUS);
         }
-        int fromIndex = Math.min((safePageNum - 1) * safePageSize, filtered.size());
-        int toIndex = Math.min(fromIndex + safePageSize, filtered.size());
+        int offset = (safePageNum - 1) * safePageSize;
+        // P9：筛选、可见性、总数与分页全部在 SQL 完成，完整历史不再被「前 500 行」截断。
+        int total = auditLogMapper.countMyAuditLogs(actionFilter, fromDate, toDate, maskedActor, role,
+                allowedActions, myRecordResources, myAppointmentResources);
+        List<MedicalAuditLog> rows = total == 0 ? java.util.Collections.<MedicalAuditLog>emptyList()
+                : auditLogMapper.selectMyAuditLogs(actionFilter, fromDate, toDate, maskedActor, role,
+                allowedActions, myRecordResources, myAppointmentResources, offset, safePageSize);
+        java.util.List<java.util.Map<String, Object>> items = new java.util.ArrayList<>();
+        if (rows != null) {
+            for (MedicalAuditLog row : rows) {
+                if (row == null) {
+                    continue;
+                }
+                java.util.Map<String, Object> item = new java.util.LinkedHashMap<>();
+                item.put("id", row.getId());
+                item.put("action", row.getAction());
+                item.put("actor", row.getActor());
+                item.put("role", row.getRole());
+                item.put("resource", row.getResource());
+                item.put("operation", row.getOperation());
+                item.put("result", row.getResult());
+                item.put("createdAt", row.getCreatedAt());
+                items.add(item);
+            }
+        }
         java.util.Map<String, Object> out = new java.util.HashMap<>();
         out.put("code", CODE_OK);
-        out.put("total", filtered.size());
-        out.put("rows", new java.util.ArrayList<>(filtered.subList(fromIndex, toIndex)));
+        out.put("total", total);
+        out.put("rows", items);
         return out;
     }
 
-    private boolean resourceVisibleToDoctor(String resource, java.util.Set<String> myRecordResources) {
-        if (resource == null) {
-            return false;
+    private void addRecordResources(java.util.Collection<String> target, List<MedicalRecord> rows) {
+        if (rows == null) {
+            return;
         }
-        String recPart = resource;
-        int arrow = recPart.indexOf("->");
-        if (arrow > 0) {
-            recPart = recPart.substring(0, arrow);
+        for (MedicalRecord row : rows) {
+            if (row != null && row.getId() != null) {
+                target.add("record:" + row.getId());
+            }
         }
-        return myRecordResources.contains(recPart);
     }
 
-    private boolean isPatientVisibleAction(String action) {
-        return MedicalAuditService.ACTION_ACCESS_DENIED.equals(action)
-                || MedicalAuditService.ACTION_SENSITIVE_VIEW.equals(action)
-                || MedicalAuditService.ACTION_AUTHORIZATION_CHANGE.equals(action)
-                || MedicalAuditService.ACTION_RECORD_WRITE.equals(action)
-                || MedicalAuditService.ACTION_APPOINTMENT_STATUS.equals(action);
+    private void addRecordIds(java.util.Collection<String> target, List<Long> recordIds) {
+        if (recordIds == null) {
+            return;
+        }
+        for (Long id : recordIds) {
+            if (id != null) {
+                target.add("record:" + id);
+            }
+        }
     }
 
-    private boolean isPatientOrDoctorVisibleAction(String action, String role) {
-        if (MedicalAccessPolicy.ROLE_DOCTOR.equals(role)) {
-            return MedicalAuditService.ACTION_AUTHORIZATION_CHANGE.equals(action);
+    private void addAppointmentResources(java.util.Collection<String> target, List<Appointments> rows) {
+        if (rows == null) {
+            return;
         }
-        return isPatientVisibleAction(action);
+        for (Appointments row : rows) {
+            if (row != null && row.getId() != null) {
+                target.add("appointment:" + row.getId());
+            }
+        }
     }
 
     /**
@@ -2239,7 +2308,7 @@ public class BlockServiceImpl implements IBlockService {
     private JSONObject recordViewDenied(MedicalRecord record) {
         MedicalActor actor = actorResolver.current();
         boolean authorized = record.getId() != null
-                && authorizationMapper.selectActive(record.getId(), actor.getInfoId()) != null;
+                && authorizationMapper.selectActive(record.getId(), actor.getSysUserId()) != null;
         if (MedicalAccessPolicy.canViewMedicalRecord(actor.getMedicalRole(), actor.getSysUserId(),
                 record.getPatientSysUserId(), record.getDoctorSysUserId(), authorized)) {
             return null;
@@ -2328,7 +2397,7 @@ public class BlockServiceImpl implements IBlockService {
             outPut.put("msg", "病历不存在");
             return outPut;
         }
-        JSONObject denied = requireMedicalRecordRead(existing, "READ");
+        JSONObject denied = requireMedicalRecordRead(existing);
         if (denied != null) {
             return denied;
         }
@@ -2361,9 +2430,12 @@ public class BlockServiceImpl implements IBlockService {
         return out;
     }
 
+    /**
+     * P6：写入一律固定 outpatient-v1，忽略客户端传入的模板版本。
+     * 模板区块或含义变化必须升模板版本，且只能由服务端决定（不能由请求体决定）。
+     */
     private String resolveTemplateVersionForWrite(String templateVersion) {
-        String trimmed = MedicalRecordHasher.trimToNull(templateVersion);
-        return trimmed == null ? MedicalRecord.TEMPLATE_OUTPATIENT_V1 : trimmed;
+        return MedicalRecord.TEMPLATE_OUTPATIENT_V1;
     }
 
     private JSONObject normalizeDiagnosesForDraft(MedicalRecord record) {
@@ -2375,54 +2447,20 @@ public class BlockServiceImpl implements IBlockService {
         }
     }
 
+    /**
+     * P5：新写入（新建/修改）把 null 或缺失诊断统一规范为 []，落库区分「旧记录 NULL」与「新记录空诊断」。
+     * 旧 v1 存量行不会被本方法触碰（completeMedicalRecord 对 legacy 行直接跳过规范化）。
+     */
     private void normalizeRecordDiagnosesInPlace(MedicalRecord record) {
-        if (record == null || record.getDiagnoses() == null) {
+        if (record == null) {
             return;
         }
-        if (record.getDiagnoses().size() > MedicalRecord.MAX_DIAGNOSES) {
-            throw new IllegalArgumentException("\u8bca\u65ad\u6700\u591a " + MedicalRecord.MAX_DIAGNOSES + " \u6761");
-        }
-        java.util.List<com.ruoyi.system.domain.MedicalRecordDiagnosis> normalized =
-                new java.util.ArrayList<com.ruoyi.system.domain.MedicalRecordDiagnosis>(record.getDiagnoses().size());
-        for (int i = 0; i < record.getDiagnoses().size(); i++) {
-            com.ruoyi.system.domain.MedicalRecordDiagnosis item = record.getDiagnoses().get(i);
-            if (item == null) {
-                throw new IllegalArgumentException("\u8bca\u65ad\u9879\u4e0d\u80fd\u4e3a\u7a7a");
-            }
-            com.ruoyi.system.domain.MedicalRecordDiagnosis n = new com.ruoyi.system.domain.MedicalRecordDiagnosis();
-            n.setDiagnosisName(MedicalRecordHasher.trimToNull(item.getDiagnosisName()));
-            n.setDiagnosisCode(MedicalRecordHasher.trimToNull(item.getDiagnosisCode()));
-            n.setPrimary(item.getPrimary() != null && item.getPrimary().booleanValue());
-            normalized.add(n);
-        }
-        record.setDiagnoses(normalized);
+        record.setDiagnoses(MedicalRecordDiagnosisRules.normalizeForStorage(record.getDiagnoses()));
     }
 
+    /** M1：完成/签署前的诊断校验规则集中在 MedicalRecordDiagnosisRules，服务层只负责包成 JSON。 */
     private JSONObject validateDiagnosesForFinalize(MedicalRecord record) {
-        java.util.List<com.ruoyi.system.domain.MedicalRecordDiagnosis> diagnoses = record.getDiagnoses();
-        if (diagnoses == null || diagnoses.isEmpty()) {
-            return badRequest("\u5b8c\u6210/\u7b7e\u7f72\u524d\u81f3\u5c11\u586b\u5199 1 \u6761\u8bca\u65ad\uff0c\u4e14\u5fc5\u987b\u6709\u4e14\u4ec5\u6709 1 \u6761\u4e3b\u8981\u8bca\u65ad");
-        }
-        if (diagnoses.size() > MedicalRecord.MAX_DIAGNOSES) {
-            return badRequest("\u8bca\u65ad\u6700\u591a " + MedicalRecord.MAX_DIAGNOSES + " \u6761");
-        }
-        int primaryCount = 0;
-        for (int i = 0; i < diagnoses.size(); i++) {
-            com.ruoyi.system.domain.MedicalRecordDiagnosis item = diagnoses.get(i);
-            if (item == null) {
-                return badRequest("\u8bca\u65ad\u9879\u4e0d\u80fd\u4e3a\u7a7a");
-            }
-            String name = MedicalRecordHasher.trimToNull(item.getDiagnosisName());
-            if (name == null) {
-                return badRequest("\u8bca\u65ad\u540d\u79f0\u4e0d\u80fd\u4e3a\u7a7a");
-            }
-            if (item.getPrimary() != null && item.getPrimary().booleanValue()) {
-                primaryCount++;
-            }
-        }
-        if (primaryCount != 1) {
-            return badRequest("\u5b8c\u6210/\u7b7e\u7f72\u524d\u5fc5\u987b\u6709\u4e14\u4ec5\u6709 1 \u6761\u4e3b\u8981\u8bca\u65ad");
-        }
-        return null;
+        String error = MedicalRecordDiagnosisRules.validateForFinalize(record.getDiagnoses());
+        return error == null ? null : badRequest(error);
     }
 }

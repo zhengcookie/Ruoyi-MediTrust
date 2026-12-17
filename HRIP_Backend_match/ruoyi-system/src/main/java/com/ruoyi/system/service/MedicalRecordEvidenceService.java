@@ -130,6 +130,8 @@ public class MedicalRecordEvidenceService {
             if (canonicalVersion == MedicalRecordVersion.CANONICAL_V2) {
                 JSONObject diagnosisError = validateDiagnosesForFinalize(record);
                 if (diagnosisError != null) {
+                    // P7：诊断校验失败也必须留下 RECORD_WRITE 失败审计
+                    auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "SIGN", resource, false);
                     return diagnosisError;
                 }
             }
@@ -247,6 +249,7 @@ public class MedicalRecordEvidenceService {
         // 本地已有同一版本的存证：直接幂等返回，不再问链
         if (existing != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(existing.getStatus())
                 && hash.equals(existing.getContentHash())) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, true);
             out.put("code", CODE_OK);
             out.put("msg", "已存在上链存证（幂等返回）");
             fillEvidenceOut(out, existing, record.getStatus());
@@ -263,6 +266,7 @@ public class MedicalRecordEvidenceService {
                 persistEvidence(ev, existing == null);
                 medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_EVIDENCED, versionNo, hash,
                         String.valueOf(actor.getInfoId()));
+                auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, true);
                 out.put("code", CODE_OK);
                 out.put("msg", "链上已存在该版本存证（幂等返回）");
                 fillEvidenceOut(out, ev, MedicalRecord.STATUS_EVIDENCED);
@@ -330,8 +334,8 @@ public class MedicalRecordEvidenceService {
         boolean explicitlyAuthorized = false;
         if (MedicalAccessPolicy.ROLE_DOCTOR.equals(actor.getMedicalRole())
                 && !MedicalAccessPolicy.sameId(actor.getSysUserId(), record.getDoctorSysUserId())) {
-            // 授权表尚未迁移到 sys_user 域，仍用 legacy infoId 查（见 docs/medical-identity-baseline.md）
-            MedicalRecordAuthorization auth = authorizationMapper.selectActive(recordId, actor.getInfoId());
+            // S1：授权判定只认 sys_user_id（docs/medical-identity-baseline.md），不得用 legacy infoId
+            MedicalRecordAuthorization auth = authorizationMapper.selectActive(recordId, actor.getSysUserId());
             explicitlyAuthorized = auth != null;
         }
         // 管理员不读病历正文；验真需要重算正文哈希，所以仍按读权限判定
@@ -506,42 +510,15 @@ public class MedicalRecordEvidenceService {
     }
 
     private JSONObject validateDiagnosesForFinalize(MedicalRecord record) {
-        java.util.List<com.ruoyi.system.domain.MedicalRecordDiagnosis> diagnoses = record.getDiagnoses();
+        // M1：与 BlockServiceImpl / MedicalRecordHasher 共用同一份诊断规则
+        String error = MedicalRecordDiagnosisRules.validateForFinalize(record.getDiagnoses());
+        if (error == null) {
+            return null;
+        }
         JSONObject out = new JSONObject();
-        if (diagnoses == null || diagnoses.isEmpty()) {
-            out.put("code", CODE_BAD_REQUEST);
-            out.put("msg", "完成/签署前至少填写 1 条诊断，且必须有且仅有 1 条主要诊断");
-            return out;
-        }
-        if (diagnoses.size() > MedicalRecord.MAX_DIAGNOSES) {
-            out.put("code", CODE_BAD_REQUEST);
-            out.put("msg", "诊断最多 " + MedicalRecord.MAX_DIAGNOSES + " 条");
-            return out;
-        }
-        int primaryCount = 0;
-        for (int i = 0; i < diagnoses.size(); i++) {
-            com.ruoyi.system.domain.MedicalRecordDiagnosis item = diagnoses.get(i);
-            if (item == null) {
-                out.put("code", CODE_BAD_REQUEST);
-                out.put("msg", "诊断项不能为空");
-                return out;
-            }
-            String name = item.getDiagnosisName() == null ? null : item.getDiagnosisName().trim();
-            if (name == null || name.isEmpty()) {
-                out.put("code", CODE_BAD_REQUEST);
-                out.put("msg", "诊断名称不能为空");
-                return out;
-            }
-            if (item.getPrimary() != null && item.getPrimary().booleanValue()) {
-                primaryCount++;
-            }
-        }
-        if (primaryCount != 1) {
-            out.put("code", CODE_BAD_REQUEST);
-            out.put("msg", "完成/签署前必须有且仅有 1 条主要诊断");
-            return out;
-        }
-        return null;
+        out.put("code", CODE_BAD_REQUEST);
+        out.put("msg", error);
+        return out;
     }
 
     private String safeMsg(Exception e) {

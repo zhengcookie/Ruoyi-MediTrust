@@ -78,12 +78,13 @@ VALUES (@demo_department_id, @demo_hospital_id, '全科医学科', 'DEMO-DEPT-00
 ON DUPLICATE KEY UPDATE department_name=VALUES(department_name), status='0', update_by='demo-seed', update_time=NOW();
 
 -- appointment
-INSERT INTO appointments (id, patient_name, department, appointment_time, doctor_name, registration_fee, hospital_name, patient_id, doctor_id, hospital_id, department_id, status, create_by, update_by, update_time)
-VALUES (@demo_appointment_id, '演示患者甲', '全科医学科', DATE_ADD(NOW(), INTERVAL 1 DAY), '演示医生乙', 20.00, '演示总医院', @demo_patient_info_id, @demo_doctor_info_id, @demo_hospital_id, @demo_department_id, 'COMPLETED', 'demo-seed', 'demo-seed', NOW())
-ON DUPLICATE KEY UPDATE status=VALUES(status), update_by='demo-seed', update_time=NOW();
+-- S1：同时写入 sys_user_id 归属列（授权/读写判定只认 sys_user_id；info_id 仅历史映射）
+INSERT INTO appointments (id, patient_name, department, appointment_time, doctor_name, registration_fee, hospital_name, patient_id, doctor_id, patient_sys_user_id, doctor_sys_user_id, hospital_id, department_id, status, create_by, update_by, update_time)
+VALUES (@demo_appointment_id, '演示患者甲', '全科医学科', DATE_ADD(NOW(), INTERVAL 1 DAY), '演示医生乙', 20.00, '演示总医院', @demo_patient_info_id, @demo_doctor_info_id, @demo_patient_sys_id, @demo_doctor_sys_id, @demo_hospital_id, @demo_department_id, 'COMPLETED', 'demo-seed', 'demo-seed', NOW())
+ON DUPLICATE KEY UPDATE status=VALUES(status), patient_sys_user_id=VALUES(patient_sys_user_id), doctor_sys_user_id=VALUES(doctor_sys_user_id), update_by='demo-seed', update_time=NOW();
 
 -- medical record (EVIDENCED)
-INSERT INTO medical_record (id, patient_id, doctor_id, patient_sys_user_id, doctor_sys_user_id, hospital_id, department_id, appointment_id, patient_name, doctor_name, hospital_name, department, registration_info, past_medical_history, current_medical_history, status, version_no, content_hash, create_by, update_by, created_at, updated_at)
+INSERT INTO medical_record (id, patient_id, doctor_id, patient_sys_user_id, doctor_sys_user_id, hospital_id, department_id, appointment_id, patient_name, doctor_name, hospital_name, department, registration_info, past_medical_history, current_medical_history, status, version_no, content_hash, create_by, update_by, created_at, update_time)
 VALUES (
  @demo_record_id, @demo_patient_info_id, @demo_doctor_info_id, @demo_patient_sys_id, @demo_doctor_sys_id, @demo_hospital_id, @demo_department_id, @demo_appointment_id,
  '演示患者甲', '演示医生乙', '演示总医院', '全科医学科',
@@ -94,7 +95,7 @@ VALUES (
  '4dfa04e459b7ce715a3c2c62e34fba58eaa2a84ea9ac28c6953524fbbf25dde5',
  'demo-seed', 'demo-seed', NOW(), NOW()
 )
-ON DUPLICATE KEY UPDATE status='EVIDENCED', content_hash=VALUES(content_hash), update_by='demo-seed', updated_at=NOW();
+ON DUPLICATE KEY UPDATE status='EVIDENCED', content_hash=VALUES(content_hash), update_by='demo-seed', update_time=NOW();
 
 -- version snapshot
 INSERT INTO medical_record_version (record_id, version_no, change_type, snapshot, content_hash, doctor_signature, created_by, created_at)
