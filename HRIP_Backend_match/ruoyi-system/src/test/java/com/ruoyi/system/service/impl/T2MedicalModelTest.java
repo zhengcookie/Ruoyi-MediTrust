@@ -104,6 +104,17 @@ class T2MedicalModelTest {
         return p;
     }
 
+    /** 目标医生档案：sys_user_id 与历史 info_id 刻意不同，证明授权按 sys_user_id 落库。 */
+    private MedicalUserProfile doctorProfile(long infoId, long sysUserId, String realName) {
+        MedicalUserProfile p = new MedicalUserProfile();
+        p.setSysUserId(sysUserId);
+        p.setInfoId(infoId);
+        p.setMedicalRole("doctor");
+        p.setRealName(realName);
+        p.setStatus("0");
+        return p;
+    }
+
     private com.ruoyi.system.domain.MedicalRecordDiagnosis dx(String name, String code, Boolean primary) {
         com.ruoyi.system.domain.MedicalRecordDiagnosis d = new com.ruoyi.system.domain.MedicalRecordDiagnosis();
         d.setDiagnosisName(name);
@@ -297,7 +308,7 @@ class T2MedicalModelTest {
         record.setDoctorId(5L);
         record.setDoctorSysUserId(5L);
         when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(record);
-        when(infoMapper.selectInfoById(7L)).thenReturn(account(7L, "王医生", 2));
+        when(profileMapper.selectByInfoId(7L)).thenReturn(doctorProfile(7L, 107L, "王医生"));
         when(authorizationMapper.selectByRecord(100L)).thenReturn(Collections.emptyList());
 
         JSONObject out = svc.authorizeMedicalRecord(100L, 7L, 24, "会诊");
@@ -308,8 +319,12 @@ class T2MedicalModelTest {
                 Long.valueOf(100L).equals(a.getRecordId())
                         && Long.valueOf(3L).equals(a.getPatientId())
                         && Long.valueOf(7L).equals(a.getDoctorId())
+                        && Long.valueOf(107L).equals(a.getDoctorSysUserId())
+                        && Long.valueOf(3L).equals(a.getPatientSysUserId())
+                        && Long.valueOf(3L).equals(a.getGrantedBySysUserId())
                         && "ACTIVE".equals(a.getStatus())
                         && a.getExpiresAt() != null));
+        verify(infoMapper, never()).selectInfoById(7L);
     }
 
     @Test
@@ -327,6 +342,8 @@ class T2MedicalModelTest {
         JSONObject out = svc.authorizeMedicalRecord(100L, 7L, null, null);
         assertEquals(403, out.getIntValue("code"), "实际: " + out);
         verify(authorizationMapper, never()).insertAuthorization(any());
+        // P3：未授权成功的尝试也要有 AUTHORIZATION_CHANGE 失败审计
+        verify(auditService).authorizationChange("patient", "李四", "GRANT", "record:100->doctor:7", false);
 
         when(actorResolver.current()).thenReturn(actor(1L, "admin", "管理员"));
         assertEquals(0, svc.getMedicalRecordVersions(100L).size());
@@ -398,11 +415,12 @@ class T2MedicalModelTest {
         record.setDoctorId(5L);
         record.setDoctorSysUserId(5L);
         when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(record);
-        when(infoMapper.selectInfoById(7L)).thenReturn(account(7L, "王医生", 2));
+        when(profileMapper.selectByInfoId(7L)).thenReturn(doctorProfile(7L, 107L, "王医生"));
         MedicalRecordAuthorization revoked = new MedicalRecordAuthorization();
         revoked.setId(55L);
         revoked.setRecordId(100L);
         revoked.setDoctorId(7L);
+        revoked.setDoctorSysUserId(107L);
         revoked.setStatus(MedicalRecordAuthorization.STATUS_REVOKED);
         revoked.setRevokedAt(new java.util.Date());
         revoked.setExpiresAt(new java.util.Date(System.currentTimeMillis() - 3600_000L));
@@ -416,6 +434,8 @@ class T2MedicalModelTest {
                         && a.getExpiresAt() == null
                         && a.getRevokedAt() == null
                         && MedicalRecordAuthorization.STATUS_ACTIVE.equals(a.getStatus())
+                        && Long.valueOf(107L).equals(a.getDoctorSysUserId())
+                        && Long.valueOf(107L).equals(a.getDoctorSysUserId())
                         && "复诊".equals(a.getReason())));
     }
     private MedicalActor actor(long infoId, String role, String realName) {
