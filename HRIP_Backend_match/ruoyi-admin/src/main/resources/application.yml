@@ -176,6 +176,11 @@ meditrust:
   startup:
     # 启动自检：缺少必需配置/依赖时快速失败并列出缺失项。
     fail-fast: ${MEDITRUST_STARTUP_FAIL_FAST:true}
+  cors:
+    # 允许跨域来源（逗号分隔）。凭证开启时禁止通配符。
+    # 生产/演示请用 MEDITRUST_CORS_ALLOWED_ORIGINS 显式包含 Nginx 入口与穿透 HTTPS 来源
+    # （例如 https://xxx.cpolar.cn），不要用 "*"。
+    allowed-origins: ${MEDITRUST_CORS_ALLOWED_ORIGINS:http://127.0.0.1:8088,http://localhost:8088,http://localhost:5173}
   evidence:
     # 医生私钥加密托管的主密钥：优先用环境变量注入，勿写入仓库
     # 支持 64 位 hex / 32 字节原文 / 32 字节 base64
