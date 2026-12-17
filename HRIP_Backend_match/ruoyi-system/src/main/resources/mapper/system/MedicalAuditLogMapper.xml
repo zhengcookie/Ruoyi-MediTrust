@@ -82,18 +82,17 @@
                                 action IN
                                 <foreach collection="allowedActions" item="act" open="(" separator="," close=")">#{act}</foreach>
                                 AND (
+                                    1 = 0
                                     <if test="appointmentResources != null and appointmentResources.size() > 0">
-                                        resource IN
+                                        OR resource IN
                                         <foreach collection="appointmentResources" item="res" open="(" separator="," close=")">#{res}</foreach>
-                                        OR
                                     </if>
                                     <if test="recordResources != null and recordResources.size() > 0">
-                                        resource IN
+                                        OR resource IN
                                         <foreach collection="recordResources" item="res" open="(" separator="," close=")">#{res}</foreach>
                                         OR SUBSTRING_INDEX(resource, '-&gt;', 1) IN
                                         <foreach collection="recordResources" item="res" open="(" separator="," close=")">#{res}</foreach>
                                     </if>
-                                    1 = 0
                                 )
                             )
                         </if>

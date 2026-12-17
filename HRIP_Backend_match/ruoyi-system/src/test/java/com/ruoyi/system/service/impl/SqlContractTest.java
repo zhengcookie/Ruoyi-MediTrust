@@ -61,6 +61,21 @@ class SqlContractTest {
         assertTrue(xml.contains("SUBSTRING_INDEX(resource, '-&gt;', 1)"));
         assertTrue(xml.contains("limit #{offset}, #{limit}"));
         assertFalse(xml.contains("limit 0, 500") || xml.toLowerCase().contains("limit 500"), "旧的前 500 行截断必须移除");
+        // live 冒烟曾发现患者分支生成 "... IN (...) 1 = 0" 缺 OR 的语法错误：每个资源条件都必须自带 OR，
+        // 且可变条件不能以悬空的 OR 结尾（否则「只有预约」或「两个集合都空」时拼出 OR OR / AND (OR ...)）。
+        int otherwiseStart = xml.indexOf("<otherwise>");
+        assertTrue(otherwiseStart > 0, "缺少患者/医生 else 分支");
+        String otherwise = xml.substring(otherwiseStart, xml.indexOf("</otherwise>", otherwiseStart));
+        assertTrue(java.util.regex.Pattern.compile("(?s)AND\\s*\\(\\s*1\\s*=\\s*0\\s*<if").matcher(otherwise).find(),
+                "患者资源条件块必须以 1 = 0 起头，后续条件各自带 OR");
+        assertFalse(java.util.regex.Pattern.compile("(?m)^\\s*OR\\s*$").matcher(otherwise).find(),
+                "不得留下单独成行的悬空 OR");
+        int orResourceIn = 0;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("OR\\s+resource\\s+IN").matcher(otherwise);
+        while (m.find()) {
+            orResourceIn++;
+        }
+        assertEquals(2, orResourceIn, "预约资源与病历资源两处 resource IN 都必须以 OR 连接");
         String auth = resource("/mapper/system/MedicalRecordAuthorizationMapper.xml");
         int start = auth.indexOf("selectRecordIdsByDoctorSysUserId");
         assertTrue(start > 0);
