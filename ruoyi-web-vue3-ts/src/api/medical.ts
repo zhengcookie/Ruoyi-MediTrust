@@ -38,6 +38,12 @@ export interface AppointmentDetail {
   isCompleted: boolean;
 }
 
+export interface MedicalDiagnosisItem {
+  diagnosisName: string;
+  diagnosisCode?: string | null;
+  primary?: boolean;
+}
+
 export interface MedicalRecordDetail {
   recordId: number;
   patientId: number;
@@ -52,6 +58,9 @@ export interface MedicalRecordDetail {
   registrationInfo: string;
   pastMedicalHistory: string;
   currentMedicalHistory: string;
+  diagnoses?: MedicalDiagnosisItem[] | null;
+  templateVersion?: string | null;
+  canonicalVersion?: number;
   status: string;
   versionNo: number;
   contentHash?: string;
@@ -95,8 +104,18 @@ export interface MedicalRecordVersionItem {
   versionNo: number;
   changeType: string;
   contentHash?: string;
+  canonicalVersion?: number;
+  /** 该版本快照的模板版本；旧 v1 版本为 null */
+  templateVersion?: string | null;
   createdBy?: string;
   createdAt: number;
+}
+
+/** P1：门诊诊断词典（med_diagnosis，ICD-10 子集） */
+export interface DiagnosisDictionaryItem {
+  diagnosisName: string;
+  diagnosisCode?: string | null;
+  sort?: number;
 }
 
 export interface StatisticsInfo {
@@ -322,7 +341,13 @@ export function deleteAppointment(appointmentId: number) {
  * 创建病历：归属与机构快照一律由后端从预约记录读取，
  * 前端只提交「哪一次预约」与临床内容，避免伪造患者/医生。
  */
-export function createMedicalRecord(appointmentId: number, registrationInfo: string, pastMedicalHistory: string, currentMedicalHistory: string) {
+export function createMedicalRecord(
+  appointmentId: number,
+  registrationInfo: string,
+  pastMedicalHistory: string,
+  currentMedicalHistory: string,
+  diagnoses?: MedicalDiagnosisItem[]
+) {
   return server.request({
     url: "/createMedicalRecord",
     method: "post",
@@ -331,6 +356,7 @@ export function createMedicalRecord(appointmentId: number, registrationInfo: str
       registrationInfo,
       pastMedicalHistory,
       currentMedicalHistory,
+      ...(diagnoses !== undefined ? { diagnoses } : {}),
     },
   });
 }
@@ -352,7 +378,8 @@ export function updateMedicalRecord(
   registrationInfo: string,
   pastMedicalHistory: string,
   currentMedicalHistory: string,
-  createdAt: number
+  createdAt: number,
+  diagnoses?: MedicalDiagnosisItem[]
 ) {
   return server.request({
     url: "/updateMedicalRecord",
@@ -365,6 +392,7 @@ export function updateMedicalRecord(
       pastMedicalHistory,
       currentMedicalHistory,
       createdAt,
+      ...(diagnoses !== undefined ? { diagnoses } : {}),
     },
   });
 }
@@ -538,6 +566,14 @@ export function getMedicalRecordAuthorizations(recordId: number) {
   });
 }
 
+/** P1：诊断下拉候选；仅作输入辅助，医生仍可手写名称/编码 */
+export function getDiagnosisDictionary() {
+  return server.requestT<DiagnosisDictionaryItem[]>({
+    url: "/diagnoses",
+    method: "get",
+  });
+}
+
 export function getMedicalRecordVersions(recordId: number) {
   return server.requestT<MedicalRecordVersionItem[]>({
     url: "/getMedicalRecordVersions",
@@ -553,6 +589,8 @@ export interface MedicalVerifyResult {
   msg?: string;
   recordId?: number;
   versionNo?: number;
+  canonicalVersion?: number;
+  templateVersion?: string | null;
   status?: string;
   contentHash?: string;
   recomputedHash?: string;
@@ -665,6 +703,14 @@ export interface AuditLogQuery {
 export function getAuditLogs(query: AuditLogQuery) {
   return server.requestT<AuditLogPage>({
     url: "/admin/auditLogs",
+    method: "get",
+    params: query,
+  });
+}
+
+export function getMyAuditLogs(query: Omit<AuditLogQuery, "actor">) {
+  return server.requestT<AuditLogPage>({
+    url: "/my/auditLogs",
     method: "get",
     params: query,
   });

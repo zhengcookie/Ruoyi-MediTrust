@@ -4,6 +4,7 @@ import lombok.Data;
 
 import java.io.Serializable;
 import java.sql.Timestamp;
+import java.util.List;
 
 /**
  * 病历。
@@ -21,6 +22,10 @@ public class MedicalRecord implements Serializable {
     public static final String STATUS_EVIDENCED = "EVIDENCED";
     public static final String STATUS_VOID = "VOID";
 
+    /** #85 首版固定门诊模板版本；旧病历为 null。 */
+    public static final String TEMPLATE_OUTPATIENT_V1 = "outpatient-v1";
+    public static final int MAX_DIAGNOSES = 10;
+
     private Long id;
     private Long patientId;
     private Long doctorId;
@@ -37,6 +42,10 @@ public class MedicalRecord implements Serializable {
     private String registrationInfo;
     private String pastMedicalHistory;
     private String currentMedicalHistory;
+    /** 结构化诊断列表（有序，最多 10 条）。NULL=旧病历未迁移字段；新草稿可为空列表。 */
+    private List<MedicalRecordDiagnosis> diagnoses;
+    /** 模板版本：新写入固定 outpatient-v1；旧病历为 NULL。 */
+    private String templateVersion;
     private String status;
     private Integer versionNo;
     private String contentHash;

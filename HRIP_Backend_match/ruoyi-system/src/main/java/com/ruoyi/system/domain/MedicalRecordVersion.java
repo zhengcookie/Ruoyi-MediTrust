@@ -9,6 +9,7 @@ import java.util.Date;
  * 病历版本快照（T2）：每次创建/修改/完成/作废都留一份规范化快照。
  *
  * <p>T3 会在这个快照上计算 SHA-256 并由医生私钥签名；本表只负责「每次写都有迹可循」。
+ * <p>#85：canonicalVersion 标记该版本快照/哈希口径（1=冻结旧口径，2=含结构化诊断）。
  */
 @Data
 public class MedicalRecordVersion implements Serializable {
@@ -19,6 +20,9 @@ public class MedicalRecordVersion implements Serializable {
     public static final String CHANGE_COMPLETE = "COMPLETE";
     public static final String CHANGE_VOID = "VOID";
 
+    public static final int CANONICAL_V1 = 1;
+    public static final int CANONICAL_V2 = 2;
+
     private Long id;
     private Long recordId;
     private Integer versionNo;
@@ -26,6 +30,10 @@ public class MedicalRecordVersion implements Serializable {
     private String snapshot;
     private String contentHash;
     private String doctorSignature;
+    /** 规范化哈希/快照算法版本：null/1=v1（旧），2=v2。 */
+    private Integer canonicalVersion;
+    /** #85：该版本快照的模板版本（v2 固定 outpatient-v1；旧 v1 版本为 null）。 */
+    private String templateVersion;
     private Long createdBy;
     private Date createdAt;
 }

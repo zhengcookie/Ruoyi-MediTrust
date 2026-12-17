@@ -34,6 +34,14 @@
         </template>
       </el-table-column>
 
+      <el-table-column label="规范化版本" width="110">
+        <template #default="scope">
+          <el-tag size="small" :type="(scope.row.canonicalVersion ?? 1) >= 2 ? 'success' : 'info'">
+            v{{ scope.row.canonicalVersion ?? 1 }}
+          </el-tag>
+          <div v-if="(scope.row.canonicalVersion ?? 1) < 2" class="tx-hash">旧版病历</div>
+        </template>
+      </el-table-column>
       <el-table-column label="可信状态" width="180">
         <template #default="scope">
           <el-tag :type="statusTagType(scope.row.status)" size="small">
@@ -139,6 +147,57 @@
           <el-descriptions-item label="既往病史">
             <el-input v-model="recordForm.pastMedicalHistory" type="textarea" :rows="3" :disabled="viewOnly" />
           </el-descriptions-item>
+          <el-descriptions-item label="诊断列表" :span="2">
+            <div class="diagnosis-panel">
+              <div class="diagnosis-head">
+                <span class="diagnosis-hint">门诊模板 outpatient-v1；最多 10 条；完成/签署前至少 1 条且恰好 1 条主要诊断（草稿可暂存空/不完整）。</span>
+                <el-button v-if="!viewOnly" type="primary" link @click="addDiagnosis">新增诊断</el-button>
+              </div>
+              <el-table :data="recordForm.diagnoses" border size="small" style="width: 100%">
+                <el-table-column label="主要" width="70" align="center">
+                  <template #default="scope">
+                    <el-radio v-model="primaryDiagnosisIndex" :label="scope.$index" :disabled="viewOnly" @change="markPrimary(scope.$index)">主</el-radio>
+                  </template>
+                </el-table-column>
+                <el-table-column label="诊断名称" min-width="180">
+                  <template #default="scope">
+                    <el-select
+                      v-if="!viewOnly"
+                      v-model="scope.row.diagnosisName"
+                      filterable
+                      allow-create
+                      default-first-option
+                      clearable
+                      placeholder="选择或输入诊断名称"
+                      style="width: 100%"
+                      @change="onDiagnosisPicked(scope.row)"
+                    >
+                      <el-option
+                        v-for="opt in diagnosisOptions"
+                        :key="opt.diagnosisName"
+                        :label="opt.diagnosisName"
+                        :value="opt.diagnosisName"
+                      />
+                    </el-select>
+                    <span v-else>{{ scope.row.diagnosisName || "—" }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="诊断编码(可选)" min-width="140">
+                  <template #default="scope">
+                    <el-input v-model="scope.row.diagnosisCode" :disabled="viewOnly" placeholder="如：J06.9" />
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="!viewOnly" label="操作" width="80" align="center">
+                  <template #default="scope">
+                    <el-button type="danger" link @click="removeDiagnosis(scope.$index)">删除</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <div v-if="!recordForm.diagnoses || recordForm.diagnoses.length === 0" class="diagnosis-empty">
+                {{ (recordForm.canonicalVersion ?? 1) <= 1 && dialogTitle !== '填写病历' && recordForm.recordId ? '旧版病历，无结构化诊断字段' : '尚未填写诊断' }}
+              </div>
+            </div>
+          </el-descriptions-item>
           <el-descriptions-item label="现病史">
             <el-input v-model="recordForm.currentMedicalHistory" type="textarea" :rows="3" :disabled="viewOnly" />
           </el-descriptions-item>
@@ -170,6 +229,8 @@
           show-icon
         />
         <el-descriptions :column="1" border style="margin-top: 16px">
+          <el-descriptions-item label="canonical 版本">{{ verifyResult.canonicalVersion ?? "—" }}{{ (verifyResult.canonicalVersion ?? 1) <= 1 ? "（旧版 v1）" : "（v2）" }}</el-descriptions-item>
+          <el-descriptions-item label="模板版本">{{ verifyResult.templateVersion || ((verifyResult.canonicalVersion ?? 1) <= 1 ? "旧版病历，无结构化诊断字段" : "—") }}</el-descriptions-item>
           <el-descriptions-item label="哈希一致">
             <el-tag :type="verifyResult.hashMatch ? 'success' : 'danger'" size="small">
               {{ verifyResult.hashMatch ? "通过" : "不通过" }}
@@ -234,7 +295,9 @@ import {
   signMedicalRecord,
   evidenceMedicalRecord,
   verifyMedicalRecord,
+  getDiagnosisDictionary,
   type MedicalVerifyResult,
+  type DiagnosisDictionaryItem,
 } from "../../api/medical";
 
 const searchText = ref("");
@@ -249,6 +312,8 @@ const loading = ref(false);
 const selectedRows = ref<any[]>([]);
 const isDeleting = ref(false);
 
+interface DiagnosisItem { diagnosisName: string; diagnosisCode?: string | null; primary?: boolean }
+
 // Define recordForm as a reactive object
 const recordForm = reactive({
   recordId: 0,
@@ -260,12 +325,77 @@ const recordForm = reactive({
   registrationInfo: "",
   pastMedicalHistory: "",
   currentMedicalHistory: "",
+  diagnoses: [] as DiagnosisItem[],
+  templateVersion: "outpatient-v1",
+  canonicalVersion: undefined as number | undefined,
   isFilled: false,
   createdAt: 0,
 });
 
 const recordFormRef = ref<FormInstance>();
 const userId = parseInt(localStorage.getItem("userId") || "0");
+const primaryDiagnosisIndex = ref<number>(-1);
+// P1：诊断词典仅作输入辅助；allow-create 保留医生手写名称/编码的能力
+const diagnosisOptions = ref<DiagnosisDictionaryItem[]>([]);
+const loadDiagnosisDictionary = async () => {
+  try {
+    diagnosisOptions.value = (await getDiagnosisDictionary()) || [];
+  } catch {
+    diagnosisOptions.value = [];
+  }
+};
+const onDiagnosisPicked = (row: DiagnosisItem) => {
+  const name = (row?.diagnosisName || "").trim();
+  const hit = diagnosisOptions.value.find((o) => o.diagnosisName === name);
+  if (hit && hit.diagnosisCode) {
+    row.diagnosisCode = hit.diagnosisCode;
+  }
+};
+
+const syncPrimaryDiagnosisIndex = () => {
+  const idx = (recordForm.diagnoses || []).findIndex((d) => d && d.primary === true);
+  primaryDiagnosisIndex.value = idx;
+};
+const normalizeDiagnosisDraft = () => {
+  recordForm.diagnoses = (recordForm.diagnoses || []).slice(0, 10).map((d) => ({
+    diagnosisName: (d?.diagnosisName || "").trim(),
+    diagnosisCode: ((d?.diagnosisCode || "").trim() || null),
+    primary: d?.primary === true,
+  }));
+  if (primaryDiagnosisIndex.value >= 0 && primaryDiagnosisIndex.value < recordForm.diagnoses.length) {
+    recordForm.diagnoses.forEach((d, i) => (d.primary = i === primaryDiagnosisIndex.value));
+  } else {
+    const idx = recordForm.diagnoses.findIndex((d) => d.primary === true);
+    primaryDiagnosisIndex.value = idx;
+  }
+};
+const addDiagnosis = () => {
+  if (viewOnly.value) return;
+  if (!recordForm.diagnoses) recordForm.diagnoses = [];
+  if (recordForm.diagnoses.length >= 10) {
+    ElMessage.warning("诊断最多 10 条");
+    return;
+  }
+  const makePrimary = recordForm.diagnoses.length === 0;
+  recordForm.diagnoses.push({ diagnosisName: "", diagnosisCode: "", primary: makePrimary });
+  if (makePrimary) primaryDiagnosisIndex.value = 0;
+  syncPrimaryDiagnosisIndex();
+};
+const removeDiagnosis = (index: number) => {
+  if (viewOnly.value) return;
+  recordForm.diagnoses.splice(index, 1);
+  if (primaryDiagnosisIndex.value === index) primaryDiagnosisIndex.value = -1;
+  if (primaryDiagnosisIndex.value > index) primaryDiagnosisIndex.value -= 1;
+  if (primaryDiagnosisIndex.value < 0 && recordForm.diagnoses.length === 1) {
+    recordForm.diagnoses[0].primary = true;
+    primaryDiagnosisIndex.value = 0;
+  }
+  syncPrimaryDiagnosisIndex();
+};
+const markPrimary = (index: number) => {
+  primaryDiagnosisIndex.value = index;
+  recordForm.diagnoses.forEach((d, i) => { d.primary = i === index; });
+};
 
 // 可写入病历的预约（T2：病历必须绑定一次真实预约，归属由预约快照决定）
 interface AppointmentOption {
@@ -605,7 +735,19 @@ const signRecord = async (row: any) => {
   }
 };
 
+const EVIDENCE_NOTICE =
+  "存证前告知：病历正文（三段文本、诊断、版本快照）加密保存在链下数据库（ENC:v1）。本次上链仅写入最小存证字段：recordId、versionNo、contentHash、医生签名、公钥，以及提交者与时间元数据；链上不包含病历正文/诊断明文。";
+
 const evidenceRecord = async (row: any) => {
+  try {
+    await ElMessageBox.confirm(EVIDENCE_NOTICE, "上链存证告知", {
+      confirmButtonText: "我已知悉，继续存证",
+      cancelButtonText: "取消",
+      type: "warning",
+    });
+  } catch {
+    return;
+  }
   try {
     const res = await evidenceMedicalRecord(Number(row.recordId));
     if (res && res.code === 200) {
@@ -700,7 +842,14 @@ const saveRecord = async () => {
             return;
           }
           // 归属与机构快照由后端从预约读取，这里只提交预约 ID 与临床内容
-          const response = await createMedicalRecord(recordForm.appointmentId, recordForm.registrationInfo, recordForm.pastMedicalHistory, recordForm.currentMedicalHistory);
+          normalizeDiagnosisDraft();
+          const response = await createMedicalRecord(
+            recordForm.appointmentId,
+            recordForm.registrationInfo,
+            recordForm.pastMedicalHistory,
+            recordForm.currentMedicalHistory,
+            recordForm.diagnoses
+          );
           console.log("创建病历响应:", response); // 查看响应结构
 
           if (response && response.code === 200) {
@@ -714,6 +863,7 @@ const saveRecord = async () => {
         } else {
           // 更新现有病历，使用当前时间戳
           recordForm.createdAt = currentTimestamp;
+          normalizeDiagnosisDraft();
           const response = await updateMedicalRecord(
             recordForm.recordId,
             recordForm.hospitalName,
@@ -721,7 +871,8 @@ const saveRecord = async () => {
             recordForm.registrationInfo,
             recordForm.pastMedicalHistory,
             recordForm.currentMedicalHistory,
-            currentTimestamp // 发送时间戳到后端
+            currentTimestamp, // 发送时间戳到后端
+            recordForm.diagnoses
           );
           console.log("更新病历响应:", response); // 查看响应结构
 
@@ -749,21 +900,61 @@ const saveRecord = async () => {
   }
 };
 
-const EditRecord = (row: any) => {
-  // 创建副本避免直接引用
-  Object.assign(recordForm, {
-    recordId: row.recordId,
-    patientName: typeof row.patientName === "number" ? String(row.patientName) : row.patientName,
-    doctorName: typeof row.doctorName === "number" ? String(row.doctorName) : row.doctorName,
-    hospitalName: row.hospitalName,
-    department: row.department,
-    registrationInfo: row.registrationInfo,
-    pastMedicalHistory: row.pastMedicalHistory,
-    currentMedicalHistory: row.currentMedicalHistory,
-    isFilled: row.isFilled,
-    createdAt: row.createTime && typeof row.createTime === "string" && !isNaN(Date.parse(row.createTime)) ? Date.parse(row.createTime) : row.createdAt || Date.now(),
-  });
-  viewOnly.value = row.isFilled;
+const EditRecord = async (row: any) => {
+  try {
+    const detail = await getMedicalRecordByIdentityNumber(row.recordId);
+    const source = detail && typeof detail === "object" ? (detail as any) : row;
+    Object.assign(recordForm, {
+      recordId: source.recordId ?? row.recordId,
+      appointmentId: 0,
+      patientName: typeof source.patientName === "number" ? String(source.patientName) : (source.patientName ?? ""),
+      doctorName: typeof source.doctorName === "number" ? String(source.doctorName) : (source.doctorName ?? ""),
+      hospitalName: source.hospitalName ?? "",
+      department: source.department ?? "",
+      registrationInfo: source.registrationInfo ?? "",
+      pastMedicalHistory: source.pastMedicalHistory ?? "",
+      currentMedicalHistory: source.currentMedicalHistory ?? "",
+      diagnoses: Array.isArray(source.diagnoses)
+        ? source.diagnoses.map((d: any) => ({
+            diagnosisName: d?.diagnosisName ?? "",
+            diagnosisCode: d?.diagnosisCode ?? "",
+            primary: d?.primary === true,
+          }))
+        : [],
+      templateVersion: source.templateVersion ?? ((source.canonicalVersion ?? 1) >= 2 ? "outpatient-v1" : undefined),
+      canonicalVersion: source.canonicalVersion,
+      isFilled: source.isFilled ?? row.isFilled,
+      createdAt:
+        source.createTime ??
+        (row.createTime && typeof row.createTime === "string" && !isNaN(Date.parse(row.createTime))
+          ? Date.parse(row.createTime)
+          : row.createdAt || Date.now()),
+    });
+    viewOnly.value = !(source.canEdit === true);
+  } catch (error) {
+    console.error("加载病历详情失败，回退列表行数据", error);
+    Object.assign(recordForm, {
+      recordId: row.recordId,
+      appointmentId: 0,
+      patientName: typeof row.patientName === "number" ? String(row.patientName) : row.patientName,
+      doctorName: typeof row.doctorName === "number" ? String(row.doctorName) : row.doctorName,
+      hospitalName: row.hospitalName,
+      department: row.department,
+      registrationInfo: row.registrationInfo,
+      pastMedicalHistory: row.pastMedicalHistory,
+      currentMedicalHistory: row.currentMedicalHistory,
+      diagnoses: Array.isArray((row as any).diagnoses) ? (row as any).diagnoses : [],
+      templateVersion: (row as any).templateVersion,
+      canonicalVersion: (row as any).canonicalVersion,
+      isFilled: row.isFilled,
+      createdAt:
+        row.createTime && typeof row.createTime === "string" && !isNaN(Date.parse(row.createTime))
+          ? Date.parse(row.createTime)
+          : row.createdAt || Date.now(),
+    });
+    viewOnly.value = !((row as any).canEdit === true);
+  }
+  syncPrimaryDiagnosisIndex();
   dialogTitle.value = "病历详情";
   dialogVisible.value = true;
 };
@@ -827,7 +1018,7 @@ const getMedicalRecord = async () => {
 const resetRecordForm = () => {
   // Reset form fields
   Object.assign(recordForm, {
-    recordId: "",
+    recordId: 0,
     appointmentId: 0,
     patientName: "",
     doctorName: localStorage.getItem("name") || "", // 默认为当前登录医生
@@ -836,9 +1027,13 @@ const resetRecordForm = () => {
     registrationInfo: "",
     pastMedicalHistory: "",
     currentMedicalHistory: "",
+    diagnoses: [],
+    templateVersion: "outpatient-v1",
+    canonicalVersion: undefined,
     isFilled: false,
     createdAt: 0,
   });
+  primaryDiagnosisIndex.value = -1;
 };
 
 // 在关闭对话框时清除定时器
@@ -932,6 +1127,7 @@ const handleBatchDelete = () => {
 
 onMounted(() => {
   getMedicalRecord();
+  loadDiagnosisDictionary();
   // fetchPatients(); // 不再需要在挂载时获取患者列表
 
   // 初始化重置表单
@@ -1295,3 +1491,4 @@ onUnmounted(() => {
   box-shadow: 0 0 0 1px #67c23a !important;
 }
 </style>
+

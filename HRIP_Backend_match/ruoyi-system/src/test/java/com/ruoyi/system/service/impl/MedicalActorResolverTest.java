@@ -174,8 +174,8 @@ class MedicalActorResolverTest {
     }
 
     @Test
-    @DisplayName("医生未完成链上绑定：403（chain_address 为空不算，只看 chain_user_id）")
-    void rejectsUnboundDoctor() {
+    @DisplayName("医生无 chain_user_id 也可访问（旧链退场后 chain_user_id 仅历史只读）")
+    void doctorWithoutChainUserIdIsAllowed() {
         MedicalUserProfile p = profile(7L, "doctor");
         p.setChainUserId(null);
         p.setChainAddress(null);
@@ -183,10 +183,11 @@ class MedicalActorResolverTest {
         when(sysUserMapper.selectUserById(7L)).thenReturn(sysUser(7L, "doc"));
         when(roleMapper.selectRolePermissionByUserId(7L)).thenReturn(Collections.singletonList(role("doctor")));
 
-        ServiceException e = assertThrows(ServiceException.class, () -> resolver.resolve(7L));
-        assertEquals(HttpStatus.FORBIDDEN, codeOf(e));
-        assertEquals("医疗身份未完成链上绑定，请联系管理员", e.getMessage());
+        MedicalActor actor = resolver.resolve(7L);
+        assertEquals(true, actor.isDoctor());
+        assertNull(actor.getChainUserId());
     }
+
 
     @Test
     @DisplayName("医生 + 角色一致 + 已绑定：返回 Actor，携带认证主体信息")

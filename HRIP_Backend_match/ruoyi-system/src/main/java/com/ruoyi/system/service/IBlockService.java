@@ -89,6 +89,9 @@ public interface IBlockService {
     /** 患者端科室下拉；指定 hospitalId 时只返回启用医院的启用科室（医院不存在/已停用返回空表） */
     List<JSONObject> getDepartments(Long hospitalId);
 
+    /** 门诊诊断常用词典（med_diagnosis 字典启用项；仅作输入辅助，允许医生手写） */
+    List<JSONObject> getDiagnosisDictionary();
+
     /** 新增医院（管理员） */
     JSONObject createHospital(Hospital hospital);
 
@@ -140,6 +143,12 @@ public interface IBlockService {
      */
     Map<String, Object> getAuditLogs(String action, String actor, Long from, Long to,
                                      Integer pageNum, Integer pageSize);
+
+    /**
+     * 患者/医生查询与本人相关的审计记录（脱敏、无病历正文）。
+     */
+    Map<String, Object> getMyAuditLogs(String action, Long from, Long to,
+                                       Integer pageNum, Integer pageSize);
 
     /**
      * 运营汇总（T9，管理员）：存证统计（PENDING/EVIDENCED/FAILED、成功率、最近存证时间）

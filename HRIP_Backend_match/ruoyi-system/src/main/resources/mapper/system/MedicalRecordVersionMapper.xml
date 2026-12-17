@@ -6,21 +6,23 @@
         <result property="recordId" column="record_id"/>
         <result property="versionNo" column="version_no"/>
         <result property="changeType" column="change_type"/>
-        <result property="snapshot" column="snapshot"/>
+        <result property="snapshot" column="snapshot" typeHandler="com.ruoyi.system.handler.EncryptedStringTypeHandler"/>
         <result property="contentHash" column="content_hash"/>
         <result property="doctorSignature" column="doctor_signature"/>
+        <result property="canonicalVersion" column="canonical_version"/>
+        <result property="templateVersion" column="template_version"/>
         <result property="createdBy" column="created_by"/>
         <result property="createdAt" column="created_at"/>
     </resultMap>
 
     <select id="selectByRecordAndVersion" resultMap="VersionResult">
-        select id, record_id, version_no, change_type, snapshot, content_hash, doctor_signature, created_by, created_at
+        select id, record_id, version_no, change_type, snapshot, content_hash, doctor_signature, canonical_version, template_version, created_by, created_at
         from medical_record_version
         where record_id = #{recordId} and version_no = #{versionNo}
     </select>
 
     <select id="selectByRecord" parameterType="Long" resultMap="VersionResult">
-        select id, record_id, version_no, change_type, snapshot, content_hash, doctor_signature, created_by, created_at
+        select id, record_id, version_no, change_type, snapshot, content_hash, doctor_signature, canonical_version, template_version, created_by, created_at
         from medical_record_version
         where record_id = #{recordId}
         order by version_no desc
@@ -32,9 +34,9 @@
 
     <insert id="insertVersion" parameterType="com.ruoyi.system.domain.MedicalRecordVersion" useGeneratedKeys="true" keyProperty="id">
         insert into medical_record_version
-            (record_id, version_no, change_type, snapshot, content_hash, doctor_signature, created_by)
+            (record_id, version_no, change_type, snapshot, content_hash, doctor_signature, canonical_version, template_version, created_by)
         values
-            (#{recordId}, #{versionNo}, #{changeType}, #{snapshot}, #{contentHash}, #{doctorSignature}, #{createdBy})
+            (#{recordId}, #{versionNo}, #{changeType}, #{snapshot, typeHandler=com.ruoyi.system.handler.EncryptedStringTypeHandler}, #{contentHash}, #{doctorSignature}, #{canonicalVersion}, #{templateVersion}, #{createdBy})
     </insert>
 
     <update id="updateContentHashAndSignature">
@@ -45,4 +47,11 @@
         </set>
         where record_id = #{recordId} and version_no = #{versionNo}
     </update>
+
+    <update id="updateCanonicalVersion">
+        update medical_record_version
+        set canonical_version = #{canonicalVersion}
+        where record_id = #{recordId} and version_no = #{versionNo}
+    </update>
 </mapper>
+

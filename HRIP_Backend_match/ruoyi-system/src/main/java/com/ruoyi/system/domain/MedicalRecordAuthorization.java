@@ -20,9 +20,18 @@ public class MedicalRecordAuthorization implements Serializable {
 
     private Long id;
     private Long recordId;
+    /** 患者 info.id（legacy 展示/对账映射，不用于授权判定） */
     private Long patientId;
+    /** 被授权医生 info.id（legacy 展示/唯一键映射，不用于授权判定） */
     private Long doctorId;
+    /** 操作者 info.id（legacy 审计快照） */
     private Long grantedBy;
+    /** 患者 sys_user_id：授权判定主体（T10 身份缝之后唯一口径） */
+    private Long patientSysUserId;
+    /** 被授权医生 sys_user_id：selectActive/revoke/列表合并一律用这一列 */
+    private Long doctorSysUserId;
+    /** 操作者 sys_user_id */
+    private Long grantedBySysUserId;
     private Date grantedAt;
     private Date expiresAt;
     private Date revokedAt;

@@ -1,0 +1,139 @@
+package com.ruoyi.system.service.impl;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** 评审 S1/P8/P9/P10 的 SQL 契约（无需数据库）：身份列、过滤下推、幂等 DDL。 */
+class SqlContractTest {
+
+    private static String resource(String name) throws Exception {
+        try (InputStream in = SqlContractTest.class.getResourceAsStream(name)) {
+            assertNotNull(in, "缺少资源 " + name);
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static String sql(String name) throws Exception {
+        Path dir = Paths.get(System.getProperty("user.dir")).toAbsolutePath();
+        // 统一分隔符：调用方可能用 Windows 反斜杠（如 ..\deploy\...），在 Linux CI 上会被当成单个文件名。
+        Path relative = Paths.get(name.replace('\\', '/'));
+        for (int i = 0; i < 5 && dir != null; i++, dir = dir.getParent()) {
+            // sql/ 下的脚本按模块相对路径找；带 .. 的路径（如种子脚本）同时按工作目录及仓库根解析。
+            Path[] bases = {
+                dir.resolve("sql"),
+                dir,
+                dir.resolve("HRIP_Backend_match").resolve("sql"),
+                dir.resolve("HRIP_Backend_match")
+            };
+            for (Path base : bases) {
+                Path candidate = base.resolve(relative).normalize();
+                if (Files.isRegularFile(candidate)) {
+                    return new String(Files.readAllBytes(candidate), StandardCharsets.UTF_8);
+                }
+            }
+        }
+        fail("找不到 " + name);
+        return "";
+    }
+
+    @Test
+    @DisplayName("S1: 授权读取/撤销/有效记录查询一律按 doctor_sys_user_id，插入与更新写入三个 sys_user_id 列")
+    void authorizationMapperUsesSysUserId() throws Exception {
+        String xml = resource("/mapper/system/MedicalRecordAuthorizationMapper.xml");
+        assertFalse(xml.contains("doctor_id = #{doctorSysUserId}"), "不得把 sys_user_id 绑到历史 info_id 列");
+        assertEquals(5, count(xml, "doctor_sys_user_id = #{doctorSysUserId}"),
+                "selectActive / selectAuthorizedRecordIds / selectRecordIdsByDoctorSysUserId / revoke 均须按 sys 列");
+        String insert = xml.substring(xml.indexOf("<insert id=\"insertAuthorization\""), xml.indexOf("</insert>"));
+        assertTrue(insert.contains("patient_sys_user_id") && insert.contains("doctor_sys_user_id")
+                && insert.contains("granted_by_sys_user_id"));
+        String update = xml.substring(xml.indexOf("<update id=\"updateAuthorization\""), xml.indexOf("</update>"));
+        assertTrue(update.contains("doctor_sys_user_id = #{doctorSysUserId}"));
+        assertTrue(update.contains("granted_by_sys_user_id = #{grantedBySysUserId}"));
+    }
+
+    @Test
+    @DisplayName("P8/P9: 本人审计过滤、COUNT 与分页在 SQL 完成；医生授权关系包含历史撤销/过期记录")
+    void auditFilteringIsPushedDown() throws Exception {
+        String xml = resource("/mapper/system/MedicalAuditLogMapper.xml");
+        assertTrue(xml.contains("<select id=\"selectMyAuditLogs\""));
+        assertTrue(xml.contains("<select id=\"countMyAuditLogs\""));
+        assertTrue(xml.contains("SUBSTRING_INDEX(resource, '-&gt;', 1)"));
+        assertTrue(xml.contains("limit #{offset}, #{limit}"));
+        assertFalse(xml.contains("limit 0, 500") || xml.toLowerCase().contains("limit 500"), "旧的前 500 行截断必须移除");
+        // live 冒烟曾发现患者分支生成 "... IN (...) 1 = 0" 缺 OR 的语法错误：每个资源条件都必须自带 OR，
+        // 且可变条件不能以悬空的 OR 结尾（否则「只有预约」或「两个集合都空」时拼出 OR OR / AND (OR ...)）。
+        int otherwiseStart = xml.indexOf("<otherwise>");
+        assertTrue(otherwiseStart > 0, "缺少患者/医生 else 分支");
+        String otherwise = xml.substring(otherwiseStart, xml.indexOf("</otherwise>", otherwiseStart));
+        assertTrue(java.util.regex.Pattern.compile("(?s)AND\\s*\\(\\s*1\\s*=\\s*0\\s*<if").matcher(otherwise).find(),
+                "患者资源条件块必须以 1 = 0 起头，后续条件各自带 OR");
+        assertFalse(java.util.regex.Pattern.compile("(?m)^\\s*OR\\s*$").matcher(otherwise).find(),
+                "不得留下单独成行的悬空 OR");
+        int orResourceIn = 0;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("OR\\s+resource\\s+IN").matcher(otherwise);
+        while (m.find()) {
+            orResourceIn++;
+        }
+        assertEquals(2, orResourceIn, "预约资源与病历资源两处 resource IN 都必须以 OR 连接");
+        String auth = resource("/mapper/system/MedicalRecordAuthorizationMapper.xml");
+        int start = auth.indexOf("selectRecordIdsByDoctorSysUserId");
+        assertTrue(start > 0);
+        String fragment = auth.substring(start, auth.indexOf("</select>", start));
+        assertFalse(fragment.contains("status ="), "医生审计范围应包含历史 ACTIVE/REVOKED/EXPIRED 授权");
+    }
+
+    @Test
+    @DisplayName("P10/P2: t5 幂等把 canonical_version 收紧为 INT NOT NULL DEFAULT 1，并新增 version.template_version")
+    void upgradeT5TightensCanonicalVersionAndAddsTemplateVersion() throws Exception {
+        String t5 = sql("upgrade_t5_diagnosis_v2.sql");
+        assertTrue(t5.contains("MODIFY COLUMN `canonical_version` INT NOT NULL DEFAULT 1"));
+        assertTrue(t5.contains("COLUMN_NAME = 'canonical_version'"));
+        assertTrue(t5.contains("TABLE_NAME = 'medical_record_version'"));
+        assertTrue(t5.contains("ADD COLUMN `template_version`"));
+        String rb = sql("rollback_t5_diagnosis_v2.sql");
+        assertTrue(rb.contains("template_version"));
+    }
+
+    @Test
+    @DisplayName("S1: t11 为幂等增量升级（加列/加索引前查 information_schema），并回填 sys_user_id")
+    void upgradeT11IsIdempotentAdditive() throws Exception {
+        String t11 = sql("upgrade_t11_authorization_identity.sql");
+        for (String col : new String[]{"patient_sys_user_id", "doctor_sys_user_id", "granted_by_sys_user_id"}) {
+            assertTrue(t11.contains("ADD COLUMN `" + col + "` BIGINT NULL"), "缺列 " + col);
+        }
+        assertTrue(t11.contains("information_schema.COLUMNS"));
+        assertTrue(t11.contains("information_schema.STATISTICS"));
+        assertTrue(t11.contains("JOIN medical_user_profile"));
+        assertFalse(t11.toUpperCase().contains("DROP TABLE") || t11.toUpperCase().contains("DROP COLUMN"));
+        assertFalse(t11.toUpperCase().contains("TRUNCATE"));
+    }
+
+    @Test
+    @DisplayName("S4: 演示种子只写真实存在的 medical_record.update_time，不再写 updated_at")
+    void seedUsesUpdateTimeColumn() throws Exception {
+        String seed = sql("..\\deploy\\local-demo\\seed-demo.sql");
+        int start = seed.indexOf("INSERT INTO medical_record");
+        assertTrue(start > 0);
+        String insert = seed.substring(start, seed.indexOf(";", start));
+        assertTrue(insert.contains("update_time"));
+        assertFalse(insert.contains("updated_at"), "medical_record 没有 updated_at 列");
+        assertTrue(seed.contains("patient_sys_user_id") && seed.contains("doctor_sys_user_id"));
+    }
+
+    private static int count(String haystack, String needle) {
+        int n = 0, idx = 0;
+        while ((idx = haystack.indexOf(needle, idx)) >= 0) {
+            n++;
+            idx += needle.length();
+        }
+        return n;
+    }
+}

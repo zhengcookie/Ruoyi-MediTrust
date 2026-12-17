@@ -86,8 +86,7 @@ class T2MedicalModelTest {
         set("versionMapper", versionMapper);
         set("client", client);
         set("cryptoKeyPair", cryptoKeyPair);
-        set("contractAddress", "0x0");
-    }
+}
 
     private void set(String name, Object value) throws Exception {
         Field field = BlockServiceImpl.class.getDeclaredField(name);
@@ -105,6 +104,25 @@ class T2MedicalModelTest {
         return p;
     }
 
+    /** 目标医生档案：sys_user_id 与历史 info_id 刻意不同，证明授权按 sys_user_id 落库。 */
+    private MedicalUserProfile doctorProfile(long infoId, long sysUserId, String realName) {
+        MedicalUserProfile p = new MedicalUserProfile();
+        p.setSysUserId(sysUserId);
+        p.setInfoId(infoId);
+        p.setMedicalRole("doctor");
+        p.setRealName(realName);
+        p.setStatus("0");
+        return p;
+    }
+
+    private com.ruoyi.system.domain.MedicalRecordDiagnosis dx(String name, String code, Boolean primary) {
+        com.ruoyi.system.domain.MedicalRecordDiagnosis d = new com.ruoyi.system.domain.MedicalRecordDiagnosis();
+        d.setDiagnosisName(name);
+        d.setDiagnosisCode(code);
+        d.setPrimary(primary);
+        return d;
+    }
+
     private Info account(long id, String name, int userType) {
         Info info = new Info();
         info.setId(id);
@@ -117,19 +135,20 @@ class T2MedicalModelTest {
     @DisplayName("挂号：患者身份与 ID 由服务端强制，客户端传的 patientId 被忽略")
     void patientAppointmentForcesSelfIdentity() {
         when(actorResolver.current()).thenReturn(actor(3L, "patient", "张三"));
+        com.ruoyi.system.domain.MedicalUserProfile doctorProfile = profile(5L, "doctor", "李医生");
+        when(profileMapper.selectBySysUserId(5L)).thenReturn(doctorProfile);
         when(infoMapper.selectInfoById(5L)).thenReturn(account(5L, "李医生", 2));
-        when(infoMapper.selectInfoById(3L)).thenReturn(account(3L, "张三", 1));
-        when(profileMapper.selectByInfoId(3L)).thenReturn(profile(3L, "patient", "张三"));
-        when(profileMapper.selectByInfoId(5L)).thenReturn(profile(5L, "doctor", "李医生"));
-        com.ruoyi.system.domain.Hospital hospital = new com.ruoyi.system.domain.Hospital();
-        hospital.setId(10L);
-        hospital.setHospitalName("第一医院");
-        when(hospitalMapper.selectByName("第一医院")).thenReturn(hospital);
         com.ruoyi.system.domain.Department department = new com.ruoyi.system.domain.Department();
         department.setId(20L);
         department.setHospitalId(10L);
         department.setDepartmentName("内科");
-        when(departmentMapper.selectByHospitalAndName(10L, "内科")).thenReturn(department);
+        department.setStatus("0");
+        when(departmentMapper.selectById(20L)).thenReturn(department);
+        com.ruoyi.system.domain.Hospital hospital = new com.ruoyi.system.domain.Hospital();
+        hospital.setId(10L);
+        hospital.setHospitalName("第一医院");
+        hospital.setStatus("0");
+        when(hospitalMapper.selectById(10L)).thenReturn(hospital);
 
         Appointments request = new Appointments();
         request.setPatientId(999L);
@@ -137,27 +156,59 @@ class T2MedicalModelTest {
         request.setPatientName("冒充者");
         request.setDoctorId(5L);
         request.setDoctorSysUserId(5L);
-        request.setHospitalName("第一医院");
-        request.setDepartment("内科");
+        request.setDepartmentId(20L);
 
         JSONObject out = svc.createAppointment(request);
 
         assertEquals(200, out.getIntValue("code"), "实际: " + out);
         verify(appointmentsMapper).insertAppointment(argThat(a ->
-                Long.valueOf(3L).equals(a.getPatientId())
+                Long.valueOf(3L).equals(a.getPatientSysUserId())
                         && "张三".equals(a.getPatientName())
-                        && Long.valueOf(5L).equals(a.getDoctorId())
+                        && Long.valueOf(5L).equals(a.getDoctorSysUserId())
                         && Long.valueOf(10L).equals(a.getHospitalId())
                         && Long.valueOf(20L).equals(a.getDepartmentId())
                         && Appointments.STATUS_SCHEDULED.equals(a.getStatus())));
     }
 
     @Test
+    @DisplayName("挂号：live smoke #89 兼容页面传 Info.id(doctorId) 的医生选择并回填 Info.id")
+    void patientAppointmentResolvesDoctorInfoId() {
+        when(actorResolver.current()).thenReturn(actor(3L, "patient", "张三"));
+        com.ruoyi.system.domain.MedicalUserProfile doctorProfile = profile(5L, "doctor", "李医生");
+        when(profileMapper.selectByInfoId(5L)).thenReturn(doctorProfile);
+        when(infoMapper.selectInfoById(5L)).thenReturn(account(5L, "李医生", 2));
+        com.ruoyi.system.domain.Department department = new com.ruoyi.system.domain.Department();
+        department.setId(20L);
+        department.setHospitalId(10L);
+        department.setDepartmentName("内科");
+        department.setStatus("0");
+        when(departmentMapper.selectById(20L)).thenReturn(department);
+        com.ruoyi.system.domain.Hospital hospital = new com.ruoyi.system.domain.Hospital();
+        hospital.setId(10L);
+        hospital.setHospitalName("第一医院");
+        hospital.setStatus("0");
+        when(hospitalMapper.selectById(10L)).thenReturn(hospital);
+
+        Appointments request = new Appointments();
+        request.setDoctorId(5L); // 页面提交：getAllDoctorsName 的 doctorId 是 Info.id
+        request.setDepartmentId(20L);
+
+        JSONObject out = svc.createAppointment(request);
+
+        assertEquals(200, out.getIntValue("code"), "实际: " + out);
+        verify(profileMapper).selectByInfoId(5L);
+        verify(appointmentsMapper).insertAppointment(argThat(a ->
+                Long.valueOf(5L).equals(a.getDoctorSysUserId())
+                        && Long.valueOf(5L).equals(a.getDoctorId())
+                        && Long.valueOf(3L).equals(a.getPatientId())
+                        && Long.valueOf(3L).equals(a.getPatientSysUserId())));
+    }
+
+    @Test
     @DisplayName("挂号：医生 ID 指向非医生账号时拒绝")
     void appointmentRejectsNonDoctorTarget() {
         when(actorResolver.current()).thenReturn(actor(3L, "patient", "张三"));
-        when(infoMapper.selectInfoById(3L)).thenReturn(account(3L, "张三", 1));
-        when(infoMapper.selectInfoById(9L)).thenReturn(account(9L, "其实是患者", 1));
+        when(profileMapper.selectBySysUserId(9L)).thenReturn(null);
 
         Appointments request = new Appointments();
         request.setDoctorId(9L);
@@ -175,6 +226,7 @@ class T2MedicalModelTest {
     @DisplayName("病历：必须绑定本人预约，归属取预约快照，初始为 DRAFT 且写 CREATE 版本")
     void createRecordUsesAppointmentOwnership() {
         when(actorResolver.current()).thenReturn(actor(5L, "doctor", "李医生"));
+        when(profileMapper.selectBySysUserId(5L)).thenReturn(profile(5L, "doctor", "李医生"));
         Appointments appointment = new Appointments();
         appointment.setId(11L);
         appointment.setPatientId(3L);
@@ -256,7 +308,7 @@ class T2MedicalModelTest {
         record.setDoctorId(5L);
         record.setDoctorSysUserId(5L);
         when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(record);
-        when(infoMapper.selectInfoById(7L)).thenReturn(account(7L, "王医生", 2));
+        when(profileMapper.selectByInfoId(7L)).thenReturn(doctorProfile(7L, 107L, "王医生"));
         when(authorizationMapper.selectByRecord(100L)).thenReturn(Collections.emptyList());
 
         JSONObject out = svc.authorizeMedicalRecord(100L, 7L, 24, "会诊");
@@ -267,8 +319,12 @@ class T2MedicalModelTest {
                 Long.valueOf(100L).equals(a.getRecordId())
                         && Long.valueOf(3L).equals(a.getPatientId())
                         && Long.valueOf(7L).equals(a.getDoctorId())
+                        && Long.valueOf(107L).equals(a.getDoctorSysUserId())
+                        && Long.valueOf(3L).equals(a.getPatientSysUserId())
+                        && Long.valueOf(3L).equals(a.getGrantedBySysUserId())
                         && "ACTIVE".equals(a.getStatus())
                         && a.getExpiresAt() != null));
+        verify(infoMapper, never()).selectInfoById(7L);
     }
 
     @Test
@@ -286,6 +342,8 @@ class T2MedicalModelTest {
         JSONObject out = svc.authorizeMedicalRecord(100L, 7L, null, null);
         assertEquals(403, out.getIntValue("code"), "实际: " + out);
         verify(authorizationMapper, never()).insertAuthorization(any());
+        // P3：未授权成功的尝试也要有 AUTHORIZATION_CHANGE 失败审计
+        verify(auditService).authorizationChange("patient", "李四", "GRANT", "record:100->doctor:7", false);
 
         when(actorResolver.current()).thenReturn(actor(1L, "admin", "管理员"));
         assertEquals(0, svc.getMedicalRecordVersions(100L).size());
@@ -357,11 +415,12 @@ class T2MedicalModelTest {
         record.setDoctorId(5L);
         record.setDoctorSysUserId(5L);
         when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(record);
-        when(infoMapper.selectInfoById(7L)).thenReturn(account(7L, "王医生", 2));
+        when(profileMapper.selectByInfoId(7L)).thenReturn(doctorProfile(7L, 107L, "王医生"));
         MedicalRecordAuthorization revoked = new MedicalRecordAuthorization();
         revoked.setId(55L);
         revoked.setRecordId(100L);
         revoked.setDoctorId(7L);
+        revoked.setDoctorSysUserId(107L);
         revoked.setStatus(MedicalRecordAuthorization.STATUS_REVOKED);
         revoked.setRevokedAt(new java.util.Date());
         revoked.setExpiresAt(new java.util.Date(System.currentTimeMillis() - 3600_000L));
@@ -375,10 +434,102 @@ class T2MedicalModelTest {
                         && a.getExpiresAt() == null
                         && a.getRevokedAt() == null
                         && MedicalRecordAuthorization.STATUS_ACTIVE.equals(a.getStatus())
+                        && Long.valueOf(107L).equals(a.getDoctorSysUserId())
+                        && Long.valueOf(107L).equals(a.getDoctorSysUserId())
                         && "复诊".equals(a.getReason())));
     }
     private MedicalActor actor(long infoId, String role, String realName) {
         return MedicalActor.of(profile(infoId, role, realName));
     }
 
+
+    @Test
+    @DisplayName("病历：DRAFT 可保存空诊断（v2 新写入字段落库）")
+    void createDraftAllowsEmptyDiagnoses() {
+        when(actorResolver.current()).thenReturn(actor(5L, "doctor", "李医生"));
+        when(profileMapper.selectBySysUserId(5L)).thenReturn(profile(5L, "doctor", "李医生"));
+        Appointments appointment = new Appointments();
+        appointment.setId(11L);
+        appointment.setPatientId(3L);
+        appointment.setPatientSysUserId(3L);
+        appointment.setDoctorId(5L);
+        appointment.setDoctorSysUserId(5L);
+        appointment.setPatientName("张三");
+        appointment.setDoctorName("李医生");
+        appointment.setHospitalId(10L);
+        appointment.setDepartmentId(20L);
+        appointment.setHospitalName("第一医院");
+        appointment.setDepartment("内科");
+        appointment.setStatus(Appointments.STATUS_SCHEDULED);
+        when(appointmentsMapper.selectAppointmentById(11L)).thenReturn(appointment);
+        when(medicalRecordMapper.selectByAppointmentId(11L)).thenReturn(null);
+        org.mockito.Mockito.doAnswer(inv -> { MedicalRecord r = inv.getArgument(0); r.setId(100L); return 1; })
+                .when(medicalRecordMapper).insertMedicalRecord(any());
+
+        MedicalRecord request = new MedicalRecord();
+        request.setAppointmentId(11L);
+        request.setCurrentMedicalHistory("主诉头痛");
+        request.setDiagnoses(java.util.Collections.emptyList());
+        request.setTemplateVersion("  "); // 归一化为 outpatient-v1
+
+        JSONObject out = svc.createMedicalRecord(request);
+        assertEquals(200, out.getIntValue("code"), "实际: " + out);
+        verify(medicalRecordMapper).insertMedicalRecord(argThat(r ->
+                MedicalRecord.TEMPLATE_OUTPATIENT_V1.equals(r.getTemplateVersion())
+                        && r.getDiagnoses() != null
+                        && r.getDiagnoses().isEmpty()
+                        && MedicalRecord.STATUS_DRAFT.equals(r.getStatus())));
+    }
+
+    @Test
+    @DisplayName("病历：完成前必须至少1条诊断且恰好1条主要诊断")
+    void completeRequiresPrimaryDiagnosis() {
+        when(actorResolver.current()).thenReturn(actor(5L, "doctor", "李医生"));
+        MedicalRecord existing = new MedicalRecord();
+        existing.setId(100L);
+        existing.setDoctorId(5L);
+        existing.setDoctorSysUserId(5L);
+        existing.setPatientId(3L);
+        existing.setStatus(MedicalRecord.STATUS_DRAFT);
+        existing.setVersionNo(1);
+        existing.setDiagnoses(java.util.Arrays.asList(dx("感冒", "J06.9", false), dx("咳嗽", "R05", false)));
+        when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(existing);
+
+        JSONObject out = svc.completeMedicalRecord(java.math.BigInteger.valueOf(100L));
+        assertEquals(400, out.getIntValue("code"), "实际: " + out);
+        assertTrue(String.valueOf(out.get("msg")).contains("主要诊断"));
+        verify(medicalRecordMapper, never()).updateStatus(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("病历：诊断超过10条拒绝")
+    void diagnosisCountLimitEnforced() {
+        when(actorResolver.current()).thenReturn(actor(5L, "doctor", "李医生"));
+        when(profileMapper.selectBySysUserId(5L)).thenReturn(profile(5L, "doctor", "李医生"));
+        Appointments appointment = new Appointments();
+        appointment.setId(11L);
+        appointment.setPatientId(3L);
+        appointment.setPatientSysUserId(3L);
+        appointment.setDoctorId(5L);
+        appointment.setDoctorSysUserId(5L);
+        appointment.setPatientName("张三");
+        appointment.setDoctorName("李医生");
+        appointment.setStatus(Appointments.STATUS_SCHEDULED);
+        when(appointmentsMapper.selectAppointmentById(11L)).thenReturn(appointment);
+        when(medicalRecordMapper.selectByAppointmentId(11L)).thenReturn(null);
+
+        java.util.List<com.ruoyi.system.domain.MedicalRecordDiagnosis> list = new java.util.ArrayList<>();
+        for (int i = 0; i < 11; i++) {
+            list.add(dx("诊断" + i, "C" + i, i == 0));
+        }
+        MedicalRecord request = new MedicalRecord();
+        request.setAppointmentId(11L);
+        request.setCurrentMedicalHistory("主诉");
+        request.setDiagnoses(list);
+
+        JSONObject out = svc.createMedicalRecord(request);
+        assertEquals(400, out.getIntValue("code"), "实际: " + out);
+        assertTrue(String.valueOf(out.get("msg")).contains("最多"));
+        verify(medicalRecordMapper, never()).insertMedicalRecord(any());
+    }
 }

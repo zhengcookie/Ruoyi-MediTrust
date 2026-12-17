@@ -297,6 +297,14 @@ public class BlockController {
         return blockService.getDepartments(hospitalId);
     }
 
+    /** 门诊诊断常用词典（med_diagnosis 启用项；下拉辅助输入，仍允许手写） */
+    @ResponseBody
+    @CrossOrigin
+    @GetMapping("/diagnoses")
+    public List<JSONObject> getDiagnosisDictionary() {
+        return blockService.getDiagnosisDictionary();
+    }
+
     /** 维护医院字典：仅管理员 */
     @ResponseBody
     @CrossOrigin
@@ -441,6 +449,21 @@ public class BlockController {
                                             @RequestParam(value = "pageNum", required = false) Integer pageNum,
                                             @RequestParam(value = "pageSize", required = false) Integer pageSize) {
         return blockService.getAuditLogs(action, actor, from, to, pageNum, pageSize);
+    }
+
+    /**
+     * 本人相关审计记录（患者/医生）：仅返回脱敏字段，不含病历正文。
+     */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasAnyRoles('patient,doctor')")
+    @GetMapping("/my/auditLogs")
+    public Map<String, Object> getMyAuditLogs(@RequestParam(value = "action", required = false) String action,
+                                              @RequestParam(value = "from", required = false) Long from,
+                                              @RequestParam(value = "to", required = false) Long to,
+                                              @RequestParam(value = "pageNum", required = false) Integer pageNum,
+                                              @RequestParam(value = "pageSize", required = false) Integer pageSize) {
+        return blockService.getMyAuditLogs(action, from, to, pageNum, pageSize);
     }
 
     /**

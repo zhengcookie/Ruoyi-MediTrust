@@ -81,19 +81,23 @@ public class MedicalRecordEvidenceService {
         JSONObject out = new JSONObject();
         MedicalActor actor = actorResolver.current();
         MedicalRecord record = medicalRecordMapper.selectMedicalRecordById(recordId);
+        String resource = "record:" + recordId;
         if (record == null) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "SIGN", resource, false);
             out.put("code", CODE_NOT_FOUND);
             out.put("msg", "病历不存在");
             return out;
         }
         if (!isOwnerDoctor(actor, record)) {
             auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:sign:" + recordId);
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "SIGN", resource, false);
             out.put("code", CODE_FORBIDDEN);
             out.put("msg", "只有责任医生可以签署病历");
             return out;
         }
         if (!MedicalRecord.STATUS_COMPLETED.equals(record.getStatus())
                 && !MedicalRecord.STATUS_SIGNED.equals(record.getStatus())) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "SIGN", resource, false);
             out.put("code", CODE_BAD_REQUEST);
             out.put("msg", "只有已完成(COMPLETED)的病历可以签署，当前状态：" + record.getStatus());
             return out;
@@ -104,6 +108,7 @@ public class MedicalRecordEvidenceService {
         if (MedicalRecord.STATUS_EVIDENCED.equals(record.getStatus())
                 || (existing != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(existing.getStatus()))) {
             // 已上链的版本不能重新签名：链上存的是「当时的签名」，改签名只会让本地与链上永久对不上
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "SIGN", resource, false);
             out.put("code", CODE_BAD_REQUEST);
             out.put("msg", "该版本已上链存证，不能再重新签署");
             return out;
@@ -112,6 +117,7 @@ public class MedicalRecordEvidenceService {
         try {
             MedicalUserProfile doctorProfile = profileMapper.selectByInfoId(record.getDoctorId());
             if (doctorProfile == null) {
+                auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "SIGN", resource, false);
                 out.put("code", CODE_BAD_REQUEST);
                 out.put("msg", "未找到医生档案");
                 return out;
@@ -119,13 +125,29 @@ public class MedicalRecordEvidenceService {
             String masterKey = signatureService.resolveMasterKey(signMasterKey);
             ensureDoctorKey(doctorProfile, masterKey);
 
-            String hash = computeRecordHash(record);
+            MedicalRecordVersion version = versionMapper.selectByRecordAndVersion(recordId, versionNo);
+            int canonicalVersion = resolveCanonicalVersionForSign(record, version);
+            if (canonicalVersion == MedicalRecordVersion.CANONICAL_V2) {
+                JSONObject diagnosisError = validateDiagnosesForFinalize(record);
+                if (diagnosisError != null) {
+                    // P7：诊断校验失败也必须留下 RECORD_WRITE 失败审计
+                    auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "SIGN", resource, false);
+                    return diagnosisError;
+                }
+            }
+            String hash = computeRecordHash(record, canonicalVersion);
             String signature = signatureService.sign(hash, doctorProfile.getSignPrivKeyCipher(), masterKey);
 
             record.setContentHash(hash);
             medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_SIGNED, versionNo, hash,
                     String.valueOf(actor.getInfoId()));
             versionMapper.updateContentHashAndSignature(recordId, versionNo, hash, signature);
+            if (version != null) {
+                version.setCanonicalVersion(canonicalVersion);
+                version.setContentHash(hash);
+                version.setDoctorSignature(signature);
+                versionMapper.updateCanonicalVersion(recordId, versionNo, canonicalVersion);
+            }
 
             MedicalRecordEvidence ev = existing != null ? existing : new MedicalRecordEvidence();
             ev.setRecordId(recordId);
@@ -138,6 +160,7 @@ public class MedicalRecordEvidenceService {
             ev.setOperatorId(actor.getInfoId());
             persistEvidence(ev, existing == null);
 
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "SIGN", resource, true);
             out.put("code", CODE_OK);
             out.put("msg", "病历已签署");
             out.put("recordId", recordId);
@@ -147,6 +170,7 @@ public class MedicalRecordEvidenceService {
             out.put("status", MedicalRecord.STATUS_SIGNED);
             return out;
         } catch (Exception e) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "SIGN", resource, false);
             out.put("code", CODE_BAD_REQUEST);
             out.put("msg", "签署失败：" + safeMsg(e));
             return out;
@@ -162,19 +186,23 @@ public class MedicalRecordEvidenceService {
         JSONObject out = new JSONObject();
         MedicalActor actor = actorResolver.current();
         MedicalRecord record = medicalRecordMapper.selectMedicalRecordById(recordId);
+        String resource = "record:" + recordId;
         if (record == null) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
             out.put("code", CODE_NOT_FOUND);
             out.put("msg", "病历不存在");
             return out;
         }
         if (!isOwnerDoctor(actor, record)) {
             auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:evidence:" + recordId);
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
             out.put("code", CODE_FORBIDDEN);
             out.put("msg", "只有责任医生可以发起存证");
             return out;
         }
         if (!MedicalRecord.STATUS_SIGNED.equals(record.getStatus())
                 && !MedicalRecord.STATUS_EVIDENCED.equals(record.getStatus())) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
             out.put("code", CODE_BAD_REQUEST);
             out.put("msg", "只有已签署(SIGNED)的病历可以上链存证，当前状态：" + record.getStatus());
             return out;
@@ -196,6 +224,7 @@ public class MedicalRecordEvidenceService {
         }
         // 一个版本只对应一条链上存证：本地记录与本次内容哈希不一致，说明版本号被另一份内容占用，拒绝再写
         if (existing != null && !isEmpty(existing.getContentHash()) && !existing.getContentHash().equals(hash)) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
             out.put("code", CODE_BAD_REQUEST);
             out.put("msg", "该版本已存在内容不同的存证（版本号已占用），拒绝重复上链");
             return out;
@@ -206,6 +235,7 @@ public class MedicalRecordEvidenceService {
             signature = existing.getDoctorSignature();
         }
         if (isEmpty(signature)) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
             out.put("code", CODE_BAD_REQUEST);
             out.put("msg", "缺少医生签名，请先签署");
             return out;
@@ -219,6 +249,7 @@ public class MedicalRecordEvidenceService {
         // 本地已有同一版本的存证：直接幂等返回，不再问链
         if (existing != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(existing.getStatus())
                 && hash.equals(existing.getContentHash())) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, true);
             out.put("code", CODE_OK);
             out.put("msg", "已存在上链存证（幂等返回）");
             fillEvidenceOut(out, existing, record.getStatus());
@@ -235,6 +266,7 @@ public class MedicalRecordEvidenceService {
                 persistEvidence(ev, existing == null);
                 medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_EVIDENCED, versionNo, hash,
                         String.valueOf(actor.getInfoId()));
+                auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, true);
                 out.put("code", CODE_OK);
                 out.put("msg", "链上已存在该版本存证（幂等返回）");
                 fillEvidenceOut(out, ev, MedicalRecord.STATUS_EVIDENCED);
@@ -261,6 +293,7 @@ public class MedicalRecordEvidenceService {
             medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_EVIDENCED, versionNo, hash,
                     String.valueOf(actor.getInfoId()));
 
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, true);
             out.put("code", CODE_OK);
             out.put("msg", "病历已上链存证");
             fillEvidenceOut(out, ev, MedicalRecord.STATUS_EVIDENCED);
@@ -277,6 +310,7 @@ public class MedicalRecordEvidenceService {
             ev.setFailReason(safeMsg(e));
             ev.setOperatorId(actor.getInfoId());
             persistEvidence(ev, existing == null);
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
             out.put("code", CODE_BAD_REQUEST);
             out.put("msg", "存证失败，可重试：" + safeMsg(e));
             out.put("status", MedicalRecordEvidence.STATUS_FAILED);
@@ -300,13 +334,14 @@ public class MedicalRecordEvidenceService {
         boolean explicitlyAuthorized = false;
         if (MedicalAccessPolicy.ROLE_DOCTOR.equals(actor.getMedicalRole())
                 && !MedicalAccessPolicy.sameId(actor.getSysUserId(), record.getDoctorSysUserId())) {
-            // 授权表尚未迁移到 sys_user 域，仍用 legacy infoId 查（见 docs/medical-identity-baseline.md）
-            MedicalRecordAuthorization auth = authorizationMapper.selectActive(recordId, actor.getInfoId());
+            // S1：授权判定只认 sys_user_id（docs/medical-identity-baseline.md），不得用 legacy infoId
+            MedicalRecordAuthorization auth = authorizationMapper.selectActive(recordId, actor.getSysUserId());
             explicitlyAuthorized = auth != null;
         }
         // 管理员不读病历正文；验真需要重算正文哈希，所以仍按读权限判定
         if (!MedicalAccessPolicy.canViewMedicalRecord(actor.getMedicalRole(), actor.getSysUserId(),
                 record.getPatientSysUserId(), record.getDoctorSysUserId(), explicitlyAuthorized)) {
+            auditService.accessDenied(actor.getMedicalRole(), actor.getRealName(), "record:verify:" + recordId);
             out.put("code", CODE_FORBIDDEN);
             out.put("msg", "无权限查看该病历验真结果");
             return out;
@@ -315,10 +350,20 @@ public class MedicalRecordEvidenceService {
         Integer versionNo = record.getVersionNo() == null ? 1 : record.getVersionNo();
         MedicalRecordEvidence ev = evidenceMapper.selectByRecordAndVersion(recordId, versionNo);
         MedicalRecordVersion version = versionMapper.selectByRecordAndVersion(recordId, versionNo);
+        if (version == null) {
+            out.put("code", CODE_BAD_REQUEST);
+            out.put("msg", "验真失败：版本快照缺失，无法确定 canonical 版本");
+            out.put("recordId", recordId);
+            out.put("versionNo", versionNo);
+            out.put("trusted", false);
+            return out;
+        }
+        int canonicalVersion = version.getCanonicalVersion() == null
+                ? MedicalRecordVersion.CANONICAL_V1 : version.getCanonicalVersion().intValue();
 
-        String currentHash = computeRecordHash(record);
+        String currentHash = computeRecordHash(record, canonicalVersion);
         String storedHash = record.getContentHash();
-        if (isEmpty(storedHash) && version != null) {
+        if (isEmpty(storedHash)) {
             storedHash = version.getContentHash();
         }
         if (isEmpty(storedHash) && ev != null) {
@@ -358,6 +403,8 @@ public class MedicalRecordEvidenceService {
         out.put("code", CODE_OK);
         out.put("recordId", recordId);
         out.put("versionNo", versionNo);
+        out.put("canonicalVersion", canonicalVersion);
+        out.put("templateVersion", record.getTemplateVersion());
         out.put("status", record.getStatus());
         out.put("contentHash", isEmpty(storedHash) ? currentHash : storedHash);
         out.put("recomputedHash", currentHash);
@@ -387,6 +434,10 @@ public class MedicalRecordEvidenceService {
     /** 病历内容的规范化哈希（与版本快照、签名、链上存证同一口径） */
     public String computeRecordHash(MedicalRecord record) {
         return MedicalRecordHasher.hash(record);
+    }
+
+    public String computeRecordHash(MedicalRecord record, int canonicalVersion) {
+        return MedicalRecordHasher.hash(record, canonicalVersion);
     }
 
     // ------------------------------------------------------------------
@@ -448,6 +499,26 @@ public class MedicalRecordEvidenceService {
 
     private boolean isEmpty(String s) {
         return s == null || s.trim().isEmpty();
+    }
+
+    private int resolveCanonicalVersionForSign(MedicalRecord record, MedicalRecordVersion version) {
+        if (version != null && version.getCanonicalVersion() != null) {
+            return version.getCanonicalVersion().intValue();
+        }
+        // 旧版本行无 canonical_version 时按记录形状判定（仅 v2 字段存在才走 v2；旧记录无诊断/模板版本仍为 v1）。
+        return MedicalRecordHasher.resolveCanonicalVersion(record);
+    }
+
+    private JSONObject validateDiagnosesForFinalize(MedicalRecord record) {
+        // M1：与 BlockServiceImpl / MedicalRecordHasher 共用同一份诊断规则
+        String error = MedicalRecordDiagnosisRules.validateForFinalize(record.getDiagnoses());
+        if (error == null) {
+            return null;
+        }
+        JSONObject out = new JSONObject();
+        out.put("code", CODE_BAD_REQUEST);
+        out.put("msg", error);
+        return out;
     }
 
     private String safeMsg(Exception e) {

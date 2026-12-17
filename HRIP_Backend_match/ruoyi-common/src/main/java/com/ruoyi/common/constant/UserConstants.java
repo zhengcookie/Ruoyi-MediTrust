@@ -68,11 +68,14 @@ public class UserConstants
      * 用户名长度限制
      */
     public static final int USERNAME_MIN_LENGTH = 2;
-    public static final int USERNAME_MAX_LENGTH = 20;
+    // 医疗账号以邮箱作为 sys_user.user_name（#61）；30 与 sys_user.user_name varchar(30) / @Size(max=30) 对齐，
+    // 否则 21-30 字符的合法邮箱可注册却会被登录前置校验拒绝（#89 live smoke 发现）。
+    public static final int USERNAME_MAX_LENGTH = 30;
 
     /**
      * 密码长度限制
      */
     public static final int PASSWORD_MIN_LENGTH = 5;
-    public static final int PASSWORD_MAX_LENGTH = 20;
+    // 医疗注册允许 8-32 位密码；登录前置校验不能比注册契约更严（#89 live smoke 发现）。
+    public static final int PASSWORD_MAX_LENGTH = 32;
 }

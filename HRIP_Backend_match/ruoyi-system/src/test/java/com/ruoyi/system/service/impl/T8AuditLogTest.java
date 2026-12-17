@@ -99,7 +99,6 @@ class T8AuditLogTest {
         set(svc, "auditLogMapper", auditLogMapper);
         set(svc, "client", client);
         set(svc, "cryptoKeyPair", cryptoKeyPair);
-        set(svc, "contractAddress", "0x0");
     }
 
     private void set(Object target, String name, Object value) throws Exception {
