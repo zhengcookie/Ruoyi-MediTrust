@@ -57,3 +57,23 @@
 - Single-node worked on this machine (FISCO 2.9.1). The rebuild script keeps a 4-node fallback for portability.
 - The chain runs on localhost-only RPC (127.0.0.1:8555) and is not exposed publicly.
 - Contract address above is the demo-chain address for #94 wiring; it is chain-local and not a secret value like a private key.
+
+
+## #94 演示专用密钥与真实存证端到端（代码/配置进展，2026-12-18）
+
+- 状态：**未完成真实端到端验收**（本机环境限制；见阻塞）。
+- 已完成（代码/测试，可复核）：
+  - `MedicalRecordEvidence.isRealChainReceipt()`：仅当状态 EVIDENCED 且 txHash/contractAddress 为真实链上值（排除 `demo-local-seed-not-onchain` / `demo-local-seed`）时才视为真实链上回执。
+  - `MedicalRecordEvidenceService.evidenceRecord()`：本地仅有 seed marker（非真实回执）时不再幂等短路，允许走真实上链存证。
+  - `MedicalRecordEvidenceService.signRecord()`：仅真实链上回执阻断重签；seed marker 不再伪装成“已上链不可签”。
+  - `BlockServiceImpl` 列表/元数据视图：非真实回执不对外暴露 txHash/blockNumber/contractAddress，状态降级为 PENDING。
+  - `application.yml` + `ApplicationContext` 已支持 `FISCO_ACCOUNT_FILE_PATH` / `FISCO_ACCOUNT_ADDRESS` env 覆盖（配合既有 `FISCO_NODES/FISCO_CERT_PATH/FISCO_EVIDENCE_ADDRESS`），可指向本机新 demo 链 SDK/账户（不入库）。
+  - `deploy/online-demo/env/online-demo.env.example` 补齐变量名占位（无密钥值）。
+  - 单测：`mvn -pl ruoyi-system test -Dtest=MedicalRecordEvidenceTest` => 3 tests PASS（BUILD SUCCESS）。`mvn -pl ruoyi-admin -am -DskipTests compile` BUILD SUCCESS。
+- 本机实测准备（未形成完整 AC 证据）：
+  - 新 demo 链在线（RPC 127.0.0.1:8555 blockNumber=0x1，channel 20210 可达）；新合约 `0xe235b36584d1f6e172e59f32c08221996241d384`（#93）。
+  - 已在仓库外生成本地 demo env（含新随机 `MEDITRUST_SIGN_MASTER_KEY`/`MEDITRUST_RECORD_KEY` 与新链地址/SDK/账户路径），未提交。
+  - 尝试在 8086 启动 worktree 后端做 e2e：后端自检通过（localDemoMode=true），但现有 `meditrust` 库含 ENC:v1 历史数据且无 demo_* 用户；隔离库 `meditrust_demo` 按 seed 导入与当前 schema 存在字段差异导致演示记录不完整，未取得“医生签署→真实上链 tx 回执→第三方验真通过”的完整可复核证据。
+- 阻塞：
+  - 需要在不破坏 8085 现运行实例的前提下，准备与当前 schema 一致的 demo DB（或修复 seed/数据）并用新本地密钥+新链完成真实签署/存证/验真闭环，记录 tx hash/回执/验真结果。
+  - 本机无 nginx/cpolar/natapp，公网入口验收属于 #96。
