@@ -23,17 +23,24 @@ class SqlContractTest {
 
     private static String sql(String name) throws Exception {
         Path dir = Paths.get(System.getProperty("user.dir")).toAbsolutePath();
+        // 统一分隔符：调用方可能用 Windows 反斜杠（如 ..\deploy\...），在 Linux CI 上会被当成单个文件名。
+        Path relative = Paths.get(name.replace('\\', '/'));
         for (int i = 0; i < 5 && dir != null; i++, dir = dir.getParent()) {
-            Path candidate = dir.resolve("sql").resolve(name);
-            if (Files.exists(candidate)) {
-                return new String(Files.readAllBytes(candidate), StandardCharsets.UTF_8);
-            }
-            candidate = dir.resolve("HRIP_Backend_match").resolve("sql").resolve(name);
-            if (Files.exists(candidate)) {
-                return new String(Files.readAllBytes(candidate), StandardCharsets.UTF_8);
+            // sql/ 下的脚本按模块相对路径找；带 .. 的路径（如种子脚本）同时按工作目录及仓库根解析。
+            Path[] bases = {
+                dir.resolve("sql"),
+                dir,
+                dir.resolve("HRIP_Backend_match").resolve("sql"),
+                dir.resolve("HRIP_Backend_match")
+            };
+            for (Path base : bases) {
+                Path candidate = base.resolve(relative).normalize();
+                if (Files.isRegularFile(candidate)) {
+                    return new String(Files.readAllBytes(candidate), StandardCharsets.UTF_8);
+                }
             }
         }
-        fail("找不到 sql/" + name);
+        fail("找不到 " + name);
         return "";
     }
 
