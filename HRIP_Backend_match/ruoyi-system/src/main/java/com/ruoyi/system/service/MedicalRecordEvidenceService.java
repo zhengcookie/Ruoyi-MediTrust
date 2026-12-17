@@ -105,8 +105,8 @@ public class MedicalRecordEvidenceService {
 
         Integer versionNo = record.getVersionNo() == null ? 1 : record.getVersionNo();
         MedicalRecordEvidence existing = evidenceMapper.selectByRecordAndVersion(recordId, versionNo);
-        if (MedicalRecord.STATUS_EVIDENCED.equals(record.getStatus())
-                || (existing != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(existing.getStatus()))) {
+        boolean realEvidenced = existing != null && existing.isRealChainReceipt();
+        if (realEvidenced) {
             // 已上链的版本不能重新签名：链上存的是「当时的签名」，改签名只会让本地与链上永久对不上
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "SIGN", resource, false);
             out.put("code", CODE_BAD_REQUEST);
@@ -246,9 +246,10 @@ public class MedicalRecordEvidenceService {
             signerPubKey = doctorProfile != null ? doctorProfile.getSignPubKey() : null;
         }
 
-        // 本地已有同一版本的存证：直接幂等返回，不再问链
+        // 本地已有同一版本的真实链上存证：直接幂等返回，不再问链
         if (existing != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(existing.getStatus())
-                && hash.equals(existing.getContentHash())) {
+                && hash.equals(existing.getContentHash())
+                && existing.isRealChainReceipt()) {
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, true);
             out.put("code", CODE_OK);
             out.put("msg", "已存在上链存证（幂等返回）");
@@ -451,7 +452,15 @@ public class MedicalRecordEvidenceService {
 
     private void ensureDoctorKey(MedicalUserProfile doctorProfile, String masterKey) throws Exception {
         if (!isEmpty(doctorProfile.getSignPubKey()) && !isEmpty(doctorProfile.getSignPrivKeyCipher())) {
-            return;
+            // 密钥已存在：校验能否被当前 master key 解密；若是旧环境遗留密钥（如 seed 用旧 master key 加密），
+            // 则在本地轮换新 master key 时重新生成，避免签名阶段因密钥无法解密而阻塞演示。
+            try {
+                signatureService.decryptPrivateKey(doctorProfile.getSignPrivKeyCipher(), masterKey);
+                return;
+            } catch (Exception ex) {
+                org.slf4j.LoggerFactory.getLogger(MedicalRecordEvidenceService.class)
+                        .warn("医生签名密钥无法用当前 master key 解密，将重新生成本地签名密钥: sysUserId={}", doctorProfile.getSysUserId());
+            }
         }
         DoctorSignatureService.KeyMaterial km = signatureService.generateKeyMaterial(masterKey);
         doctorProfile.setSignPubKey(km.getPublicKeyBase64());

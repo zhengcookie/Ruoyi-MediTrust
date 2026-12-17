@@ -1287,10 +1287,15 @@ public class BlockServiceImpl implements IBlockService {
             }
             MedicalRecordEvidence ev = evidenceMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
             if (ev != null) {
-                json.put("evidenceStatus", ev.getStatus());
-                json.put("txHash", ev.getTxHash());
-                json.put("blockNumber", ev.getBlockNumber());
-                json.put("evidenceTime", ev.getEvidenceTime());
+                if (ev.isRealChainReceipt()) {
+                    json.put("evidenceStatus", ev.getStatus());
+                    json.put("txHash", ev.getTxHash());
+                    json.put("blockNumber", ev.getBlockNumber());
+                    json.put("evidenceTime", ev.getEvidenceTime());
+                } else {
+                    // 本地 seed marker / 未真实上链回执：不对外伪装成链上证据
+                    json.put("evidenceStatus", MedicalRecordEvidence.STATUS_PENDING);
+                }
             }
         } catch (Exception ignored) {
             // 不阻断列表
@@ -2052,10 +2057,15 @@ public class BlockServiceImpl implements IBlockService {
             try {
                 MedicalRecordEvidence ev = evidenceMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
                 if (ev != null) {
-                    json.put("evidenceStatus", ev.getStatus());
-                    json.put("txHash", ev.getTxHash());
-                    json.put("blockNumber", ev.getBlockNumber());
-                    json.put("evidenceTime", ev.getEvidenceTime());
+                    if (ev.isRealChainReceipt()) {
+                        json.put("evidenceStatus", ev.getStatus());
+                        json.put("txHash", ev.getTxHash());
+                        json.put("blockNumber", ev.getBlockNumber());
+                        json.put("evidenceTime", ev.getEvidenceTime());
+                    } else {
+                        // 本地 seed marker / 未真实上链回执：不对外伪装成链上证据
+                        json.put("evidenceStatus", MedicalRecordEvidence.STATUS_PENDING);
+                    }
                 }
             } catch (Exception ignored) {
                 // 元数据视图不因证据表异常整体失败
