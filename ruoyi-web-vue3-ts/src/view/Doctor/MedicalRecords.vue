@@ -161,7 +161,25 @@
                 </el-table-column>
                 <el-table-column label="诊断名称" min-width="180">
                   <template #default="scope">
-                    <el-input v-model="scope.row.diagnosisName" :disabled="viewOnly" placeholder="如：急性上呼吸道感染" />
+                    <el-select
+                      v-if="!viewOnly"
+                      v-model="scope.row.diagnosisName"
+                      filterable
+                      allow-create
+                      default-first-option
+                      clearable
+                      placeholder="选择或输入诊断名称"
+                      style="width: 100%"
+                      @change="onDiagnosisPicked(scope.row)"
+                    >
+                      <el-option
+                        v-for="opt in diagnosisOptions"
+                        :key="opt.diagnosisName"
+                        :label="opt.diagnosisName"
+                        :value="opt.diagnosisName"
+                      />
+                    </el-select>
+                    <span v-else>{{ scope.row.diagnosisName || "—" }}</span>
                   </template>
                 </el-table-column>
                 <el-table-column label="诊断编码(可选)" min-width="140">
@@ -277,7 +295,9 @@ import {
   signMedicalRecord,
   evidenceMedicalRecord,
   verifyMedicalRecord,
+  getDiagnosisDictionary,
   type MedicalVerifyResult,
+  type DiagnosisDictionaryItem,
 } from "../../api/medical";
 
 const searchText = ref("");
@@ -315,6 +335,22 @@ const recordForm = reactive({
 const recordFormRef = ref<FormInstance>();
 const userId = parseInt(localStorage.getItem("userId") || "0");
 const primaryDiagnosisIndex = ref<number>(-1);
+// P1：诊断词典仅作输入辅助；allow-create 保留医生手写名称/编码的能力
+const diagnosisOptions = ref<DiagnosisDictionaryItem[]>([]);
+const loadDiagnosisDictionary = async () => {
+  try {
+    diagnosisOptions.value = (await getDiagnosisDictionary()) || [];
+  } catch {
+    diagnosisOptions.value = [];
+  }
+};
+const onDiagnosisPicked = (row: DiagnosisItem) => {
+  const name = (row?.diagnosisName || "").trim();
+  const hit = diagnosisOptions.value.find((o) => o.diagnosisName === name);
+  if (hit && hit.diagnosisCode) {
+    row.diagnosisCode = hit.diagnosisCode;
+  }
+};
 
 const syncPrimaryDiagnosisIndex = () => {
   const idx = (recordForm.diagnoses || []).findIndex((d) => d && d.primary === true);
@@ -1091,6 +1127,7 @@ const handleBatchDelete = () => {
 
 onMounted(() => {
   getMedicalRecord();
+  loadDiagnosisDictionary();
   // fetchPatients(); // 不再需要在挂载时获取患者列表
 
   // 初始化重置表单
