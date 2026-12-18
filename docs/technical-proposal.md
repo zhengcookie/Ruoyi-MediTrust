@@ -67,7 +67,7 @@
 
 链路：`POST /signMedicalRecord` → 权限与状态校验 → 病历内容按固定字段顺序规范化 → SHA-256 → 医生私钥 ECDSA 签名 → 落 `PENDING` → `POST /evidenceMedicalRecord` → 合约 `storeEvidence` 发交易 → 校验 `receipt.status` → 回写 `tx_hash / block_number / contract_address` → 病历置 `EVIDENCED`。
 
-验真 `POST /verifyMedicalRecord` **必须问链**，结论为三个条件的合取：`hashMatch && signatureValid && chainReceipt`。
+验真 `GET /verifyMedicalRecord` **必须问链**，结论为三个条件的合取：`hashMatch && signatureValid && chainReceipt`。
 
 【事实】`BlockController.java:276`、`BlockServiceImpl.java:1898/1903`、`MedicalRecordEvidenceService.java:78/159`、`FiscoBlockchainEvidenceGateway.java:39-65`、`MedicalRecordEvidenceService.java:380`。
 
@@ -203,7 +203,7 @@ t1 身份 → t2 医疗域模型与授权/版本 → t3 存证 → t4 管理菜�
 
 **差距 A：演示可复现性（最高危，一票否决）**
 
-【事实】现在的系统**换一台机器大概率跑不起来**：区块链证书路径是相对路径（`application.yml:177`），必须从仓库根目录启动；资产合约地址写死（`:180`）；存证合约地址读环境变量且默认空（`:181`）；签名主密钥 `MEDITRUST_SIGN_MASTER_KEY` 也在环境变量；无 Dockerfile、无 Compose。
+【事实】现在的系统**换一台机器大概率跑不起来**：区块链证书路径默认是相对路径 `ruoyi-admin/src/main/resources/conf`（`application.yml:192`，可用 `FISCO_CERT_PATH` 覆盖），后端必须**从 `HRIP_Backend_match` 目录启动**（`一键启动.bat` 即以该目录为工作目录）才找得到默认证书与账户私钥；若按文档从仓库根目录启动，会把默认路径解析到错误位置；存证合约地址读环境变量 `FISCO_EVIDENCE_ADDRESS` 且默认空（`:196`）；签名主密钥 `MEDITRUST_SIGN_MASTER_KEY` 也在环境变量；无 Dockerfile、无 Compose。
 
 → 这意味着：**评委看到的第一次运行，就是这套系统的全部**。一次跑挂，前面所有设计都不算数。这是 5 周里唯一必须做到 100% 的事。
 
@@ -236,7 +236,7 @@ t1 身份 → t2 医疗域模型与授权/版本 → t3 存证 → t4 管理菜�
 4. **归属说明（差距 C）** —— 一页纸，成本极低，不做则是隐患。
 5. **压测数字** —— 有则加分，没有不影响主线，1 天可补。
 6. **AI 功能** —— 按 A4 不投入（规划中，如实标注即可）。
-7. **授权上链、字段级加密** —— 赛前不做，写进「下一步」当规划讲，反而是加分项。
+7. **授权上链** —— 赛前不做，写进「下一步」当规划讲，反而是加分项。字段级加密已实现（病历三段文本与版本快照用 `EncryptedStringTypeHandler` 落 `ENC:v1:`，见 7.1）；授权撤销审计也已补齐（见 7.4），不再列为待办。
 
 **裁剪顺序**：先砍 AI → 再砍前端美化 → 再砍压测 → **绝不砍演示可复现性与反例演示**。
 
@@ -287,7 +287,7 @@ t1 身份 → t2 医疗域模型与授权/版本 → t3 存证 → t4 管理菜�
 
 ### 4.2 当前部署形态与赛项要求的差距
 
-【事实】当前是**单机形态**：MySQL + `ruoyi-admin` 可执行 jar（内嵌 Tomcat）+ FISCO-BCOS **单群组**（`application.yml:175` 为 `nodeList: 127.0.0.1:20200`）+ 前端静态资源独立部署。区块链证书路径是相对路径 `ruoyi-admin/src/main/resources/conf`（`:177`），因此**必须从仓库根目录启动**才找得到证书。仓库无 Dockerfile、无 Compose，启动靠根目录 `一键启动.bat`。
+【事实】当前是**单机形态**：MySQL + `ruoyi-admin` 可执行 jar（内嵌 Tomcat）+ FISCO-BCOS **单群组**（`application.yml:190` 为 `nodeList: ${FISCO_NODES:127.0.0.1:20200}`）+ 前端静态资源独立部署。区块链证书路径默认是相对路径 `ruoyi-admin/src/main/resources/conf`（`application.yml:192`，可用 `FISCO_CERT_PATH` 覆盖），该路径以 `HRIP_Backend_match` 为基准，因此**必须从这个后端目录启动**才找得到证书（`一键启动.bat` 即 `/D` 到该目录）；从仓库根目录启动会解析到错误位置。仓库无 Dockerfile、无 Compose，启动靠根目录 `一键启动.bat`。
 
 【推断】这三条与赛项模块一（部署与运维，省赛权重可达 25%）正面冲突：
 
@@ -392,7 +392,7 @@ stateDiagram-v2
 
 ### 5.4 读路径与「必须问链」
 
-`verifyRecord` 的判定是三者与：**重算哈希等于链上哈希** ∧ **用链上公钥能验通签名** ∧ **链上确实有这条证据**（`MedicalRecordEvidenceService.verifyRecord:289-380`）。
+`verifyRecord` 的判定是三者与：**重算哈希与链上哈希一致** ∧ **用本地存的公钥（链上存证记录的公钥，回退到本地医生档案公钥）能验通签名** ∧ **链上确实有这条证据且签名与链上记录一致**（`MedicalRecordEvidenceService.verifyRecord:289-380`）。注意：验签用的是本地保存的公钥，查询链上证据后仅比对签名值，**并未使用或比对链上返回的公钥**——因此这里不承诺「用链上公钥验通签名」这一更强的保证。
 
 关键设计意图：**本地数据库自证不算数**。哪怕有人改了 `medical_record.content_hash`，只要没有链上对应证据，验真就失败。这是把「数据库可信」降到「只有链可信」的唯一办法，也是第 2 章 TR1–TR6 的技术落点。
 
@@ -455,7 +455,7 @@ stateDiagram-v2
 
 访问判定（`MedicalAccessPolicy.java:57-91`）的顺序：主治医生 → 显式且未过期未撤销的授权 → 否则拒绝。**管理员默认不可读正文**（`:59-62`），这是刻意的越权防护。
 
-【事实】缺口两条：**授权记录未上链**（平台可改）；**撤销未写审计**（`BlockServiceImpl.java:1828-1853`）。前者是设计取舍（隐私 vs 可举证），后者是漏写。
+【事实】缺口一条：**授权记录未上链**（平台可改，属隐私 vs 可举证的设计取舍）。授权撤销现已写审计：`revokeMedicalRecordAuthorization` 对成功与失败（404 / 越权 / 医生不存在 / 无可撤销授权）均调用 `auditService.authorizationChange(..., "REVOKE", ..., success)` 留痕（`BlockServiceImpl.java:1896-1935`）。
 
 ### 6.4 接口分组（44 个端点）
 
@@ -490,7 +490,7 @@ stateDiagram-v2
 | 编号 | 威胁 | 攻击面 | 现有对策 | 残留风险 |
 | --- | --- | --- | --- | --- |
 | T-1 | 平台方偷看病历 | 数据库直读 | 管理员默认不可读正文；访问走策略类 | 有 DB 权限者仍可绕过应用层 |
-| T-2 | 平台方篡改病历 | 直接改库 | 内容哈希上链，验真问链 | 正文无字段级加密，改后仍可读 |
+| T-2 | 平台方篡改病历 | 直接改库 | 内容哈希上链、验真问链；病历三段文本与版本快照落 `ENC:v1:` 字段级加密（`EncryptedStringTypeHandler` / `MedicalRecordCryptoService`） | 存量明文行在未执行 opt-in 迁移前仍是明文；有 DB 权限者可绕过应用层 |
 | T-3 | 医生否认签署过 | 事后抵赖 | 链上存签名 + 公钥，可独立验签 | 私钥由平台托管，理论上平台可代签（见 7.2） |
 | T-4 | 未授权医生调阅 | 越权接口调用 | `@PreAuthorize` + 授权表 + 策略类 | 授权未上链，平台可改授权记录 |
 | T-5 | 存证被伪造 | 直接调合约写脏数据 | **无**（合约无权限控制） | 最高优先级缺陷 |
@@ -514,7 +514,7 @@ stateDiagram-v2
 
 `medical_audit_log` 记录 action / actor（脱敏）/ role / resource / operation / result / created_at，在 16 处业务调用点双写（`MedicalAuditService.java:84-123`）。
 
-【事实】缺口：**授权撤销未写审计**（`BlockServiceImpl.java:1828-1853`）。赛项里「操作留痕」是常见考核点，补起来很便宜。
+【事实】授权撤销已写审计：`revokeMedicalRecordAuthorization` 对成功与各类失败分支均调用 `auditService.authorizationChange(..., "REVOKE", ..., success)`（`BlockServiceImpl.java:1896-1935`）。当前审计覆盖 16 处业务调用点双写（`MedicalAuditService.java:84-123`），「操作留痕」这一考核点已具备代码证据。
 
 ### 7.5 合规映射
 
@@ -547,4 +547,3 @@ stateDiagram-v2
 - 第 11 章 风险与不确定性（含 2027 省赛规程未取证的应对）
 - 第 12 章 备战排期（5–6 周冲刺，三阶段硬里程碑）
 - 附录 A 术语表 ｜ B 接口分组 ｜ C 表结构 ｜ D 证据索引 ｜ E 角色责任矩阵
-

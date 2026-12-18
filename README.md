@@ -81,8 +81,8 @@
 ### 技术栈
 
 <div align="center">
-  <a href="https://vuejs.org/"><img src="https://img.shields.io/badge/Vue_3.5-35495E?style=for-the-badge&amp;logo=vuedotjs&amp;logoColor=4FC08D" alt="Vue 3.5" /></a>
-  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript_5.6-3178C6?style=for-the-badge&amp;logo=typescript&amp;logoColor=white" alt="TypeScript 5.6" /></a>
+  <a href="https://vuejs.org/"><img src="https://img.shields.io/badge/Vue_3.3-35495E?style=for-the-badge&amp;logo=vuedotjs&amp;logoColor=4FC08D" alt="Vue 3.3" /></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript_5.0-3178C6?style=for-the-badge&amp;logo=typescript&amp;logoColor=white" alt="TypeScript 5.0" /></a>
   <a href="https://vite.dev/"><img src="https://img.shields.io/badge/Vite_8-646CFF?style=for-the-badge&amp;logo=vite&amp;logoColor=white" alt="Vite 8" /></a>
   <a href="https://element-plus.org/"><img src="https://img.shields.io/badge/Element_Plus-409EFF?style=for-the-badge" alt="Element Plus" /></a>
   <a href="https://pinia.vuejs.org/"><img src="https://img.shields.io/badge/Pinia-FFD859?style=for-the-badge&amp;logo=pinia&amp;logoColor=black" alt="Pinia" /></a>
@@ -95,7 +95,7 @@
 
 | 层 | 技术 |
 | --- | --- |
-| 前端 | Vue 3.5 + TypeScript 5.6 + Element Plus + Vite 8 + Pinia |
+| 前端 | Vue 3.3 + TypeScript 5.0 + Element Plus + Vite 8 + Pinia |
 | 后端 | Spring Boot 2.5.15（RuoYi 3.8.7，Maven 多模块，Java 8 编译目标） |
 | 区块链 | FISCO-BCOS Java SDK 2.9.1 + Solidity 合约（`MedicalEvidence`、`MedicalPlatform`） |
 | 存储 | MySQL 8.0（库名 `meditrust`）+ Redis |
