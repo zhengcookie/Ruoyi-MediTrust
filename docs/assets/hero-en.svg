@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="260" viewBox="0 0 1200 260" role="img" aria-label="Ruoyi-MediTrust — verifiable electronic medical records on FISCO-BCOS">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="50%" stop-color="#0d2436"/>
+      <stop offset="100%" stop-color="#071a1c"/>
+    </linearGradient>
+    <linearGradient id="title" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="45%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6ee7b7" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#818cf8" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#7dd3fc" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="260" rx="18" fill="url(#bg)"/>
+  <rect width="1200" height="260" rx="18" fill="url(#grid)"/>
+  <circle cx="1040" cy="40" r="130" fill="#38bdf8" fill-opacity="0.06"/>
+  <circle cx="150" cy="230" r="110" fill="#6ee7b7" fill-opacity="0.05"/>
+  <text x="600" y="104" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="58" font-weight="800" fill="url(#title)">Ruoyi · MediTrust</text>
+  <text x="600" y="150" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="24" fill="#cbd5e1">云链·医问 — verifiable electronic medical records on FISCO-BCOS</text>
+  <rect x="452" y="178" width="296" height="1" fill="url(#line)"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15" fill="#94a3b8">
+    <rect x="410" y="198" width="116" height="30" rx="15" fill="#0f2d3d" stroke="#38bdf8" stroke-opacity="0.35"/>
+    <text x="468" y="218" text-anchor="middle">SIGNED</text>
+    <rect x="542" y="198" width="116" height="30" rx="15" fill="#0f2d3d" stroke="#38bdf8" stroke-opacity="0.35"/>
+    <text x="600" y="218" text-anchor="middle">ON-CHAIN</text>
+    <rect x="674" y="198" width="116" height="30" rx="15" fill="#0f2d3d" stroke="#38bdf8" stroke-opacity="0.35"/>
+    <text x="732" y="218" text-anchor="middle">VERIFIABLE</text>
+  </g>
+</svg>
