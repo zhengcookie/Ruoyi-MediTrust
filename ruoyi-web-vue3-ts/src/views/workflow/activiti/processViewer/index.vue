@@ -18,7 +18,7 @@ import type { Element as BpmnElement } from "diagram-js/lib/model";
 import { queryViewerData, type TaskHistoryObj } from "@/api/workflow/activiti/task";
 import createMarker from "./marker";
 import type EventBus from "diagram-js/lib/core/EventBus";
-import type Overlays from "diagram-js/lib/features/overlays/overlays";
+import type Overlays from "diagram-js/lib/features/overlays/Overlays";
 import { ElMessage } from "element-plus";
 
 //外部参数 ################################################
