@@ -751,7 +751,7 @@ const signRecord = async (row: any) => {
 };
 
 const EVIDENCE_NOTICE =
-  "存证前告知：病历正文（三段文本、诊断、版本快照）加密保存在链下数据库（ENC:v1）。本次上链仅写入最小存证字段：recordId、versionNo、contentHash、医生签名、公钥，以及提交者与时间元数据；链上不包含病历正文/诊断明文。";
+  "存证前告知：病历正文（三段文本、诊断、版本快照）仅加密保存在本院链下数据库（ENC:v1）。本次上链仅写入病历内容的不可逆摘要 contentHash（无法据此还原病历原文），以及 recordId、versionNo、医生签名、公钥、提交者与时间元数据；链上不包含病历正文/诊断明文，区块链上的存证记录不可删除或修改。";
 
 const evidenceRecord = async (row: any) => {
   try {
