@@ -149,7 +149,12 @@
 ```sh
 git clone https://github.com/zhengcookie/Ruoyi-MediTrust.git
 cd Ruoyi-MediTrust
-copy local.env.bat.example local.env.bat   # Windows，填入真实值
+```
+
+Windows 环境下，复制配置模板并填入真实值：
+
+```bat
+copy local.env.bat.example local.env.bat
 ```
 
 预检至少需要以下变量：

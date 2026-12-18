@@ -149,7 +149,12 @@
 ```sh
 git clone https://github.com/zhengcookie/Ruoyi-MediTrust.git
 cd Ruoyi-MediTrust
-copy local.env.bat.example local.env.bat   # Windows; 実際の値を記入
+```
+
+Windows の場合は設定テンプレートをコピーし、実際の値を記入してください：
+
+```bat
+copy local.env.bat.example local.env.bat
 ```
 
 プリフライトに最低限必要な変数：

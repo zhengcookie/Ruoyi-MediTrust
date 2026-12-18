@@ -149,7 +149,12 @@
 ```sh
 git clone https://github.com/zhengcookie/Ruoyi-MediTrust.git
 cd Ruoyi-MediTrust
-copy local.env.bat.example local.env.bat   # Windows; fill in real values
+```
+
+On Windows, copy the config template and fill in real values:
+
+```bat
+copy local.env.bat.example local.env.bat
 ```
 
 The preflight requires, at minimum:
