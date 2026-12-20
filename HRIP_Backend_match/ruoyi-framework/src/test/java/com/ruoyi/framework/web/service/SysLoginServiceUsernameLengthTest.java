@@ -20,6 +20,8 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.lang.reflect.Field;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.TimerTask;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -95,6 +97,28 @@ class SysLoginServiceUsernameLengthTest {
         if (asyncFactoryStatic != null) asyncFactoryStatic.close();
         if (messageUtilsStatic != null) messageUtilsStatic.close();
         if (ipUtilsStatic != null) ipUtilsStatic.close();
+        restoreAsyncManagerExecutor();
+    }
+
+    /**
+     * AsyncManager 是静态单例，类初始化时把 SpringUtils 拿到的 executor 固化在字段里。
+     * 本测试为了拦住失败日志任务给 SpringUtils 打了桩，单例因此拿到一个 mock executor；
+     * 关闭静态桩并不会把它换回去，后续同 JVM 的测试调用 AsyncManager.me().execute() 会被静默丢弃。
+     * 这里把它恢复成真实的调度器（惰性建线程、daemon，不提交任务就不占线程）。
+     */
+    private static void restoreAsyncManagerExecutor() {
+        try {
+            Field executorField = AsyncManager.class.getDeclaredField("executor");
+            executorField.setAccessible(true);
+            ScheduledExecutorService real = Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread thread = new Thread(r, "async-manager-test-restored");
+                thread.setDaemon(true);
+                return thread;
+            });
+            executorField.set(AsyncManager.me(), real);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("无法恢复 AsyncManager 的 executor", e);
+        }
     }
 
     @ParameterizedTest(name = "{0} 字符邮箱作为用户名可通过前置校验")
