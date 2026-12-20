@@ -79,8 +79,10 @@ ON DUPLICATE KEY UPDATE department_name=VALUES(department_name), status='0', upd
 
 -- appointment
 -- S1：同时写入 sys_user_id 归属列（授权/读写判定只认 sys_user_id；info_id 仅历史映射）
-INSERT INTO appointments (id, patient_name, department, appointment_time, doctor_name, registration_fee, hospital_name, patient_id, doctor_id, patient_sys_user_id, doctor_sys_user_id, hospital_id, department_id, status, create_by, update_by, update_time)
-VALUES (@demo_appointment_id, '演示患者甲', '全科医学科', DATE_ADD(NOW(), INTERVAL 1 DAY), '演示医生乙', 20.00, '演示总医院', @demo_patient_info_id, @demo_doctor_info_id, @demo_patient_sys_id, @demo_doctor_sys_id, @demo_hospital_id, @demo_department_id, 'COMPLETED', 'demo-seed', 'demo-seed', NOW())
+-- 列清单必须与仓库 schema 一致：基线见 sql/meditrust-chain.sql（patient/doctor 为 NOT NULL 且无默认值），
+-- t2 加 *_id/status/审计列，t10 加 patient_sys_user_id/doctor_sys_user_id。
+INSERT INTO appointments (id, patient_name, patient, doctor_name, doctor, hospital_name, department, patient_id, doctor_id, patient_sys_user_id, doctor_sys_user_id, hospital_id, department_id, status, create_by, update_by, update_time)
+VALUES (@demo_appointment_id, '演示患者甲', '演示患者甲', '演示医生乙', '演示医生乙', '演示总医院', '全科医学科', @demo_patient_info_id, @demo_doctor_info_id, @demo_patient_sys_id, @demo_doctor_sys_id, @demo_hospital_id, @demo_department_id, 'COMPLETED', 'demo-seed', 'demo-seed', NOW())
 ON DUPLICATE KEY UPDATE status=VALUES(status), patient_sys_user_id=VALUES(patient_sys_user_id), doctor_sys_user_id=VALUES(doctor_sys_user_id), update_by='demo-seed', update_time=NOW();
 
 -- medical record (EVIDENCED)
@@ -92,7 +94,7 @@ VALUES (
  '既往体健，无慢性病史（演示数据）',
  '建议清淡饮食、多饮水；对症观察3天；必要时复诊（演示数据）',
  'EVIDENCED', 1,
- '4dfa04e459b7ce715a3c2c62e34fba58eaa2a84ea9ac28c6953524fbbf25dde5',
+ 'd7398866c7ae8bfeff246d56b9ba07eded1a803be10b95efa0df8ef997887ba3',
  'demo-seed', 'demo-seed', NOW(), NOW()
 )
 ON DUPLICATE KEY UPDATE status='EVIDENCED', content_hash=VALUES(content_hash), update_by='demo-seed', update_time=NOW();
@@ -102,8 +104,8 @@ INSERT INTO medical_record_version (record_id, version_no, change_type, snapshot
 VALUES (
  @demo_record_id, 1, 'COMPLETE',
  '{"appointmentId":900001,"currentMedicalHistory":"建议清淡饮食、多饮水；对症观察3天；必要时复诊（演示数据）","department":"全科医学科","departmentId":900001,"doctorId":900002,"doctorName":"演示医生乙","hospitalId":900001,"hospitalName":"演示总医院","pastMedicalHistory":"既往体健，无慢性病史（演示数据）","patientId":900001,"patientName":"演示患者甲","recordId":900001,"registrationInfo":"主诉：咽痛2天；过敏史：无；初步诊断：急性咽炎（演示）","versionNo":1}',
- '4dfa04e459b7ce715a3c2c62e34fba58eaa2a84ea9ac28c6953524fbbf25dde5',
- 'MEUCICYmt6aYugr2KG/QnL1FCCenRko1oT9bE/c3Eaa5SivxAiEAvp8+WlX2cZ+E9cTdY39Oa0xinRk+dxZLhtsSrG+9oqQ=',
+ 'd7398866c7ae8bfeff246d56b9ba07eded1a803be10b95efa0df8ef997887ba3',
+ 'MEUCIAo2GMYaoDdlgZm4CYRIcfO24HKAHUDtEDd/Kjq8uwlOAiEAiQs+STsCjtkr1ssuR9IdDDtKexrdz4i8h/6tHHQcRNY=',
  @demo_doctor_info_id, NOW()
 )
 ON DUPLICATE KEY UPDATE content_hash=VALUES(content_hash), doctor_signature=VALUES(doctor_signature), snapshot=VALUES(snapshot);
@@ -112,8 +114,8 @@ ON DUPLICATE KEY UPDATE content_hash=VALUES(content_hash), doctor_signature=VALU
 INSERT INTO medical_record_evidence (record_id, version_no, content_hash, doctor_signature, signer_pub_key, tx_hash, block_number, contract_address, evidence_time, status, fail_reason, operator_id, created_at, updated_at)
 VALUES (
  @demo_record_id, 1,
- '4dfa04e459b7ce715a3c2c62e34fba58eaa2a84ea9ac28c6953524fbbf25dde5',
- 'MEUCICYmt6aYugr2KG/QnL1FCCenRko1oT9bE/c3Eaa5SivxAiEAvp8+WlX2cZ+E9cTdY39Oa0xinRk+dxZLhtsSrG+9oqQ=',
+ 'd7398866c7ae8bfeff246d56b9ba07eded1a803be10b95efa0df8ef997887ba3',
+ 'MEUCIAo2GMYaoDdlgZm4CYRIcfO24HKAHUDtEDd/Kjq8uwlOAiEAiQs+STsCjtkr1ssuR9IdDDtKexrdz4i8h/6tHHQcRNY=',
  'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEMhmVWSbSwx6SCEFdwti2SuGD2M2Qd5p7UQKaDv/Pc5rmOqCgsUixD1+U0QnlBynuPJ7MwarVFoTR+M+rVR3kIg==',
  'demo-local-seed-not-onchain', '0', 'demo-local-seed', UNIX_TIMESTAMP(), 'EVIDENCED', NULL, @demo_doctor_info_id, NOW(), NOW()
 )

@@ -53,7 +53,14 @@ Demo uses fake keys and fictional data only.
 ```bat
 mysql --default-character-set=utf8mb4 -uroot -p -D meditrust < deploy\local-demo\seed-demo.sql
 ```
-The script deletes the demo ID range `900001-900003` then re-inserts, so repeat runs return the same state.
+The script deletes the demo ID range `900001-900003` then re-inserts, so repeat runs return the same state. Its `appointments` column list follows the real schema (`meditrust-chain.sql` baseline + `upgrade_t2` + `upgrade_t10`); a schema drift there makes the script abort mid-way and leaves the demo without record `900001`.
+
+Verify the seed against the real schema without touching the demo database (copies the schema into a scratch database, runs the seed twice, asserts both runs end in the same known state, then drops the scratch database):
+```bat
+call local.env.bat
+deploy\local-demo\verify-seed.bat
+```
+Expected tail: `run1: 3 3 1 1 1 1`, `run2: 3 3 1 1 1 1` and `[4/4] PASS: seed-demo.sql is executable and repeatable on the real schema` (columns: demo users, info rows, appointments, records, versions, evidence rows). Requires `mysql`/`mysqldump` on PATH, `DB_PASSWORD` set, and a source database (default `meditrust`, pass another name as the first argument).
 
 | role | username | password | email |
 |---|---|---|---|
@@ -61,7 +68,7 @@ The script deletes the demo ID range `900001-900003` then re-inserts, so repeat 
 | doctor  | `demo_doctor`  | `DemoDoctor@2026`  | demo_doctor@example.invalid |
 | admin   | `demo_admin`   | `DemoAdmin@2026`   | demo_admin@example.invalid |
 
-Seeded chain-ready demo: one EVIDENCED record (`id=900001`, version 1) with stored content hash, doctor signature and an evidence row. Its receipt marker `demo-local-seed-not-onchain` is a **local demo marker, not a real chain transaction**.
+Seeded chain-ready demo: one EVIDENCED record (`id=900001`, version 1) with stored content hash, doctor signature and an evidence row. Its receipt marker `demo-local-seed-not-onchain` is a **local demo marker, not a real chain transaction**. The stored `content_hash` and `doctor_signature` are pinned constants: `DemoSeedSqlTest` re-derives the canonical JSON and sha256 from the snapshot and verifies the signature with the seeded public key, so the verify view must report hash/signature match for `900001`.
 
 ## 3) Start and health checks
 Recommended: double-click repo-root `一键启动.bat`. After loading `local.env.bat` it runs `scripts\oneclick-preflight.ps1`, which checks all required env vars/keys, JDK, Node/npm, MySQL 3306, Redis 6379, FISCO node 20200, SDK certs (`ca.crt`/`sdk.crt`/`sdk.key`) and account key, backend jar, frontend `dist` and `node_modules`. If anything is missing it lists every missing item and exits 1 without starting anything. Only when the preflight passes does it start the backend jar on 8085 (`java -jar ruoyi-admin\target\ruoyi-admin.jar`) and the frontend preview on 5173 (`npm run preview`, serving the built `dist` with `/prod-api` proxied to 8085). Allow 1-3 minutes warmup.
