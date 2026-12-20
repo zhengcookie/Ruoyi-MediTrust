@@ -69,7 +69,12 @@ test("医生在界面上签署、上链存证、验真一条病历", async ({ pa
   await shot(page, "02-doctor-signed");
 
   await row.getByRole("button", { name: "上链存证" }).click();
-  await expect(page.locator(".el-message--success").last()).toContainText("存证");
+  // #101 起存证前必须显式确认告知（是否上链、上链哪些字段、不可删除），取消则不上链。
+  const notice = page.locator(".el-message-box", { hasText: "上链存证告知" });
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText("contentHash");
+  await notice.getByRole("button", { name: "我已知悉，继续存证" }).click();
+  await expect(page.locator(".el-message--success", { hasText: "存证" }).last()).toContainText("存证");
   await expect(row).toContainText("已存证");
   await expect(row.locator(".tx-hash")).toContainText("0x");
   await shot(page, "03-doctor-evidenced");
