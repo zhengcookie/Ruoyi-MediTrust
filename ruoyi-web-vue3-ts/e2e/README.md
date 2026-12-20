@@ -12,7 +12,12 @@
 ```
 
 测试账号（seed 脚本里硬编码）：`testdoc`（医生，info id 2）、`zheng`（病人，info id 3），
-密码都是 `Test123456`。
+密码都是 `Test123456`（可用 `E2E_PATIENT_NAME` / `E2E_DOCTOR_NAME` / `E2E_PASSWORD` / `E2E_BASE_URL` 覆盖）。
+
+运行环境还需满足：
+- `sys.account.captchaEnabled=false`：仓库开发库默认是 `true`，而本套用例的接口登录与页面登录都不填图形验证码，需要在被测库里关闭（不要改共享开发库，用一次性副本）。
+- `testdoc` 的签名私钥密文必须是用当前 `MEDITRUST_SIGN_MASTER_KEY` 包裹的；健康检查 `/captchaImage` 返回 200 不代表私钥能解开，密钥不匹配时签署会返回 `签署失败：Tag mismatch!`。
+- 真正上链存证需要链上已部署 MedicalEvidence 且 `FISCO_EVIDENCE_ADDRESS` 指向它；示例环境见 `deploy/local-demo/RUNBOOK.md`。
 
 ## 运行
 
@@ -34,5 +39,6 @@ npx playwright test tests/record-evidence.spec.ts
 
 ## 数据准备
 
-`tests/seed.ts` 只负责造数据（登录 → 建预约 → 建病历 → 完成病历），
+`tests/seed.ts` 只负责造数据（登录 → 查医生/启用中的医院与科室 → 带稳定 ID 建预约 → 建带 1 条主诊断的病历 → 完成病历），
+存证前的「上链存证告知」由用例在界面上确认（点击「我已知悉，继续存证」），
 签署 / 上链 / 验真这些**被测动作必须由界面点击触发**。
