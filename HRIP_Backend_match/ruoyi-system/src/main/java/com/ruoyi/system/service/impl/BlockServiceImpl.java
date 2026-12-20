@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.domain.entity.SysDictData;
 import com.ruoyi.common.constant.HttpStatus;
+import com.ruoyi.common.constant.UserConstants;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
@@ -158,6 +159,11 @@ public class BlockServiceImpl implements IBlockService {
         if (StringUtils.isBlank(info.getEmail())) {
             outPut.put("code", CODE_BAD_REQUEST);
             outPut.put("msg", "邮箱不能为空");
+            return outPut;
+        }
+        if (info.getEmail().length() > UserConstants.USERNAME_MAX_LENGTH) {
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "邮箱长度不能超过" + UserConstants.USERNAME_MAX_LENGTH + "个字符");
             return outPut;
         }
         // 注册同步保持验证码：前端必须先比对通过，后端再校验
@@ -366,6 +372,11 @@ public class BlockServiceImpl implements IBlockService {
         if (StringUtils.isBlank(email)) {
             outPut.put("code", CODE_BAD_REQUEST);
             outPut.put("msg", "邮箱不能为空");
+            return outPut;
+        }
+        if (email.length() > UserConstants.USERNAME_MAX_LENGTH) {
+            outPut.put("code", CODE_BAD_REQUEST);
+            outPut.put("msg", "邮箱长度不能超过" + UserConstants.USERNAME_MAX_LENGTH + "个字符");
             return outPut;
         }
         try {
