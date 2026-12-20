@@ -101,7 +101,11 @@ const rules = {
   name: [{ required: true, message: "请输入用户名称", trigger: "blur" }],
   password: [
     { required: true, message: "请输入登录密码", trigger: "blur" },
-    { min: 6, max: 12, message: "密码长度应在 6 到 12 个字符之间", trigger: "blur" },
+    // 与后端 UserConstants.PASSWORD_MIN_LENGTH / PASSWORD_MAX_LENGTH（5 / 32）保持一致；
+    // 前端一旦比后端更严，演示种子账号（15 位密码）会被表单直接拦下。
+    // 与后端 UserConstants.PASSWORD_MIN_LENGTH / PASSWORD_MAX_LENGTH（5 / 32）保持一致；
+    // 前端一旦比后端更严，演示种子账号（15 位密码）会被表单直接拦下。
+    { min: 5, max: 32, message: "密码长度应在 5 到 32 个字符之间", trigger: "blur" },
   ],
   userType: [{ required: true, message: "请选择用户类型", trigger: "change" }],
   code: [] as any[], // 验证码关闭时不能成为必填项，由 refreshCaptcha 动态维护
