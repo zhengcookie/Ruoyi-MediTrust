@@ -169,7 +169,7 @@ copy local.env.bat.example local.env.bat
 
 ### 2. 准备数据库
 
-- 已有 `meditrust` 库：按顺序执行 `HRIP_Backend_match/sql/` 下的 `upgrade_t*.sql`（幂等）；其中 T3 依赖 T2，T5 依赖 T2/T3，T10 依赖 T1/T2，执行前先看 [医疗身份基线](docs/medical-identity-baseline.md) 的检查清单。
+- 已有 `meditrust` 库：按顺序执行 `HRIP_Backend_match/sql/` 下的 `upgrade_t*.sql`（幂等）；其中 T3 依赖 T2，T5 依赖 T2/T3，T10 依赖 T1/T2，执行前先看 [医疗身份基线](docs/medical-identity-baseline.md) 的检查清单。**T12** 把 `sys_user.user_name` 从 VARCHAR(30) 加宽到 VARCHAR(50)，31–50 字符的合法邮箱才能作为登录名注册、登录（已有库必须执行，否则长邮箱注册会被 `Data too long` 打回 400；脚本幂等，列宽已 ≥ 50 时不执行 DDL、不改数据）。
 - 全新环境：仓库目前**没有**可直接从零建库的完整基线脚本。请向维护者索取当前库备份（`meditrust_backup_*.sql`，已被 gitignore）。`meditrust-chain.sql` 是历史导出，不要用它初始化数据库。
 
 ### 3. 手动构建与启动
