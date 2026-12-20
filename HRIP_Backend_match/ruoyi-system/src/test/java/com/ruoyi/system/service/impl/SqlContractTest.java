@@ -137,8 +137,11 @@ class SqlContractTest {
         assertTrue(t12.contains("information_schema.COLUMNS"), "列宽判断须查 information_schema");
         assertTrue(t12.contains("CHARACTER_MAXIMUM_LENGTH"), "以实际列宽判断，而不是盲目 ALTER");
         assertTrue(t12.contains("@user_name_len < 50"), "只加宽窄于 50 的列，已 >= 50 不重复 DDL");
-        assertTrue(t12.contains("MODIFY COLUMN `user_name` VARCHAR(50) NOT NULL"),
+        assertTrue(t12.contains("MODIFY COLUMN `user_name` VARCHAR(50)")
+                        && t12.contains("NOT NULL COMMENT ''用户账号''"),
                 "保持 NOT NULL 与列语义，只加宽到 50");
+        assertTrue(t12.contains("CHARACTER SET ") && t12.contains("COLLATE "),
+                "MODIFY COLUMN 必须显式带出列原字符集/排序规则，否则会套表默认值改变比较语义");
         assertTrue(t12.contains("'DO 0'"), "条件不满足时退化为无操作，保证可重复执行");
         for (String destructive : new String[]{"DROP ", "TRUNCATE", "UPDATE ", "DELETE "}) {
             assertFalse(t12.toUpperCase().contains(destructive), "迁移不得包含 " + destructive.trim());

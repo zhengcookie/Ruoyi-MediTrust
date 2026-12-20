@@ -53,7 +53,7 @@ class SysUserUsernameLengthTest {
     void usernameMaxLengthMatchesColumnWidth() {
         assertEquals(2, UserConstants.USERNAME_MIN_LENGTH);
         assertEquals(50, UserConstants.USERNAME_MAX_LENGTH, "user_name 已加宽到 VARCHAR(50)");
-        assertTrue(UserConstants.USERNAME_MAX_LENGTH >= 50, "31-50 字符邮箱必须能作为登录名");
+        assertEquals(50, UserConstants.EMAIL_MAX_LENGTH, "邮箱上限与 sys_user.email 列宽一致");
     }
 
     @Test

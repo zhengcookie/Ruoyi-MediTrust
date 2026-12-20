@@ -73,6 +73,13 @@ public class UserConstants
     public static final int USERNAME_MAX_LENGTH = 50;
 
     /**
+     * 邮箱长度限制（= sys_user.email 列宽）。
+     * 医疗账号以邮箱作为登录名，邮箱上限同时决定 user_name 上限；分开命名是为了让「用户名上限」
+     * 不被误读成邮箱契约，改动其一时必须同时核对另一个（#82 评审）。
+     */
+    public static final int EMAIL_MAX_LENGTH = 50;
+
+    /**
      * 密码长度限制
      */
     public static final int PASSWORD_MIN_LENGTH = 5;
