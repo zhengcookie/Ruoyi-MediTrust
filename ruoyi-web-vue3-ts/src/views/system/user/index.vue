@@ -140,7 +140,7 @@
           </el-col>
           <el-col v-if="!form.userId" :span="12">
             <el-form-item label="用户名称" prop="userName">
-              <el-input v-model="form.userName" placeholder="请输入用户名称" maxlength="30" />
+              <el-input v-model="form.userName" placeholder="请输入用户名称" maxlength="50" />
             </el-form-item>
           </el-col>
           <el-col v-if="!form.userId" :span="12">
@@ -327,8 +327,8 @@ const rules = ref({
     { required: true, message: "用户名称不能为空", trigger: "blur" },
     {
       min: 2,
-      max: 20,
-      message: "用户名称长度必须介于 2 和 20 之间",
+      max: 50,
+      message: "用户名称长度必须介于 2 和 50 之间",
       trigger: "blur",
     },
   ],

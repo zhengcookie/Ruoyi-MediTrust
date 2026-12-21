@@ -128,6 +128,40 @@ class SqlContractTest {
         assertTrue(seed.contains("patient_sys_user_id") && seed.contains("doctor_sys_user_id"));
     }
 
+    @Test
+    @DisplayName("#82: t12 以 information_schema 守卫把 sys_user.user_name 加宽到 VARCHAR(50)，幂等且不破坏数据")
+    void upgradeT12WidensUserNameForLongEmail() throws Exception {
+        String t12 = sql("upgrade_t12_register_login_email.sql");
+        assertTrue(t12.contains("SET NAMES utf8mb4"), "脚本须声明 utf8mb4");
+        assertTrue(t12.contains("USE meditrust"), "脚本面向已有 meditrust 库");
+        assertTrue(t12.contains("information_schema.COLUMNS"), "列宽判断须查 information_schema");
+        assertTrue(t12.contains("CHARACTER_MAXIMUM_LENGTH"), "以实际列宽判断，而不是盲目 ALTER");
+        assertTrue(t12.contains("@user_name_len < 50"), "只加宽窄于 50 的列，已 >= 50 不重复 DDL");
+        assertTrue(t12.contains("MODIFY COLUMN `user_name` VARCHAR(50)")
+                        && t12.contains("NOT NULL COMMENT ''用户账号''"),
+                "保持 NOT NULL 与列语义，只加宽到 50");
+        assertTrue(t12.contains("CHARACTER SET ") && t12.contains("COLLATE "),
+                "MODIFY COLUMN 必须显式带出列原字符集/排序规则，否则会套表默认值改变比较语义");
+        assertTrue(t12.contains("'DO 0'"), "条件不满足时退化为无操作，保证可重复执行");
+        for (String destructive : new String[]{"DROP ", "TRUNCATE", "UPDATE ", "DELETE "}) {
+            assertFalse(t12.toUpperCase().contains(destructive), "迁移不得包含 " + destructive.trim());
+        }
+        String upper = t12.toUpperCase();
+        assertFalse(upper.contains("VARCHAR(30)"), "迁移不得把列改窄");
+    }
+
+    @Test
+    @DisplayName("#82: 基线建库脚本 sys_user.user_name 为 varchar(50)，与 50 字符邮箱登录名一致")
+    void baseSchemaAllowsFiftyCharacterLoginName() throws Exception {
+        String base = sql("ry_20231130.sql");
+        int start = base.indexOf("create table sys_user");
+        assertTrue(start > 0, "缺少 sys_user 建表语句");
+        String create = base.substring(start, base.indexOf(";", start));
+        assertTrue(create.contains("user_name         varchar(50)     not null"),
+                "新环境建库也必须是 VARCHAR(50)，否则长邮箱注册仍被截断");
+        assertTrue(create.contains("email             varchar(50)"), "email 列保持 50");
+    }
+
     private static int count(String haystack, String needle) {
         int n = 0, idx = 0;
         while ((idx = haystack.indexOf(needle, idx)) >= 0) {

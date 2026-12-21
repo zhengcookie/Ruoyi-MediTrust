@@ -11,6 +11,7 @@ import com.ruoyi.common.annotation.Excel;
 import com.ruoyi.common.annotation.Excel.ColumnType;
 import com.ruoyi.common.annotation.Excel.Type;
 import com.ruoyi.common.annotation.Excels;
+import com.ruoyi.common.constant.UserConstants;
 import com.ruoyi.common.core.domain.BaseEntity;
 import com.ruoyi.common.xss.Xss;
 
@@ -162,7 +163,8 @@ public class SysUser extends BaseEntity
 
     @Xss(message = "用户账号不能包含脚本字符")
     @NotBlank(message = "用户账号不能为空")
-    @Size(min = 0, max = 30, message = "用户账号长度不能超过30个字符")
+    @Size(min = 0, max = UserConstants.USERNAME_MAX_LENGTH,
+            message = "用户账号长度不能超过" + UserConstants.USERNAME_MAX_LENGTH + "个字符")
     public String getUserName()
     {
         return userName;
@@ -174,7 +176,8 @@ public class SysUser extends BaseEntity
     }
 
     @Email(message = "邮箱格式不正确")
-    @Size(min = 0, max = 50, message = "邮箱长度不能超过50个字符")
+    @Size(min = 0, max = UserConstants.EMAIL_MAX_LENGTH,
+            message = "邮箱长度不能超过" + UserConstants.EMAIL_MAX_LENGTH + "个字符")
     public String getEmail()
     {
         return email;

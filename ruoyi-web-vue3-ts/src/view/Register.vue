@@ -11,6 +11,7 @@
             type="email"
             class="form-control"
             placeholder="请输入邮箱"
+            maxlength="50"
             autocomplete="off"
             @blur="handleEmailBlur"
           ></el-input>
@@ -119,6 +120,7 @@ const rules = {
   email: [
     { required: true, message: "请输入邮箱", trigger: "blur" },
     { type: "email", message: "请输入正确的邮箱地址", trigger: "blur" },
+    { max: 50, message: "邮箱长度不能超过50个字符", trigger: "blur" },
   ],
   inputCode: [{ required: true, message: "请输入验证码", trigger: "blur" }],
 };

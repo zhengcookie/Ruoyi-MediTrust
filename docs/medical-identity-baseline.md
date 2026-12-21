@@ -73,6 +73,7 @@ sys_user_id  info_id  medical_role  chain_user_id  real_name  status
 ## 6. 相关文件
 
 - 迁移：`HRIP_Backend_match/sql/upgrade_t10_identity_seam.sql`
+- 迁移（#82 长邮箱）：`HRIP_Backend_match/sql/upgrade_t12_register_login_email.sql` —— `sys_user.user_name` 30→50，供 31-50 字符邮箱作登录名；只加宽，不提供回滚脚本（回滚会截断登录名）
 - 决策：`docs/adr/0004-medical-actor-identity-seam.md`
 - 术语：`GLOSSARY.md`
 - 非权威脚本标注：`HRIP_Backend_match/sql/meditrust-chain.sql` 文件头
