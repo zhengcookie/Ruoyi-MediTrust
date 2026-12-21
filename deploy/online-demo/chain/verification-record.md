@@ -1,6 +1,6 @@
 # Online-demo 链与真实存证验证记录（#92）
 
-最后确认：2026-12-21 21:55（Asia/Shanghai；评审修复后的验证见末节）。本文件记录 #93、#94、#95、#96、#97 的实测与评审修复；2026-12-18 初次记录里的旧合约 `0xe235…`、旧部署账户 `0xc161…`、旧路径与「#94 未完成」均已被本记录取代。
+最后确认：2026-12-21 22:02（Asia/Shanghai；评审修复后的验证见末节）。本文件记录 #93、#94、#95、#96、#97 的实测与评审修复；2026-12-18 初次记录里的旧合约 `0xe235…`、旧部署账户 `0xc161…`、旧路径与「#94 未完成」均已被本记录取代。
 
 ## #93 新建演示链并部署 MedicalEvidence
 
@@ -56,6 +56,9 @@
 - 前端：`npm run build:online-demo` exit 0（内含 `vue-tsc --noEmit`，2141 modules transformed）。
 - `deploy/online-demo/scripts/*.ps1` 4 个脚本 PowerShell Parser 通过；`git diff --check` exit 0。
 - **本地回环 live 检查**（只用 `http://127.0.0.1:8088`，未向公网 HTTP 发送凭证）：修复后的 `reset-online-demo.ps1` exit 0，结果 `admin_menu_definitions=15, admin_menu_grants=15`；随后 demo_admin 重新登录 code 200，`GET /prod-api/system/user/list` 与 `/prod-api/system/role/list` 均 `code=200, total=3`，确认不再 403。重置只动链下、未触碰链；cpolar HTTPS 主隧道与本地入口仍为 HTTP 200。
+- **评审修复后重启 live 复验（2026-12-21 22:01，最终 jar 从 84bef01 重新打包）**：新后端通过 `start-online-demo.ps1` 启动（`-SkipChain -SkipNginx -SkipTunnel` 保留已运行的链/Nginx/cpolar），本地入口 200、cpolar 公网 HTTPS 首页 200。重置后的 900001 初始列表为 COMPLETED v1 / PENDING 且 tx 为空；`verifyMedicalRecord` 返回 `trusted=false, hashMatch=false, signatureValid=true, chainReceipt=false, evidenceStatus=PENDING, chainStatus=NOT_FOUND`，不带 txHash/blockNumber/contractAddress/evidenceTime 等回执字段（`chainContractAddress` 为当前合约网络查询结果，不是 receipt）。随后经本地 Nginx：sign code 200、hash `d7398866…`；evidence code 200 `idempotent=true` 复用旧 tx `0xd5f95e28…` block `0xc` contract `0xfd1dc8cc…`；verify `trusted=true, hashMatch=true, signatureValid=true, chainReceipt=true`。证明重置后重新签署仍复用并保留链上旧 tx，且 seed 占位不再回显。
+- 同一 live 复验：`/prod-api/sendCode`、`/prod-api/register`、`/prod-api/forgetPassword` 均为 HTTP 200 的业务 `code=403`（演示自助入口关闭）；demo_admin 经本地 Nginx `GET /prod-api/system/user/list` 与 `/prod-api/system/role/list` 均 `code=200, total=3, rows=3`；允许 Origin `https://5d19b514.r8.cpolar.top` 在 `/prod-api/captchaImage` 获得 ACAO 回显与 `allow-credentials:true`，`http://evil.example` 返回 403 且无 ACAO。
+- 对应证据（仓库外）：`D:\wt\medi\postreview-seed-verify-20261221-220148.json`、`sign-900001-r3.json`、`evidence-900001-r3.json`、`verify-900001-r3.json`。
 
 ## 可复核的本地证据文件（仓库外，均 2026-12-21）
 
