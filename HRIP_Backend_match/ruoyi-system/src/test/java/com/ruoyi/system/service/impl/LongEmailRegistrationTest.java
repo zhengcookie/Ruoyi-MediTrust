@@ -18,6 +18,7 @@ import com.ruoyi.system.mapper.SysUserMapper;
 import com.ruoyi.system.mapper.SysUserRoleMapper;
 import com.ruoyi.system.service.MedicalAuditService;
 import com.ruoyi.system.service.VerificationCodeService;
+import com.ruoyi.system.service.blockchain.OnlineDemoAccessGate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -84,6 +85,8 @@ class LongEmailRegistrationTest {
         blockService = new BlockServiceImpl();
         setField(blockService, "infoMapper", infoMapper);
         setField(blockService, "auditService", auditService);
+        // #92: 普通部署（注册开放）下 gate 放行，保持本测试原有的注册成功路径。
+        setField(blockService, "onlineDemoAccessGate", new OnlineDemoAccessGate(auditService, true));
         setField(blockService, "profileMapper", profileMapper);
         setField(blockService, "identityService", identityService);
         setField(blockService, "verificationCodeService", verificationCodeService);
