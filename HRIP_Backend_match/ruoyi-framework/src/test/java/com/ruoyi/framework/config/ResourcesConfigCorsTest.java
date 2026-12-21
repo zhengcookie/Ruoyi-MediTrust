@@ -11,6 +11,18 @@ import org.springframework.web.cors.CorsConfiguration;
 class ResourcesConfigCorsTest {
 
     @Test
+    @DisplayName("Default CORS allows only the local Nginx entry, never the Vite dev server or wildcard")
+    void defaultCorsDoesNotAllowDevServerOrWildcard() {
+        CorsConfiguration cors = new ResourcesConfig().buildCorsConfiguration();
+        List<String> patterns = cors.getAllowedOriginPatterns();
+        assertEquals(2, patterns.size());
+        assertTrue(patterns.contains("http://127.0.0.1:8088"));
+        assertTrue(patterns.contains("http://localhost:8088"));
+        assertFalse(patterns.contains("http://localhost:5173"));
+        assertFalse(patterns.contains("*"));
+    }
+
+    @Test
     @DisplayName("CORS uses configured origins and never wildcard when credentials are enabled")
     void corsUsesConfiguredOrigins() {
         ResourcesConfig config = new ResourcesConfig();

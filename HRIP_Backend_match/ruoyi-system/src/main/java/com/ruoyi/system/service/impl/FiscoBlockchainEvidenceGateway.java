@@ -7,6 +7,8 @@ import com.ruoyi.system.service.blockchain.EvidenceStoreCommand;
 import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.Tuple8;
 import org.fisco.bcos.sdk.client.Client;
 import org.fisco.bcos.sdk.client.protocol.response.BcosBlock;
+import org.fisco.bcos.sdk.client.protocol.response.BcosTransactionReceipt;
+import org.fisco.bcos.sdk.crypto.hash.Keccak256;
 import org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair;
 import org.fisco.bcos.sdk.model.TransactionReceipt;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +17,9 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * T3 FISCO 存证网关：S3 的唯一链边界实现。
@@ -100,7 +104,95 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
         // 合约里存的是毫秒时间戳，对外统一成秒，和 storeEvidence 的口径一致
         Long chainTs = t.getValue7() != null ? t.getValue7().longValue() : null;
         out.setEvidenceTime(chainTs == null ? null : (chainTs > 10_000_000_000L ? chainTs / 1000L : chainTs));
+        // getEvidence 只返回内容，不返回写入它的交易；幂等补写本地回执时必须找回原始交易，
+        // 否则「链上有存证」会被误写成一条没有 txHash 的 EVIDENCED，或被旧 marker 污染。
+        fillTxFromEvent(out, addr, recordId, versionNo == null ? 1 : versionNo, nvl(contentHash));
         return out;
+    }
+
+    /**
+     * 扫描链上 EvidenceStored 事件，定位写入该 (recordId, versionNo, contentHash) 的原始交易。
+     * 单节点演示链只有几十个区块；查不到事件时保持 txHash 为空，由上层决定不能冒充真实回执。
+     */
+    private void fillTxFromEvent(EvidenceOnChainReceipt out, String addr, Long recordId, int versionNo, String contentHash) {
+        try {
+            byte[] id = pad32(BigInteger.valueOf(recordId));
+            byte[] ver = pad32(BigInteger.valueOf(versionNo));
+            byte[] hashBytes = contentHash.getBytes(StandardCharsets.UTF_8);
+            byte[] packed = new byte[64 + hashBytes.length];
+            System.arraycopy(id, 0, packed, 0, 32);
+            System.arraycopy(ver, 0, packed, 32, 32);
+            System.arraycopy(hashBytes, 0, packed, 64, hashBytes.length);
+            String expectedKey = normalizeHex(Keccak256.calculateHash(packed));
+            String expectedAddr = normalizeHex(addr);
+
+            BigInteger latest = client.getBlockNumber().getBlockNumber();
+            if (latest == null) {
+                return;
+            }
+            long tip = latest.longValue();
+            for (long bn = tip; bn >= 0; bn--) {
+                BcosBlock block = client.getBlockByNumber(BigInteger.valueOf(bn), false);
+                if (block == null || block.getBlock() == null || block.getBlock().getTransactions() == null) {
+                    continue;
+                }
+                for (BcosBlock.TransactionResult<?> tr : block.getBlock().getTransactions()) {
+                    Object v = tr.get();
+                    String txHash = v instanceof String ? (String) v : (v == null ? null : v.toString());
+                    if (txHash == null || txHash.isEmpty()) {
+                        continue;
+                    }
+                    BcosTransactionReceipt response = client.getTransactionReceipt(txHash);
+                    TransactionReceipt receipt = response == null ? null
+                            : response.getTransactionReceipt() == null ? null
+                            : response.getTransactionReceipt().orElse(null);
+                    if (receipt == null) {
+                        continue;
+                    }
+                    String status = receipt.getStatus();
+                    if (status != null && !"0x0".equalsIgnoreCase(status) && !"0".equals(status)) {
+                        continue;
+                    }
+                    List<TransactionReceipt.Logs> logs = receipt.getLogs();
+                    if (logs == null) {
+                        continue;
+                    }
+                    for (TransactionReceipt.Logs log : logs) {
+                        if (!expectedAddr.equals(normalizeHex(log.getAddress()))) {
+                            continue;
+                        }
+                        List<String> topics = log.getTopics();
+                        if (topics == null || topics.size() < 2 || !expectedKey.equals(normalizeHex(topics.get(1)))) {
+                            continue;
+                        }
+                        out.setTxHash(receipt.getTransactionHash() != null ? receipt.getTransactionHash() : txHash);
+                        out.setBlockNumber(receipt.getBlockNumber());
+                        return;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // 事件查询失败不阻断验真；txHash 留空，不能伪造回执
+        }
+    }
+
+    private byte[] pad32(BigInteger value) {
+        byte[] raw = value.toByteArray();
+        byte[] out = new byte[32];
+        if (raw.length >= 32) {
+            System.arraycopy(raw, raw.length - 32, out, 0, 32);
+        } else {
+            System.arraycopy(raw, 0, out, 32 - raw.length, raw.length);
+        }
+        return out;
+    }
+
+    private String normalizeHex(String value) {
+        if (value == null) {
+            return "";
+        }
+        String s = value.trim().toLowerCase();
+        return s.startsWith("0x") ? s.substring(2) : s;
     }
 
     private String requireAddress() {

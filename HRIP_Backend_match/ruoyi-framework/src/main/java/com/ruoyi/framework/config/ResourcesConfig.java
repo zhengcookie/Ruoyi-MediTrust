@@ -31,8 +31,8 @@ public class ResourcesConfig implements WebMvcConfigurer
      * Comma-separated allowed origins for CORS. No wildcard: credentials are enabled.
      * Override with MEDITRUST_CORS_ALLOWED_ORIGINS to include the public tunnel HTTPS origin.
      */
-    @Value("${meditrust.cors.allowed-origins:http://127.0.0.1:8088,http://localhost:8088,http://localhost:5173}")
-    private String allowedOrigins = "http://127.0.0.1:8088,http://localhost:8088,http://localhost:5173";
+    @Value("${meditrust.cors.allowed-origins:http://127.0.0.1:8088,http://localhost:8088}")
+    private String allowedOrigins = "http://127.0.0.1:8088,http://localhost:8088";
 
     public void setAllowedOrigins(String allowedOrigins)
     {

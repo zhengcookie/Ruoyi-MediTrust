@@ -78,3 +78,4 @@ deploy/online-demo/**/*.crt
 deploy/online-demo/**/node.key
 deploy/online-demo/**/sdk/
 deploy/online-demo/**/nodes/
+deploy/online-demo/.runtime/

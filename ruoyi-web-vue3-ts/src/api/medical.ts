@@ -603,6 +603,8 @@ export interface MedicalVerifyResult {
   evidenceTime?: number;
   evidenceStatus?: string;
   failReason?: string;
+  /** Present when the chain node could not be queried during verification (degraded mode). */
+  chainError?: string | null;
   trusted?: boolean;
 }
 

@@ -154,6 +154,7 @@ class T7RecordMetadataTest {
         ev.setVersionNo(2);
         ev.setStatus(MedicalRecordEvidence.STATUS_EVIDENCED);
         ev.setTxHash("0xabc");
+        ev.setContractAddress("0xdef");
         ev.setBlockNumber("16");
         ev.setEvidenceTime(1767225600L);
         when(evidenceMapper.selectByRecordAndVersion(1L, 2)).thenReturn(ev);

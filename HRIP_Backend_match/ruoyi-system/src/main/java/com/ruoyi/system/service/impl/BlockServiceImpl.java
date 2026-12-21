@@ -90,6 +90,10 @@ public class BlockServiceImpl implements IBlockService {
     private static final String DICTIONARY_STATUS_ENABLED = "0";
     private static final String DICTIONARY_STATUS_DISABLED = "1";
 
+    /** 在线演示关闭自助注册/找回密码（issue #92）：只允许预置演示账号登录；默认 true 保持普通部署既有行为。 */
+    @Value("${meditrust.registration.enabled:true}")
+    private boolean registrationEnabled = true;
+
     @Resource
     private AppointmentsMapper appointmentsMapper;
     @Resource
@@ -135,6 +139,12 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public JSONObject register(Info info, String code) {
         JSONObject outPut = new JSONObject();
+        if (!registrationEnabled) {
+            auditService.accessDenied("anonymous", "register", "在线演示已关闭自助注册");
+            outPut.put("code", CODE_FORBIDDEN);
+            outPut.put("msg", "演示环境已关闭自助注册，请使用提供的演示账号");
+            return outPut;
+        }
         // 全站禁止再创建管理员：管理员由运维按 ADR-0001 发放，任何人都不可封装。
         if (info != null && info.getUserType() != null
                 && info.getUserType().intValue() == USER_TYPE_ADMIN) {
@@ -363,6 +373,11 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public JSONObject sendCode(String email) {
         JSONObject outPut = new JSONObject();
+        if (!registrationEnabled) {
+            outPut.put("code", CODE_FORBIDDEN);
+            outPut.put("msg", "演示环境已关闭自助注册与找回密码，请使用提供的演示账号");
+            return outPut;
+        }
         if (StringUtils.isBlank(email)) {
             outPut.put("code", CODE_BAD_REQUEST);
             outPut.put("msg", "邮箱不能为空");
@@ -393,6 +408,11 @@ public class BlockServiceImpl implements IBlockService {
     @Transactional(rollbackFor = Exception.class)
     public JSONObject forgetPassword(String userName, BigInteger userType, String code, String password) {
         JSONObject outPut = new JSONObject();
+        if (!registrationEnabled) {
+            outPut.put("code", CODE_FORBIDDEN);
+            outPut.put("msg", "演示环境已关闭自助注册与找回密码，请使用提供的演示账号");
+            return outPut;
+        }
         if (StringUtils.isBlank(userName) || StringUtils.isBlank(code) || StringUtils.isBlank(password)) {
             outPut.put("code", CODE_BAD_REQUEST);
             outPut.put("msg", "用户名、验证码与新密码均不能为空");

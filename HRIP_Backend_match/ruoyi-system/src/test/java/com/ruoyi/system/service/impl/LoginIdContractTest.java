@@ -106,6 +106,35 @@ class LoginIdContractTest {
     }
 
     @Test
+    @DisplayName("在线演示关闭自助注册：register 直接 403，不写库也不发验证码")
+    void registerIsRejectedWhenRegistrationDisabled() throws Exception {
+        setField(blockService, "registrationEnabled", false);
+        Info info = new Info();
+        info.setName("intruder");
+        info.setUserType(BigInteger.ONE);
+        info.setEmail("intruder@example.com");
+        info.setPassword("Passw0rd1");
+        JSONObject result = assertDoesNotThrow(() -> blockService.register(info, "123456"));
+        assertEquals(403, result.getIntValue("code"), "应拒绝注册: " + result);
+        verify(infoMapper, never()).insertInfo(any(Info.class));
+        verify(verificationCodeService, never()).verify(anyString(), anyString());
+        verify(auditService).accessDenied(eq("anonymous"), eq("register"), anyString());
+    }
+
+    @Test
+    @DisplayName("在线演示关闭自助注册时 sendCode 与 forgetPassword 同样 403")
+    void recoveryEndpointsAreRejectedWhenRegistrationDisabled() throws Exception {
+        setField(blockService, "registrationEnabled", false);
+        JSONObject send = assertDoesNotThrow(() -> blockService.sendCode("intruder@example.com"));
+        assertEquals(403, send.getIntValue("code"), "应拒绝发送验证码: " + send);
+        JSONObject forget = assertDoesNotThrow(() -> blockService.forgetPassword("demo_patient", BigInteger.ONE, "123456", "NewPassw0rd1"));
+        assertEquals(403, forget.getIntValue("code"), "应拒绝找回密码: " + forget);
+        verify(verificationCodeService, never()).issue(anyString());
+        verify(verificationCodeService, never()).verify(anyString(), anyString());
+        verify(infoMapper, never()).updateInfo(any(Info.class));
+    }
+
+    @Test
     @DisplayName("登录本地账号密码正确时成功，不依赖链")
     void loginSucceedsWithLocalAccountOnly() {
         Info row = new Info();

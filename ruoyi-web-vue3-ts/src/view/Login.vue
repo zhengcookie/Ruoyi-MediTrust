@@ -2,6 +2,12 @@
   <animated-background v-slot="{ themeColors }">
     <div class="is-login">
       <h3 class="title">云链·医问</h3>
+      <p v-if="demoMode" class="demo-hint">在线演示环境 · 仅开放预置演示账号，已关闭自助注册</p>
+      <div v-if="demoMode" class="demo-accounts">
+        <span><b>患者</b> demo_patient / DemoPatient@2026</span>
+        <span><b>医生</b> demo_doctor / DemoDoctor@2026</span>
+        <span><b>管理员</b> demo_admin / DemoAdmin@2026</span>
+      </div>
       <!-- 使用 ref 获取表单实例 -->
       <el-form ref="formRef" :model="loginItem" :rules="rules" style="max-width: 400px" label-width="auto" class="login-form" @submit.prevent="onLogin">
         <el-form-item label="用户名称" prop="name">
@@ -70,8 +76,10 @@
         </el-button>
       </div>
       <div class="check">
-        <p><router-link :style="{ color: themeColors.buttonGradientStart }" to="/register" class="register-link">立即注册</router-link></p>
-        <p><router-link to="/forgot-password" class="forgot-password">忘记密码？</router-link></p>
+        <template v-if="!demoMode">
+          <p><router-link :style="{ color: themeColors.buttonGradientStart }" to="/register" class="register-link">立即注册</router-link></p>
+          <p><router-link to="/forgot-password" class="forgot-password">忘记密码？</router-link></p>
+        </template>
       </div>
     </div>
   </animated-background>
@@ -88,6 +96,9 @@ import { setToken } from "../utils/auth"; // 会话 token 统一由后端签发
 import AnimatedBackground from "../components/AnimatedBackground.vue";
 
 // 响应式对象，存储登录信息
+// 在线演示构建（vite build --mode online-demo）不展示注册/找回密码入口，仅展示预置演示账号。
+const demoMode = import.meta.env.VITE_ONLINE_DEMO === "true";
+
 const loginItem = reactive({
   name: "",
   password: "",
@@ -247,6 +258,31 @@ const clearLogin = () => {
   text-align: center;
   position: relative;
   padding-bottom: 15px;
+}
+
+.demo-hint {
+  margin: -12px 0 12px;
+  font-size: 13px;
+  color: #2c3e50;
+  text-align: center;
+}
+
+.demo-accounts {
+  width: 100%;
+  max-width: 400px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(44, 62, 80, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: #2c3e50;
+  position: relative;
+  z-index: 3;
+  word-break: break-all;
 }
 
 .title::after {

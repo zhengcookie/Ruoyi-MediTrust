@@ -23,10 +23,14 @@ public class FakeBlockchainEvidenceGateway implements BlockchainEvidenceGateway 
     private final Map<String, EvidenceOnChainReceipt> chain = new LinkedHashMap<String, EvidenceOnChainReceipt>();
     private int storeCalls;
     private int queryCalls;
+    private boolean failStore;
 
     @Override
     public EvidenceOnChainReceipt storeEvidence(EvidenceStoreCommand command) {
         storeCalls++;
+        if (failStore) {
+            throw new IllegalStateException("chain down");
+        }
         String key = key(command.getRecordId(), command.getVersionNo(), command.getContentHash());
         EvidenceOnChainReceipt existing = chain.get(key);
         if (existing != null) {
@@ -70,6 +74,10 @@ public class FakeBlockchainEvidenceGateway implements BlockchainEvidenceGateway 
 
     public int storeCalls() {
         return storeCalls;
+    }
+
+    public void setFailStore(boolean failStore) {
+        this.failStore = failStore;
     }
 
     public int queryCalls() {

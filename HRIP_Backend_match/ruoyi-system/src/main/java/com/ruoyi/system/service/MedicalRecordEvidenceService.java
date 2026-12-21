@@ -157,6 +157,11 @@ public class MedicalRecordEvidenceService {
             ev.setSignerPubKey(doctorProfile.getSignPubKey());
             ev.setStatus(MedicalRecordEvidence.STATUS_PENDING);
             ev.setFailReason(null);
+            // 重新签署后旧回执（含 seed marker / 上一次失败留下的 tx）已不再属于当前签名，必须清空
+            ev.setTxHash(null);
+            ev.setBlockNumber(null);
+            ev.setContractAddress(null);
+            ev.setEvidenceTime(null);
             ev.setOperatorId(actor.getInfoId());
             persistEvidence(ev, existing == null);
 
@@ -261,10 +266,16 @@ public class MedicalRecordEvidenceService {
         // 本地没有但链上有（例如本地库被回滚/重建）：以链为准，补写本地记录，不重复上链
         try {
             EvidenceOnChainReceipt onChain = gateway.queryEvidence(recordId, versionNo, hash);
-            if (onChain != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(onChain.getStatus())) {
+            if (onChain != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(onChain.getStatus())
+                    && !isEmpty(onChain.getTxHash()) && !isEmpty(onChain.getBlockNumber())) {
                 MedicalRecordEvidence ev = existing != null ? existing : new MedicalRecordEvidence();
-                fillFromReceipt(ev, recordId, versionNo, hash, signature, signerPubKey, onChain, actor.getInfoId());
+                // 链是权威：重置后本地可能用新密钥重新签了名，但链上仍是同一哈希的原始签名与回执。
+                // 采纳链上签名/公钥，才能让本地验真与真实回执一致，而不是把旧 marker 当回执。
+                String chainSignature = !isEmpty(onChain.getDoctorSignature()) ? onChain.getDoctorSignature() : signature;
+                String chainPubKey = !isEmpty(onChain.getSignerPubKey()) ? onChain.getSignerPubKey() : signerPubKey;
+                fillFromReceipt(ev, recordId, versionNo, hash, chainSignature, chainPubKey, onChain, actor.getInfoId());
                 persistEvidence(ev, existing == null);
+                versionMapper.updateContentHashAndSignature(recordId, versionNo, hash, chainSignature);
                 medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_EVIDENCED, versionNo, hash,
                         String.valueOf(actor.getInfoId()));
                 auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, true);
@@ -309,6 +320,11 @@ public class MedicalRecordEvidenceService {
             ev.setSignerPubKey(signerPubKey);
             ev.setStatus(MedicalRecordEvidence.STATUS_FAILED);
             ev.setFailReason(safeMsg(e));
+            // 失败不能保留上一次的回执：否则页面会继续展示旧 tx 或 seed marker 作为当前存证
+            ev.setTxHash(null);
+            ev.setBlockNumber(null);
+            ev.setContractAddress(null);
+            ev.setEvidenceTime(null);
             ev.setOperatorId(actor.getInfoId());
             persistEvidence(ev, existing == null);
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);

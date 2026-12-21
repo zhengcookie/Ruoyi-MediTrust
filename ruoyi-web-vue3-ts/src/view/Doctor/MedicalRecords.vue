@@ -223,10 +223,18 @@
     <el-dialog v-model="verifyDialogVisible" title="病历验真结果" width="60%">
       <template v-if="verifyResult">
         <el-alert
-          :title="verifyResult.trusted ? '三项校验全部通过，病历可信' : '存在未通过的校验项，请核对'"
+          :title="verifyResult.trusted ? '三项校验全部通过，病历可信' : verifyResult.chainError ? '链上服务不可用，无法完成链上回执校验' : '存在未通过的校验项，请核对'"
           :type="verifyResult.trusted ? 'success' : 'warning'"
           :closable="false"
           show-icon
+        />
+        <el-alert
+          v-if="verifyResult.chainError"
+          :title="'链上服务不可用，无法查询回执：' + verifyResult.chainError"
+          type="error"
+          :closable="false"
+          show-icon
+          style="margin-top: 8px"
         />
         <el-descriptions :column="1" border style="margin-top: 16px">
           <el-descriptions-item label="canonical 版本">{{ verifyResult.canonicalVersion ?? "—" }}{{ (verifyResult.canonicalVersion ?? 1) <= 1 ? "（旧版 v1）" : "（v2）" }}</el-descriptions-item>
@@ -243,7 +251,7 @@
           </el-descriptions-item>
           <el-descriptions-item label="链上回执">
             <el-tag :type="verifyResult.chainReceipt ? 'success' : 'danger'" size="small">
-              {{ verifyResult.chainReceipt ? "通过" : "不通过" }}
+              {{ verifyResult.chainError ? "不可用" : verifyResult.chainReceipt ? "通过" : "不通过" }}
             </el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="当前内容哈希">{{ verifyResult.recomputedHash }}</el-descriptions-item>
@@ -1506,4 +1514,3 @@ onUnmounted(() => {
   box-shadow: 0 0 0 1px #67c23a !important;
 }
 </style>
-

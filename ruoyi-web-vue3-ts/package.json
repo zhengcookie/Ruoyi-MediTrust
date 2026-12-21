@@ -4,6 +4,8 @@
   "scripts": {
     "dev": "vite",
     "build:prod": "run-p type-check build-only:prod",
+    "build:online-demo": "run-p type-check build-only:online-demo",
+    "build-only:online-demo": "vite build --mode online-demo",
     "build:stag": "run-p type-check build-only:stag",
     "preview": "vite preview --port 5173",
     "test:unit": "vitest --environment jsdom",
