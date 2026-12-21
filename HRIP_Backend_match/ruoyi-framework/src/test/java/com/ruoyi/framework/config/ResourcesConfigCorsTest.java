@@ -56,4 +56,16 @@ class ResourcesConfigCorsTest {
         assertEquals("http://localhost:5173", patterns.get(1));
         assertFalse(patterns.contains("*"));
     }
+
+    @Test
+    @DisplayName("Blank configured origins fall back to the single documented default")
+    void blankCorsFallsBackToDefault() {
+        ResourcesConfig config = new ResourcesConfig();
+        config.setAllowedOrigins("   ");
+
+        List<String> patterns = config.buildCorsConfiguration().getAllowedOriginPatterns();
+        assertEquals(2, patterns.size());
+        assertTrue(patterns.contains("http://127.0.0.1:8088"));
+        assertTrue(patterns.contains("http://localhost:8088"));
+    }
 }

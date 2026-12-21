@@ -8,11 +8,23 @@ param(
     [switch]$SkipChain,
     [switch]$SkipBackend,
     [switch]$SkipNginx,
+    [switch]$SkipTunnel,
+    [ValidateSet('cpolar','natapp')]
+    [string]$TunnelProvider = 'cpolar',
+    [string]$CpolarExe = $env:CPOLAR_EXE,
+    [string]$NatappExe = $env:NATAPP_EXE,
+    [string]$CpolarHome = $env:CPOLAR_HOME,
+    [string]$NatappConfig = $env:NATAPP_CONFIG,
+    [int]$TunnelTimeoutSeconds = 45,
+    [switch]$AllowInsecureHttpLabOnly,
     [switch]$Force
 )
 # MediTrust online-demo local start (issue #92).
-# Starts: WSL FISCO chain (best effort), Spring Boot backend (8085), Nginx entry (127.0.0.1:8088).
-# Does NOT start MySQL/Redis (host services; see RUNBOOK prerequisites) and does NOT open a tunnel.
+# Starts: WSL FISCO chain (best effort), Spring Boot backend (8085), Nginx entry (127.0.0.1:8088),
+# then opens the public tunnel (cpolar HTTPS by default) and prints the public URL.
+# Does NOT start MySQL/Redis (host services; see RUNBOOK prerequisites).
+# -SkipTunnel only rehearses the local stack (no public URL). -TunnelProvider natapp is HTTP-only
+# for Free and is refused unless the explicit -AllowInsecureHttpLabOnly lab diagnostic opt-in is used.
 # Secrets stay in the local env file; this script never prints values from it.
 $ErrorActionPreference = 'Stop'
 $runtime = Join-Path $PSScriptRoot '..\.runtime'
@@ -119,5 +131,24 @@ if (-not $SkipNginx) {
     Set-Content -Path (Join-Path $runtime 'nginx.conf.txt') -Value $confPath -Encoding ASCII
     try { $h = Invoke-WebRequest -Uri ('http://127.0.0.1:' + $EntryPort + '/') -UseBasicParsing -TimeoutSec 5; Info ('nginx entry http://127.0.0.1:' + $EntryPort + ' -> HTTP ' + $h.StatusCode + ' (' + $h.Content.Length + ' bytes)') } catch { Fail ('nginx entry not reachable: ' + $_.Exception.Message) }
     Info ('runtime files: ' + $runtime)
-    Info 'next: tunnel-online-demo.ps1 (prints the public HTTPS URL; then add that origin to MEDITRUST_CORS_ALLOWED_ORIGINS and restart backend)'
 }
+
+# --- 4) public tunnel (default: one command brings up local stack + tunnel and prints the URL) ---
+if ($SkipTunnel) {
+    Info 'local stack only (-SkipTunnel): no public URL opened. Run tunnel-online-demo.ps1 when a public entry is needed.'
+} else {
+    $tunnelScript = Join-Path $PSScriptRoot 'tunnel-online-demo.ps1'
+    $tunnelArgs = @{
+        Provider = $TunnelProvider
+        EntryPort = $EntryPort
+        CpolarExe = $CpolarExe
+        NatappExe = $NatappExe
+        CpolarHome = $CpolarHome
+        NatappConfig = $NatappConfig
+        TimeoutSeconds = $TunnelTimeoutSeconds
+    }
+    if ($AllowInsecureHttpLabOnly) { $tunnelArgs['AllowInsecureHttpLabOnly'] = $true }
+    & $tunnelScript @tunnelArgs
+    if ($LASTEXITCODE -ne 0) { Fail ('tunnel failed (exit ' + $LASTEXITCODE + '); local entry is still on http://127.0.0.1:' + $EntryPort + '/') }
+}
+Info ('done. local entry: http://127.0.0.1:' + $EntryPort + '/')

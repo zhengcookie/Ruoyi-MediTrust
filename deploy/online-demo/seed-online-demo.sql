@@ -10,8 +10,9 @@
 --   hospital/department/appointment/record 900001; record 900001 is COMPLETED (v1) and can be
 --   signed -> evidenced -> verified again with a real chain transaction.
 --   The evidence row for 900001 carries the local marker 'demo-local-seed-not-onchain'
---   (NOT a real receipt). isRealChainReceipt() rejects it, the list API shows it as PENDING
---   with no txHash, and signing/evidencing overwrites it with a real receipt.
+--   (NOT a real receipt). isRealChainReceipt() rejects it: both list APIs and the verify
+--   response show PENDING with no txHash/block/contract/evidenceTime, and signing/evidencing
+--   overwrites it with a real receipt.
 --   The doctor's signing key fields are NULL so the backend generates a fresh key with the
 --   locally-injected MEDITRUST_SIGN_MASTER_KEY on first sign.
 --
@@ -45,6 +46,7 @@ DELETE FROM sys_oper_log;
 DELETE FROM medical_user_profile;
 DELETE FROM sys_user_role;
 DELETE FROM sys_role_menu;
+DELETE FROM sys_menu;
 DELETE FROM sys_role_dept;
 DELETE FROM sys_user_post;
 DELETE FROM sys_user;
@@ -79,6 +81,36 @@ INSERT INTO sys_user_role (user_id, role_id) VALUES
 (@demo_patient_sys_id, 102),
 (@demo_doctor_sys_id, 103),
 (@demo_admin_sys_id, 104);
+
+-- Admin menu definitions and grants: RuoYi's /system/user/** and /system/role/** endpoints
+-- use @PreAuthorize system:user:list / system:role:list; permissions come from sys_menu via
+-- sys_role_menu. The dedicated online-demo database may have an EMPTY sys_menu table (the
+-- base RuoYi menu rows are not installed there), so role_menu rows alone grant nothing.
+-- Seed BOTH halves of the same T4 admin skeleton as sql/upgrade_t4_admin_menu.sql:
+-- directory 1, user management 100 + buttons 1000-1006, role management 101 + buttons 1007-1011.
+-- Without these rows demo_admin logs in but both list endpoints return 403.
+INSERT INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, remark)
+VALUES
+(1,    '系统管理', 0,   1, 'system', NULL,                  1, 0, 'M', '0', '0', '',                    'system',  'demo-seed', NOW(), '系统管理目录'),
+(100,  '用户管理', 1,   1, 'user',   'system/user/index',    1, 0, 'C', '0', '0', 'system:user:list',    'user',    'demo-seed', NOW(), '用户管理菜单'),
+(101,  '角色管理', 1,   2, 'role',   'system/role/index',    1, 0, 'C', '0', '0', 'system:role:list',    'peoples', 'demo-seed', NOW(), '角色管理菜单'),
+(1000, '用户查询', 100, 1, '',       '',                      1, 0, 'F', '0', '0', 'system:user:query',   '#',       'demo-seed', NOW(), ''),
+(1001, '用户新增', 100, 2, '',       '',                      1, 0, 'F', '0', '0', 'system:user:add',     '#',       'demo-seed', NOW(), ''),
+(1002, '用户修改', 100, 3, '',       '',                      1, 0, 'F', '0', '0', 'system:user:edit',    '#',       'demo-seed', NOW(), ''),
+(1003, '用户删除', 100, 4, '',       '',                      1, 0, 'F', '0', '0', 'system:user:remove',  '#',       'demo-seed', NOW(), ''),
+(1004, '用户导出', 100, 5, '',       '',                      1, 0, 'F', '0', '0', 'system:user:export',  '#',       'demo-seed', NOW(), ''),
+(1005, '用户导入', 100, 6, '',       '',                      1, 0, 'F', '0', '0', 'system:user:import',  '#',       'demo-seed', NOW(), ''),
+(1006, '重置密码', 100, 7, '',       '',                      1, 0, 'F', '0', '0', 'system:user:resetPwd','#',       'demo-seed', NOW(), ''),
+(1007, '角色查询', 101, 1, '',       '',                      1, 0, 'F', '0', '0', 'system:role:query',   '#',       'demo-seed', NOW(), ''),
+(1008, '角色新增', 101, 2, '',       '',                      1, 0, 'F', '0', '0', 'system:role:add',     '#',       'demo-seed', NOW(), ''),
+(1009, '角色修改', 101, 3, '',       '',                      1, 0, 'F', '0', '0', 'system:role:edit',    '#',       'demo-seed', NOW(), ''),
+(1010, '角色删除', 101, 4, '',       '',                      1, 0, 'F', '0', '0', 'system:role:remove',  '#',       'demo-seed', NOW(), ''),
+(1011, '角色导出', 101, 5, '',       '',                      1, 0, 'F', '0', '0', 'system:role:export',  '#',       'demo-seed', NOW(), '');
+
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES
+    (104, 1), (104, 100), (104, 101),
+    (104, 1000), (104, 1001), (104, 1002), (104, 1003), (104, 1004), (104, 1005), (104, 1006),
+    (104, 1007), (104, 1008), (104, 1009), (104, 1010), (104, 1011);
 
 -- medical business account (info)
 INSERT INTO info (id, name, gender, age, user_type, password, email, avatar)
@@ -130,7 +162,8 @@ VALUES (
 );
 
 -- local seed marker (NOT a real chain receipt): isRealChainReceipt() returns false, so the list
--- API must show evidenceStatus=PENDING and no txHash; the next sign replaces this row.
+-- and verify APIs must show evidenceStatus=PENDING and no txHash/block/contract/evidenceTime;
+-- the next sign replaces this row.
 INSERT INTO medical_record_evidence (record_id, version_no, content_hash, doctor_signature, signer_pub_key, tx_hash, block_number, contract_address, evidence_time, status, fail_reason, operator_id, created_at, updated_at)
 VALUES (
  @demo_record_id, 1,
@@ -144,6 +177,8 @@ SELECT 'online-demo seed/reset complete (off-chain DB only; chain untouched)' AS
  (SELECT COUNT(*) FROM sys_user WHERE user_id IN (900001,900002,900003)) AS demo_users,
  (SELECT COUNT(*) FROM sys_role WHERE role_key IN ('patient','doctor','admin')) AS demo_roles,
  (SELECT COUNT(*) FROM sys_user_role WHERE user_id=900003 AND role_id=104) AS admin_binding,
+ (SELECT COUNT(*) FROM sys_menu WHERE menu_id IN (1,100,101,1000,1001,1002,1003,1004,1005,1006,1007,1008,1009,1010,1011)) AS admin_menu_definitions,
+ (SELECT COUNT(*) FROM sys_role_menu WHERE role_id=104) AS admin_menu_grants,
  (SELECT COUNT(*) FROM medical_record WHERE id=900001) AS demo_records,
  (SELECT COUNT(*) FROM medical_record_evidence WHERE record_id=900001) AS demo_evidence,
  (SELECT status FROM medical_record WHERE id=900001) AS record_status;

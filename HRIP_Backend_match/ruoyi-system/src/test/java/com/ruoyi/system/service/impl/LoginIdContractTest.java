@@ -9,6 +9,7 @@ import com.ruoyi.system.mapper.SysUserMapper;
 import com.ruoyi.system.service.IMedicalIdentityService;
 import com.ruoyi.system.service.MedicalAuditService;
 import com.ruoyi.system.service.VerificationCodeService;
+import com.ruoyi.system.service.blockchain.OnlineDemoAccessGate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,6 +51,7 @@ class LoginIdContractTest {
         setField(blockService, "identityService", identityService);
         setField(blockService, "verificationCodeService", verificationCodeService);
         setField(blockService, "sysUserMapper", sysUserMapper);
+        setField(blockService, "onlineDemoAccessGate", new OnlineDemoAccessGate(auditService, true));
         setField(blockService, "appointmentsMapper", mock(com.ruoyi.system.mapper.AppointmentsMapper.class));
         setField(blockService, "medicalRecordMapper", mock(com.ruoyi.system.mapper.MedicalRecordMapper.class));
         setField(blockService, "hospitalMapper", mock(com.ruoyi.system.mapper.HospitalMapper.class));
@@ -108,7 +110,7 @@ class LoginIdContractTest {
     @Test
     @DisplayName("在线演示关闭自助注册：register 直接 403，不写库也不发验证码")
     void registerIsRejectedWhenRegistrationDisabled() throws Exception {
-        setField(blockService, "registrationEnabled", false);
+        setField(blockService, "onlineDemoAccessGate", new OnlineDemoAccessGate(auditService, false));
         Info info = new Info();
         info.setName("intruder");
         info.setUserType(BigInteger.ONE);
@@ -124,7 +126,7 @@ class LoginIdContractTest {
     @Test
     @DisplayName("在线演示关闭自助注册时 sendCode 与 forgetPassword 同样 403")
     void recoveryEndpointsAreRejectedWhenRegistrationDisabled() throws Exception {
-        setField(blockService, "registrationEnabled", false);
+        setField(blockService, "onlineDemoAccessGate", new OnlineDemoAccessGate(auditService, false));
         JSONObject send = assertDoesNotThrow(() -> blockService.sendCode("intruder@example.com"));
         assertEquals(403, send.getIntValue("code"), "应拒绝发送验证码: " + send);
         JSONObject forget = assertDoesNotThrow(() -> blockService.forgetPassword("demo_patient", BigInteger.ONE, "123456", "NewPassw0rd1"));
@@ -132,6 +134,8 @@ class LoginIdContractTest {
         verify(verificationCodeService, never()).issue(anyString());
         verify(verificationCodeService, never()).verify(anyString(), anyString());
         verify(infoMapper, never()).updateInfo(any(Info.class));
+        verify(auditService).accessDenied("anonymous", "sendCode", "在线演示已关闭验证码发送");
+        verify(auditService).accessDenied("anonymous", "forgetPassword", "在线演示已关闭找回密码");
     }
 
     @Test

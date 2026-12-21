@@ -15,6 +15,9 @@ public class MedicalRecordEvidence implements Serializable {
     public static final String STATUS_PENDING = "PENDING";
     public static final String STATUS_EVIDENCED = "EVIDENCED";
     public static final String STATUS_FAILED = "FAILED";
+    /** seed 演示行的本地占位标记（不是真实交易哈希 / 合约地址）；只在 seed SQL 与判定处引用。 */
+    public static final String SEED_TX_HASH = "demo-local-seed-not-onchain";
+    public static final String SEED_CONTRACT_ADDRESS = "demo-local-seed";
 
     private Long id;
     private Long recordId;
@@ -43,15 +46,26 @@ public class MedicalRecordEvidence implements Serializable {
         if (txHash == null || txHash.isBlank()) {
             return false;
         }
-        if ("demo-local-seed-not-onchain".equals(txHash)) {
+        if (SEED_TX_HASH.equals(txHash)) {
             return false;
         }
         if (contractAddress == null || contractAddress.isBlank()) {
             return false;
         }
-        if ("demo-local-seed".equals(contractAddress)) {
+        if (SEED_CONTRACT_ADDRESS.equals(contractAddress)) {
             return false;
         }
         return txHash.startsWith("0x");
+    }
+
+    /**
+     * 签署重来 / 存证失败时清空整组回执字段：四字段永远一起清，避免残留旧 tx、seed marker 或旧时间。
+     * 状态与 failReason 由调用方按状态机另行设置。
+     */
+    public void clearReceipt() {
+        this.txHash = null;
+        this.blockNumber = null;
+        this.contractAddress = null;
+        this.evidenceTime = null;
     }
 }

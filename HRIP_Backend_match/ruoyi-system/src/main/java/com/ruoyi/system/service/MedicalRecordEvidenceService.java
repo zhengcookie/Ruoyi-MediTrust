@@ -15,6 +15,7 @@ import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.blockchain.BlockchainEvidenceGateway;
 import com.ruoyi.system.service.blockchain.EvidenceOnChainReceipt;
+import com.ruoyi.system.service.blockchain.EvidenceReceiptProjection;
 import com.ruoyi.system.service.blockchain.EvidenceStoreCommand;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -61,6 +62,10 @@ public class MedicalRecordEvidenceService {
 
     @Resource
     private BlockchainEvidenceGateway gateway;
+
+    /** 对外回执字段的唯一投影口（ADR-0001 缝）：seed 占位不得出现在验真响应里。 */
+    @Resource
+    private EvidenceReceiptProjection receiptProjection;
 
     @Resource
     private DoctorSignatureService signatureService;
@@ -158,10 +163,7 @@ public class MedicalRecordEvidenceService {
             ev.setStatus(MedicalRecordEvidence.STATUS_PENDING);
             ev.setFailReason(null);
             // 重新签署后旧回执（含 seed marker / 上一次失败留下的 tx）已不再属于当前签名，必须清空
-            ev.setTxHash(null);
-            ev.setBlockNumber(null);
-            ev.setContractAddress(null);
-            ev.setEvidenceTime(null);
+            ev.clearReceipt();
             ev.setOperatorId(actor.getInfoId());
             persistEvidence(ev, existing == null);
 
@@ -321,10 +323,7 @@ public class MedicalRecordEvidenceService {
             ev.setStatus(MedicalRecordEvidence.STATUS_FAILED);
             ev.setFailReason(safeMsg(e));
             // 失败不能保留上一次的回执：否则页面会继续展示旧 tx 或 seed marker 作为当前存证
-            ev.setTxHash(null);
-            ev.setBlockNumber(null);
-            ev.setContractAddress(null);
-            ev.setEvidenceTime(null);
+            ev.clearReceipt();
             ev.setOperatorId(actor.getInfoId());
             persistEvidence(ev, existing == null);
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
@@ -428,14 +427,8 @@ public class MedicalRecordEvidenceService {
         out.put("hashMatch", hashMatch);
         out.put("signatureValid", signatureValid);
         out.put("chainReceipt", chainReceipt);
-        if (ev != null) {
-            out.put("txHash", ev.getTxHash());
-            out.put("blockNumber", ev.getBlockNumber());
-            out.put("contractAddress", ev.getContractAddress());
-            out.put("evidenceTime", ev.getEvidenceTime());
-            out.put("evidenceStatus", ev.getStatus());
-            out.put("failReason", ev.getFailReason());
-        }
+        // 只有真实链上回执才能带出 tx/block/contract/time/status；seed 占位行只能显示 PENDING。
+        receiptProjection.applyVerifyProjection(out, ev);
         if (onChain != null) {
             out.put("chainEvidenceTime", onChain.getEvidenceTime());
             out.put("chainContractAddress", onChain.getContractAddress());

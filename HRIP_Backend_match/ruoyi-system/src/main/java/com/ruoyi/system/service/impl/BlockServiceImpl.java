@@ -39,6 +39,8 @@ import com.ruoyi.system.service.MedicalRecordEvidenceService;
 import com.ruoyi.system.service.MedicalRecordDiagnosisRules;
 import com.ruoyi.system.service.MedicalRecordHasher;
 import com.ruoyi.system.service.VerificationCodeService;
+import com.ruoyi.system.service.blockchain.EvidenceReceiptProjection;
+import com.ruoyi.system.service.blockchain.OnlineDemoAccessGate;
 
 import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.*;
 import org.fisco.bcos.sdk.client.Client;
@@ -50,7 +52,6 @@ import org.fisco.bcos.sdk.transaction.model.exception.ContractException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -90,10 +91,6 @@ public class BlockServiceImpl implements IBlockService {
     private static final String DICTIONARY_STATUS_ENABLED = "0";
     private static final String DICTIONARY_STATUS_DISABLED = "1";
 
-    /** 在线演示关闭自助注册/找回密码（issue #92）：只允许预置演示账号登录；默认 true 保持普通部署既有行为。 */
-    @Value("${meditrust.registration.enabled:true}")
-    private boolean registrationEnabled = true;
-
     @Resource
     private AppointmentsMapper appointmentsMapper;
     @Resource
@@ -125,6 +122,11 @@ public class BlockServiceImpl implements IBlockService {
     private MedicalRecordEvidenceService evidenceService;
     @Resource
     private MedicalRecordEvidenceMapper evidenceMapper;
+    /** 在线演示入口守门与回执投影都在 service/blockchain 缝（ADR-0001），这里只薄调用。 */
+    @Resource
+    private OnlineDemoAccessGate onlineDemoAccessGate;
+    @Resource
+    private EvidenceReceiptProjection receiptProjection;
     @Resource
     private MedicalAuditLogMapper auditLogMapper;
     @Resource
@@ -139,11 +141,9 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public JSONObject register(Info info, String code) {
         JSONObject outPut = new JSONObject();
-        if (!registrationEnabled) {
-            auditService.accessDenied("anonymous", "register", "在线演示已关闭自助注册");
-            outPut.put("code", CODE_FORBIDDEN);
-            outPut.put("msg", "演示环境已关闭自助注册，请使用提供的演示账号");
-            return outPut;
+        JSONObject denied = onlineDemoAccessGate.rejectIfDisabled(OnlineDemoAccessGate.REGISTER);
+        if (denied != null) {
+            return denied;
         }
         // 全站禁止再创建管理员：管理员由运维按 ADR-0001 发放，任何人都不可封装。
         if (info != null && info.getUserType() != null
@@ -373,10 +373,9 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public JSONObject sendCode(String email) {
         JSONObject outPut = new JSONObject();
-        if (!registrationEnabled) {
-            outPut.put("code", CODE_FORBIDDEN);
-            outPut.put("msg", "演示环境已关闭自助注册与找回密码，请使用提供的演示账号");
-            return outPut;
+        JSONObject denied = onlineDemoAccessGate.rejectIfDisabled(OnlineDemoAccessGate.SEND_CODE);
+        if (denied != null) {
+            return denied;
         }
         if (StringUtils.isBlank(email)) {
             outPut.put("code", CODE_BAD_REQUEST);
@@ -408,10 +407,9 @@ public class BlockServiceImpl implements IBlockService {
     @Transactional(rollbackFor = Exception.class)
     public JSONObject forgetPassword(String userName, BigInteger userType, String code, String password) {
         JSONObject outPut = new JSONObject();
-        if (!registrationEnabled) {
-            outPut.put("code", CODE_FORBIDDEN);
-            outPut.put("msg", "演示环境已关闭自助注册与找回密码，请使用提供的演示账号");
-            return outPut;
+        JSONObject denied = onlineDemoAccessGate.rejectIfDisabled(OnlineDemoAccessGate.FORGET_PASSWORD);
+        if (denied != null) {
+            return denied;
         }
         if (StringUtils.isBlank(userName) || StringUtils.isBlank(code) || StringUtils.isBlank(password)) {
             outPut.put("code", CODE_BAD_REQUEST);
@@ -1306,17 +1304,7 @@ public class BlockServiceImpl implements IBlockService {
                 }
             }
             MedicalRecordEvidence ev = evidenceMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
-            if (ev != null) {
-                if (ev.isRealChainReceipt()) {
-                    json.put("evidenceStatus", ev.getStatus());
-                    json.put("txHash", ev.getTxHash());
-                    json.put("blockNumber", ev.getBlockNumber());
-                    json.put("evidenceTime", ev.getEvidenceTime());
-                } else {
-                    // 本地 seed marker / 未真实上链回执：不对外伪装成链上证据
-                    json.put("evidenceStatus", MedicalRecordEvidence.STATUS_PENDING);
-                }
-            }
+            receiptProjection.applyListProjection(json, ev);
         } catch (Exception ignored) {
             // 不阻断列表
         }
@@ -2076,17 +2064,7 @@ public class BlockServiceImpl implements IBlockService {
             json.put("contentHash", row.getContentHash());
             try {
                 MedicalRecordEvidence ev = evidenceMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
-                if (ev != null) {
-                    if (ev.isRealChainReceipt()) {
-                        json.put("evidenceStatus", ev.getStatus());
-                        json.put("txHash", ev.getTxHash());
-                        json.put("blockNumber", ev.getBlockNumber());
-                        json.put("evidenceTime", ev.getEvidenceTime());
-                    } else {
-                        // 本地 seed marker / 未真实上链回执：不对外伪装成链上证据
-                        json.put("evidenceStatus", MedicalRecordEvidence.STATUS_PENDING);
-                    }
-                }
+                receiptProjection.applyListProjection(json, ev);
             } catch (Exception ignored) {
                 // 元数据视图不因证据表异常整体失败
             }

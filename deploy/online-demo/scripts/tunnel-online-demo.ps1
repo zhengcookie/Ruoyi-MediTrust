@@ -6,16 +6,18 @@ param(
     [string]$NatappExe = $env:NATAPP_EXE,
     [string]$CpolarHome = $env:CPOLAR_HOME,
     [string]$NatappConfig = $env:NATAPP_CONFIG,
-    [int]$TimeoutSeconds = 45
+    [int]$TimeoutSeconds = 45,
+    [switch]$AllowInsecureHttpLabOnly
 )
 # MediTrust online-demo tunnel (issue #92).
 # Exposes ONLY the local Nginx entry (default http://127.0.0.1:8088) through a free tunnel:
 #   cpolar Free = primary (random https://*.cpolar.top URL)
-#   natapp Free = emergency backup (random HTTP-only http://*.natappfree.cc URL;
-#                 official HTTPS requires a paid VIP_1+ tunnel)
+#   natapp Free = vendor HTTP-only (official HTTPS requires a paid VIP_1+ tunnel). It is
+#                 NOT a supported public demo entry: normal mode rejects any http:// URL.
 # Auth credentials are read from the provider's own config outside the repo (never stored here).
 # Prints the URL as issued by the provider, then verify the origin is in MEDITRUST_CORS_ALLOWED_ORIGINS.
-# natapp Free is unencrypted HTTP: use it only for fictional demo traffic, never real patient data.
+# -AllowInsecureHttpLabOnly opts into an unencrypted HTTP URL for local lab diagnostics only:
+# never use it for demo-account logins/credentials or real data; this is not a supported demo entry.
 $ErrorActionPreference = 'Stop'
 $runtime = Join-Path $PSScriptRoot '..\.runtime'
 New-Item -ItemType Directory -Force -Path $runtime | Out-Null
@@ -35,6 +37,9 @@ foreach ($name in @('cpolar','natapp')) {
 # the local entry must answer before opening a public URL
 try { $h = Invoke-WebRequest -Uri ('http://127.0.0.1:' + $EntryPort + '/') -UseBasicParsing -TimeoutSec 5; if ($h.StatusCode -ne 200) { throw ('HTTP ' + $h.StatusCode) } } catch { Fail ('local entry not reachable on 127.0.0.1:' + $EntryPort + '; run start-online-demo.ps1 first (' + $_.Exception.Message + ')') }
 Info ('local entry OK: http://127.0.0.1:' + $EntryPort + '/ (HTTP 200)')
+
+# never leave a previous run's URL looking current if this run fails
+Remove-Item -Force (Join-Path $runtime 'public-url.txt'), (Join-Path $runtime 'public-url-lab-only.txt') -ErrorAction SilentlyContinue
 
 $log = Join-Path $runtime ($Provider + '.log')
 $errLog = Join-Path $runtime ($Provider + '.err.log')
@@ -65,7 +70,7 @@ if ($Provider -eq 'cpolar') {
     # "Tunnel established at ..." line this script parses; CLI flags override config.ini.
     $proc = Start-Process -FilePath $exe -ArgumentList @('-config=' + $NatappConfig, '-log=stdout', '-loglevel=INFO') -RedirectStandardOutput $log -RedirectStandardError $errLog -WindowStyle Hidden -PassThru
     # natapp Free Web tunnels are HTTP-only (official HTTPS option is VIP_1+ paid).
-    # Do NOT assume https here: accept both schemes and print the URL as issued.
+    # Parse it so normal mode can reject it with an honest explanation below.
     $pattern = 'https?://[a-z0-9-]+\.natappfree\.cc'
 }
 Set-Content -Path (Join-Path $runtime ($Provider + '.pid')) -Value $proc.Id -Encoding ASCII
@@ -98,7 +103,14 @@ if (-not $url) {
     Fail ('no public URL found in ' + $TimeoutSeconds + 's. Last log: ' + $tail + ' (see ' + $log + ')')
 }
 Info ('public URL: ' + $url)
-if ($url.StartsWith('http://')) { Info 'WARNING: this URL is HTTP-only (no transport encryption); use it only as an emergency backup for fictional demo data.' }
+if ($url.StartsWith('http://')) {
+    if (-not $AllowInsecureHttpLabOnly) {
+        & taskkill.exe /PID $proc.Id /T /F 2>&1 | Out-Null
+        Remove-Item -Force (Join-Path $runtime ($Provider + '.pid')) -ErrorAction SilentlyContinue
+        Fail ('refusing insecure HTTP public URL ' + $url + ': HTTPS-only is required for the shared demo entry. natapp Free is HTTP-only by vendor limitation (official HTTPS is paid VIP_1+); choose an HTTPS-capable tunnel such as cpolar. Only explicit local lab diagnostics may pass -AllowInsecureHttpLabOnly; never send demo-account credentials over HTTP.')
+    }
+    Info 'LAB-ONLY INSECURE HTTP MODE: this URL has NO transport encryption and is not a supported demo login entry. Use fictional lab data for diagnostics only; do not send demo-account credentials or real data over this URL.'
+}
 
 # Probe the public entry. cpolar DNS may take a few seconds after the URL appears.
 $ok = $false
@@ -108,7 +120,13 @@ for ($i = 0; $i -lt 20; $i++) {
 }
 if (-not $ok) { Info ('WARN: public probe not 200 yet; tunnel pid ' + $proc.Id + ' is still running. Check ' + $log + ' or retry the URL shortly.') }
 else { Info ('public probe OK: ' + $url + '/ -> HTTP 200 (' + $r.Content.Length + ' bytes)') }
-Set-Content -Path (Join-Path $runtime 'public-url.txt') -Value $url -Encoding ASCII
-Info ('wrote ' + (Join-Path $runtime 'public-url.txt'))
-Info 'IMPORTANT: add this origin (scheme://host, e.g. https://<id>.cpolar.top or http://<id>.natappfree.cc) to MEDITRUST_CORS_ALLOWED_ORIGINS in the local env file, then restart backend (start-online-demo.ps1 -Force -SkipChain -SkipNginx) - see RUNBOOK.md CORS step.'
+$urlFile = if ($url.StartsWith('http://')) { Join-Path $runtime 'public-url-lab-only.txt' } else { Join-Path $runtime 'public-url.txt' }
+Set-Content -Path $urlFile -Value $url -Encoding ASCII
+Info ('wrote ' + $urlFile)
+if ($url.StartsWith('http://')) {
+    Info 'lab-only URL was NOT written to public-url.txt; do not put an HTTP origin in shared demo CORS config.'
+} else {
+    Info 'IMPORTANT: add this https origin (scheme://host) to MEDITRUST_CORS_ALLOWED_ORIGINS in the local env file, then restart backend with start-online-demo.ps1 -Force -SkipChain -SkipNginx -SkipTunnel - see RUNBOOK.md CORS step.'
+}
 Info ('stop: stop-online-demo.ps1 (also stops nginx/backend; closes the public URL)')
+exit 0

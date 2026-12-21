@@ -17,6 +17,7 @@ import com.ruoyi.system.service.MedicalAuditService;
 import com.ruoyi.system.service.MedicalRecordEvidenceService;
 import com.ruoyi.system.service.MedicalRecordHasher;
 import com.ruoyi.system.service.blockchain.EvidenceStoreCommand;
+import com.ruoyi.system.service.blockchain.EvidenceReceiptProjection;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -86,6 +87,7 @@ class T3EvidenceFlowTest {
         set("gateway", gateway);
         set("signatureService", signatureService);
         set("signMasterKey", masterKey);
+        set("receiptProjection", new EvidenceReceiptProjection());
 
         lenient().when(medicalRecordMapper.selectMedicalRecordById(anyLong()))
                 .thenAnswer(inv -> storedRecord != null && storedRecord.getId().equals(inv.getArgument(0))
@@ -227,6 +229,38 @@ class T3EvidenceFlowTest {
         assertTrue(verify.getBooleanValue("signatureValid"), "本地签名仍然有效");
         assertFalse(verify.getBooleanValue("chainReceipt"), "链上查不到就不能算有回执");
         assertFalse(verify.getBooleanValue("trusted"), "三项不全即不可信");
+    }
+
+    @Test
+    @DisplayName("S3: 验真响应不得把 seed 占位 tx/block/contract/status 当真实回执返回")
+    void verifyDoesNotExposeSeedPlaceholderReceipt() throws Exception {
+        MedicalActor doc = actor(7L);
+        when(actorResolver.current()).thenReturn(doc);
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doctor(7L));
+        storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
+        storedVersion = new MedicalRecordVersion();
+        storedVersion.setRecordId(100L);
+        storedVersion.setVersionNo(1);
+
+        assertEquals(200, svc.signRecord(100L).getIntValue("code"));
+        // 模拟 seed 行：EVIDENCED + 占位 marker，但链上从未有这笔存证
+        stored.setStatus(MedicalRecordEvidence.STATUS_EVIDENCED);
+        stored.setTxHash(MedicalRecordEvidence.SEED_TX_HASH);
+        stored.setBlockNumber("0");
+        stored.setContractAddress(MedicalRecordEvidence.SEED_CONTRACT_ADDRESS);
+        stored.setEvidenceTime(123L);
+
+        JSONObject verify = svc.verifyRecord(100L);
+        assertEquals(200, verify.getIntValue("code"), "verify: " + verify);
+        assertTrue(verify.getBooleanValue("hashMatch"));
+        assertTrue(verify.getBooleanValue("signatureValid"));
+        assertFalse(verify.getBooleanValue("chainReceipt"));
+        assertFalse(verify.getBooleanValue("trusted"));
+        assertEquals(MedicalRecordEvidence.STATUS_PENDING, verify.getString("evidenceStatus"));
+        assertFalse(verify.containsKey("txHash"), "verify 响应不能带出 seed txHash");
+        assertFalse(verify.containsKey("blockNumber"));
+        assertFalse(verify.containsKey("contractAddress"));
+        assertFalse(verify.containsKey("evidenceTime"));
     }
 
     @Test

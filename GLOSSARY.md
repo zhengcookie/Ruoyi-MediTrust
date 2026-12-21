@@ -16,6 +16,8 @@
 
 **存证状态** — `PENDING`（已落库待上链）→ `EVIDENCED`（交易成功且回执有效）或 `FAILED`（失败，附 `fail_reason`）。失败不自动重试，当前需人工重投。
 
+**真实链上回执（real on-chain receipt）** — 满足 `MedicalRecordEvidence.isRealChainReceipt()` 的回执：状态为 `EVIDENCED`、交易哈希为 `0x` 开头的非占位值，且存证合约非 seed 占位值。seed 行的本地占位 marker 不是真实回执；列表、管理员元数据与验真响应都只能把它投影为 `PENDING`，不得带出 txHash / blockNumber / contractAddress / evidenceTime 或 `EVIDENCED`。
+
 **代签（custodial signing）** — 医生私钥由平台加密保管、由平台代为签名。与"用户自持私钥"相对，法律意义上不等同于本人签署。本项目当前采用代签，见第 7.2 节。
 
 ## 业务与治理
@@ -47,6 +49,8 @@
 ## 项目与赛项
 
 **训练基线系统** — 本项目现在的定位：一套能真实跑通存证闭环的既有系统，用来训练与演示能力，**不是参赛作品本体**（见假设 A6）。
+
+**在线演示（online demo）** — 面向评委的公网试用部署：只开放 `demo_patient` / `demo_doctor` / `demo_admin` 三个虚构演示账号，关闭自助注册、验证码发送与找回密码，数据可由 seed 重置。公网入口只允许 HTTPS；natapp Free 的 HTTP-only 隧道只能作为显式启用的实验诊断，不得用于演示账号登录或发送凭证。起停见 `deploy/online-demo/RUNBOOK.md`。
 
 **GZ036** — 全国职业院校技能大赛高职组「区块链技术应用」赛项代码。本次参赛为 2027 年 1 月省赛。
 
