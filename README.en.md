@@ -32,7 +32,7 @@
 - **Minimal on-chain data** — the chain stores only `SHA-256` content hash, signature, public key and metadata. Patient text stays in the application database. See [ADR-0003](docs/adr/0003-chain-minimal-data.md).
 - **Triple verification** — `hashMatch ∧ signatureValid ∧ chainReceipt` must all hold. A tampered local database alone cannot pass.
 - **One version, one anchor** — each medical-record version is normalized by fixed field order, hashed, signed and anchored. History is traceable.
-- **Role-separated access** — doctors create/sign/anchor; patients view/verify; administrators are deliberately denied record-body access by the access policy.
+- **Role-separated access** — doctors create/sign/anchor; patients view/verify; the access policy denies administrators record-body access.
 - **Reproducible locally** — one-click launcher with a fail-fast preflight that checks ports, keys, certificates and build artifacts before starting anything.
 
 <sub>Terminology and trust boundaries: [GLOSSARY.md](GLOSSARY.md) · [medical identity baseline](docs/medical-identity-baseline.md)</sub>
@@ -113,8 +113,8 @@
 ## Tech stack
 
 <div align="center">
-  <a href="https://vuejs.org/"><img src="https://img.shields.io/badge/Vue_3.3-35495E?style=for-the-badge&logo=vuedotjs&logoColor=4FC08D" alt="Vue 3.3" /></a>
-  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript_5.0-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 5.0" /></a>
+  <a href="https://vuejs.org/"><img src="https://img.shields.io/badge/Vue_3.5-35495E?style=for-the-badge&logo=vuedotjs&logoColor=4FC08D" alt="Vue 3.5" /></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript_5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 5.9" /></a>
   <a href="https://vite.dev/"><img src="https://img.shields.io/badge/Vite_8-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 8" /></a>
   <a href="https://element-plus.org/"><img src="https://img.shields.io/badge/Element_Plus-409EFF?style=for-the-badge" alt="Element Plus" /></a>
   <a href="https://pinia.vuejs.org/"><img src="https://img.shields.io/badge/Pinia-FFD859?style=for-the-badge&logo=pinia&logoColor=black" alt="Pinia" /></a>
@@ -127,7 +127,7 @@
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | Vue 3.3 + TypeScript 5.0 + Element Plus + Vite 8 + Pinia |
+| Frontend | Vue 3.5 + TypeScript 5.9 + Element Plus + Vite 8 + Pinia |
 | Backend | Spring Boot 2.5.15 (RuoYi 3.8.7, Maven multi-module, Java 8 target) |
 | Blockchain | FISCO-BCOS Java SDK 2.9.1 + Solidity contracts (`MedicalEvidence`, `MedicalPlatform`) |
 | Storage | MySQL 8.0 (schema `meditrust`) + Redis |
@@ -142,7 +142,7 @@
 - Maven 3.x (no wrapper included)
 - Node.js `^20.19.0 || >=22.12.0` (required by Vite 8)
 - MySQL 8.0 and Redis (`127.0.0.1:6379` by default)
-- A FISCO-BCOS 2.x node (`127.0.0.1:20200`, group `1` by default)
+- A FISCO-BCOS 2.x node (`127.0.0.1:20200`, group `1` by default). The one-click preflight only warns when the node is unreachable: the backend still starts, but real on-chain evidence is unavailable.
 
 ### 1. Clone and configure
 
@@ -195,7 +195,7 @@ cd HRIP_Backend_match && mvn -pl ruoyi-admin -am package -DskipTests
 cd ..\ruoyi-web-vue3-ts && npm ci --legacy-peer-deps && npm run build:prod
 ```
 
-The launcher runs `scripts/oneclick-preflight.ps1` and fails fast if any required variable, key, certificate, port or build artifact is missing. With everything present it starts backend `8085` and frontend `5173` (`vite preview`, `/prod-api` → `8085`). Preflight checks availability and file presence only — it does not validate DB credentials or contract validity; `MediTrustStartupSelfCheck` covers startup config.
+The launcher runs `scripts/oneclick-preflight.ps1` and fails fast if any required variable, key, certificate, port or build artifact is missing; an unreachable FISCO node is a warning only. After starting the backend it polls `/captchaImage` until `8085` is ready (up to ~90s) before starting frontend `5173` (`vite preview`, `/prod-api` → `8085`), avoiding 502s from the proxy during Spring Boot warmup. Preflight checks availability and file presence only — it does not validate DB credentials or contract validity; `MediTrustStartupSelfCheck` covers startup config.
 
 ---
 

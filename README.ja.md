@@ -32,7 +32,7 @@
 - **チェーン上の最小データ** — チェーンには `SHA-256` ハッシュ、署名、公開鍵、メタデータのみを保存。患者の本文はアプリケーション DB に残ります。[ADR-0003](docs/adr/0003-chain-minimal-data.md) を参照。
 - **三重検証** — `hashMatch ∧ signatureValid ∧ chainReceipt` のすべてが成立して初めて検証成功。ローカル DB の改ざんだけでは通りません。
 - **1 バージョン 1 記録** — 各バージョンを固定フィールド順で正規化し、ハッシュ化・署名・記録。履歴を追跡できます。
-- **ロール分離** — 医師は作成/署名/記録、患者は閲覧/検証。アクセスポリシーにより管理者はカルテ本文を明示的に拒否されます。
+- **ロール分離** — 医師は作成/署名/記録、患者は閲覧/検証。アクセスポリシーにより管理者はカルテ本文を拒否されます。
 - **ローカル再現可能** — ワンクリック起動は fail-fast プリフライトで、起動前にポート、鍵、証明書、ビルド成果物を検査します。
 
 <sub>用語と信頼境界：[GLOSSARY.md](GLOSSARY.md) · [医療身分ベースライン](docs/medical-identity-baseline.md)</sub>
@@ -113,8 +113,8 @@
 ## 技術スタック
 
 <div align="center">
-  <a href="https://vuejs.org/"><img src="https://img.shields.io/badge/Vue_3.3-35495E?style=for-the-badge&logo=vuedotjs&logoColor=4FC08D" alt="Vue 3.3" /></a>
-  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript_5.0-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 5.0" /></a>
+  <a href="https://vuejs.org/"><img src="https://img.shields.io/badge/Vue_3.5-35495E?style=for-the-badge&logo=vuedotjs&logoColor=4FC08D" alt="Vue 3.5" /></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript_5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 5.9" /></a>
   <a href="https://vite.dev/"><img src="https://img.shields.io/badge/Vite_8-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 8" /></a>
   <a href="https://element-plus.org/"><img src="https://img.shields.io/badge/Element_Plus-409EFF?style=for-the-badge" alt="Element Plus" /></a>
   <a href="https://pinia.vuejs.org/"><img src="https://img.shields.io/badge/Pinia-FFD859?style=for-the-badge&logo=pinia&logoColor=black" alt="Pinia" /></a>
@@ -127,7 +127,7 @@
 
 | レイヤー | 技術 |
 | --- | --- |
-| フロントエンド | Vue 3.3 + TypeScript 5.0 + Element Plus + Vite 8 + Pinia |
+| フロントエンド | Vue 3.5 + TypeScript 5.9 + Element Plus + Vite 8 + Pinia |
 | バックエンド | Spring Boot 2.5.15（RuoYi 3.8.7、Maven マルチモジュール、Java 8 ターゲット） |
 | ブロックチェーン | FISCO-BCOS Java SDK 2.9.1 + Solidity コントラクト（`MedicalEvidence`、`MedicalPlatform`） |
 | ストレージ | MySQL 8.0（スキーマ `meditrust`）+ Redis |
@@ -142,7 +142,7 @@
 - Maven 3.x（wrapper なし）
 - Node.js `^20.19.0 || >=22.12.0`（Vite 8 に必要）
 - MySQL 8.0 と Redis（既定 `127.0.0.1:6379`）
-- FISCO-BCOS 2.x ノード（既定 `127.0.0.1:20200`、グループ `1`）
+- FISCO-BCOS 2.x ノード（既定 `127.0.0.1:20200`、グループ `1`）。ワンクリック起動のプリフライトではノード未到達は警告のみで、バックエンドは起動しますが実際のチェーン記録は利用できません。
 
 ### 1. クローンと設定
 
@@ -195,7 +195,7 @@ cd HRIP_Backend_match && mvn -pl ruoyi-admin -am package -DskipTests
 cd ..\ruoyi-web-vue3-ts && npm ci --legacy-peer-deps && npm run build:prod
 ```
 
-ランチャーは `scripts/oneclick-preflight.ps1` を実行し、必須変数・鍵・証明書・ポート・ビルド成果物のいずれかが欠けていれば fail-fast します。すべて揃っていれば backend `8085` と frontend `5173`（`vite preview`、`/prod-api` → `8085`）を起動します。プリフライトは到達性とファイル存在のみを確認し、DB パスワードやコントラクトの有効性は検証しません（起動時設定は `MediTrustStartupSelfCheck` が担当）。
+ランチャーは `scripts/oneclick-preflight.ps1` を実行し、必須変数・鍵・証明書・ポート・ビルド成果物のいずれかが欠けていれば fail-fast します。FISCO ノード未到達は警告のみです。バックエンド起動後は `/captchaImage` をポーリングして `8085` の準備完了を待ってから（最大約 90 秒）frontend `5173`（`vite preview`、`/prod-api` → `8085`）を起動し、Spring Boot の起動中にプロキシが 502 を返すのを防ぎます。プリフライトは到達性とファイル存在のみを確認し、DB パスワードやコントラクトの有効性は検証しません（起動時設定は `MediTrustStartupSelfCheck` が担当）。
 
 ---
 

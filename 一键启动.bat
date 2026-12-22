@@ -25,9 +25,9 @@ if defined JAVA_HOME if exist "%JAVA_HOME%\bin\java.exe" set "JAVA_EXE=%JAVA_HOM
 if not defined JAVA_EXE for /f "delims=" %%J in ('where java.exe 2^>nul') do if not defined JAVA_EXE set "JAVA_EXE=%%J"
 
 rem ------------------------------------------------------------------
-rem Fail-fast preflight: checks JDK, Node/npm, MySQL, Redis, FISCO node,
+rem Fail-fast preflight: checks JDK, Node/npm, MySQL, Redis, FISCO node (warn only),
 rem SDK certificates/account key, required env vars and build artifacts.
-rem Any missing item is listed and nothing is started.
+rem Any missing required item is listed and nothing is started.
 rem ------------------------------------------------------------------
 powershell -NoProfile -ExecutionPolicy Bypass -File "%PROJ%\scripts\oneclick-preflight.ps1" -RepoRoot "%PROJ%"
 if not errorlevel 1 goto PREFLIGHT_OK
