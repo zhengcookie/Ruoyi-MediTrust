@@ -97,8 +97,7 @@ class T8AuditLogTest {
         set(svc, "evidenceService", evidenceService);
         set(svc, "evidenceMapper", evidenceMapper);
         set(svc, "auditLogMapper", auditLogMapper);
-        set(svc, "client", client);
-        set(svc, "cryptoKeyPair", cryptoKeyPair);
+        ChainGatewayTestSupport.install(svc, client, cryptoKeyPair);
     }
 
     private void set(Object target, String name, Object value) throws Exception {

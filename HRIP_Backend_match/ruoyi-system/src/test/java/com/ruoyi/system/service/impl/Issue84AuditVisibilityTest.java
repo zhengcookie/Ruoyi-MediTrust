@@ -85,8 +85,7 @@ class Issue84AuditVisibilityTest {
         set(svc, "evidenceService", evidenceService);
         set(svc, "evidenceMapper", evidenceMapper);
         set(svc, "auditLogMapper", auditLogMapper);
-        set(svc, "client", client);
-        set(svc, "cryptoKeyPair", cryptoKeyPair);
+        ChainGatewayTestSupport.install(svc, client, cryptoKeyPair);
     }
 
     private static void set(Object target, String field, Object value) throws Exception {

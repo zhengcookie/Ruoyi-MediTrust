@@ -97,8 +97,7 @@ class T1AccessControlTest {
         set("versionMapper", versionMapper);
         set("onlineDemoAccessGate", new OnlineDemoAccessGate(auditService, true));
         set("receiptProjection", new EvidenceReceiptProjection());
-        set("client", client);
-        set("cryptoKeyPair", cryptoKeyPair);
+        ChainGatewayTestSupport.install(svc, client, cryptoKeyPair);
 securityUtils = Mockito.mockStatic(SecurityUtils.class);
     }
 

@@ -100,8 +100,7 @@ class T7RecordMetadataTest {
         set("evidenceMapper", evidenceMapper);
         set("onlineDemoAccessGate", new OnlineDemoAccessGate(auditService, true));
         set("receiptProjection", new EvidenceReceiptProjection());
-        set("client", client);
-        set("cryptoKeyPair", cryptoKeyPair);
+        ChainGatewayTestSupport.install(svc, client, cryptoKeyPair);
 }
 
     private void set(String name, Object value) throws Exception {

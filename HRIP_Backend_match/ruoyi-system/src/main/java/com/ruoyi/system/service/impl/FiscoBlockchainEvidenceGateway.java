@@ -4,16 +4,19 @@ import com.ruoyi.system.contract.MedicalEvidence;
 import com.ruoyi.system.service.blockchain.BlockchainEvidenceGateway;
 import com.ruoyi.system.service.blockchain.EvidenceOnChainReceipt;
 import com.ruoyi.system.service.blockchain.EvidenceStoreCommand;
+import org.fisco.bcos.sdk.BcosSDK;
 import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.Tuple8;
 import org.fisco.bcos.sdk.client.Client;
 import org.fisco.bcos.sdk.client.protocol.response.BcosBlock;
 import org.fisco.bcos.sdk.client.protocol.response.BcosTransactionReceipt;
+import org.fisco.bcos.sdk.config.ConfigOption;
+import org.fisco.bcos.sdk.config.exceptions.ConfigException;
+import org.fisco.bcos.sdk.config.model.ConfigProperty;
 import org.fisco.bcos.sdk.crypto.hash.Keccak256;
 import org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair;
 import org.fisco.bcos.sdk.model.TransactionReceipt;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.math.BigInteger;
@@ -32,13 +35,14 @@ import java.util.Optional;
 @Service
 public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway {
 
-    @Autowired
-    @Lazy
-    private Client client;
+    @Autowired(required = false)
+    private ConfigProperty configProperty;
 
-    @Autowired
-    @Lazy
-    private CryptoKeyPair cryptoKeyPair;
+    @Autowired(required = false)
+    private ConfigOption configOption;
+
+    @Value("${fisco.groupId:1}")
+    private Integer groupId = 1;
 
     @Value("${fisco.contractAddress.evidence:}")
     private String evidenceContractAddress;
@@ -52,6 +56,10 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
 
     /** 找回结果缓存上限（按 recordId+versionNo+contentHash 作键，LRU 淘汰） */
     static final int TX_CACHE_MAX_ENTRIES = 512;
+
+    /** FISCO SDK 的 Client/CryptoKeyPair 只在真正访问链时创建，避免节点离线时启动/验真受 Spring bean 创建失败阻断。 */
+    private volatile Client client;
+    private volatile CryptoKeyPair cryptoKeyPair;
 
     /** 找回的原始交易位置（不可变）；Optional.empty() 表示该范围内未找到 */
     private static final class TxLocation {
@@ -72,6 +80,28 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
                 }
             });
 
+    private synchronized void ensureChainClient() throws ConfigException {
+        if (client != null && cryptoKeyPair != null) {
+            return;
+        }
+        ConfigOption option = configOption;
+        if (option == null) {
+            if (configProperty == null) {
+                throw new IllegalStateException("FISCO 配置缺失：无法创建链上 Client");
+            }
+            option = new ConfigOption(configProperty);
+        }
+        Client created = new BcosSDK(option).getClient(groupId == null ? 1 : groupId);
+        this.cryptoKeyPair = created.getCryptoSuite().getCryptoKeyPair();
+        this.client = created;
+    }
+
+    /** 供链探活与区块元信息使用：成功后返回已建连的 Client，失败则抛出连接异常由调用方降级。 */
+    public Client requireChainClient() throws ConfigException {
+        ensureChainClient();
+        return client;
+    }
+
     @Override
     public EvidenceOnChainReceipt storeEvidence(EvidenceStoreCommand command) throws Exception {
         try {
@@ -83,6 +113,7 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
 
     private EvidenceOnChainReceipt doStoreEvidence(EvidenceStoreCommand command) throws Exception {
         String addr = requireAddress();
+        ensureChainClient();
         MedicalEvidence contract = MedicalEvidence.load(addr, client, cryptoKeyPair);
         TransactionReceipt receipt = contract.storeEvidence(
                 BigInteger.valueOf(command.getRecordId()),
@@ -137,6 +168,7 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
 
     private EvidenceOnChainReceipt doQueryEvidence(Long recordId, Integer versionNo, String contentHash) throws Exception {
         String addr = requireAddress();
+        ensureChainClient();
         MedicalEvidence contract = MedicalEvidence.load(addr, client, cryptoKeyPair);
         Tuple8<BigInteger, BigInteger, String, String, String, String, BigInteger, Boolean> t =
                 contract.getEvidence(BigInteger.valueOf(recordId), BigInteger.valueOf(versionNo == null ? 1 : versionNo), nvl(contentHash));
@@ -175,6 +207,7 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
                 }
                 return;
             }
+            ensureChainClient();
             byte[] id = pad32(BigInteger.valueOf(recordId));
             byte[] ver = pad32(BigInteger.valueOf(versionNo));
             byte[] hashBytes = contentHash.getBytes(StandardCharsets.UTF_8);
@@ -272,6 +305,7 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
     private Long resolveBlockTimestamp(String blockNumber) {
         try {
             if (blockNumber == null) return Instant.now().getEpochSecond();
+            ensureChainClient();
             BigInteger bn = blockNumber.startsWith("0x") ? new BigInteger(blockNumber.substring(2), 16) : new BigInteger(blockNumber);
             BcosBlock block = client.getBlockByNumber(bn, false);
             if (block != null && block.getBlock() != null && block.getBlock().getTimestamp() != null) {

@@ -47,13 +47,10 @@ import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.*;
 import org.fisco.bcos.sdk.client.Client;
 import org.fisco.bcos.sdk.client.protocol.response.BcosBlock;
 import org.fisco.bcos.sdk.client.protocol.response.TotalTransactionCount;
-import org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair;
 import org.fisco.bcos.sdk.model.TransactionReceipt;
 import org.fisco.bcos.sdk.transaction.model.exception.ContractException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -132,13 +129,11 @@ public class BlockServiceImpl implements IBlockService {
     private MedicalAuditLogMapper auditLogMapper;
     @Resource
     private SysDictDataMapper dictDataMapper;
+    @Resource
+    private FiscoBlockchainEvidenceGateway fiscoBlockchainEvidenceGateway;
 
-    @Autowired
-    @Lazy
-    private Client client;
-    @Autowired
-    @Lazy
-    private CryptoKeyPair cryptoKeyPair;
+    // 链上 Client/CryptoKeyPair 由 FiscoBlockchainEvidenceGateway 懒创建，
+    // 不再在 Spring 容器中注册会触发 BcosSDK 建连的 Client bean。
     @Override
     public JSONObject register(Info info, String code) {
         JSONObject outPut = new JSONObject();
@@ -2319,7 +2314,7 @@ public class BlockServiceImpl implements IBlockService {
 
         boolean available;
         try {
-            client.getBlockNumber();
+            fiscoBlockchainEvidenceGateway.requireChainClient().getBlockNumber();
             available = true;
         } catch (Exception e) {
             available = false;
@@ -2391,8 +2386,9 @@ public class BlockServiceImpl implements IBlockService {
     public Map<String, Object> getBlockchainInfo() {
         Map<String, Object> response = new HashMap<>();
         try {
-            BigInteger latestBlockNumber = client.getBlockNumber().getBlockNumber();
-            BcosBlock block = client.getBlockByNumber(latestBlockNumber, true);
+            Client chainClient = fiscoBlockchainEvidenceGateway.requireChainClient();
+            BigInteger latestBlockNumber = chainClient.getBlockNumber().getBlockNumber();
+            BcosBlock block = chainClient.getBlockByNumber(latestBlockNumber, true);
             List<BcosBlock.TransactionResult> transactions = block.getBlock().getTransactions();
             if (transactions != null && !transactions.isEmpty()) {
                 BcosBlock.TransactionResult transactionResult = transactions.get(transactions.size() - 1);
@@ -2401,7 +2397,7 @@ public class BlockServiceImpl implements IBlockService {
                     log.debug("latest tx: {}", ((BcosBlock.TransactionObject) transactionResult).getHash());
                 }
             }
-            TotalTransactionCount totalTransactionCount = client.getTotalTransactionCount();
+            TotalTransactionCount totalTransactionCount = chainClient.getTotalTransactionCount();
             String hexString = totalTransactionCount.getTotalTransactionCount().getTxSum();
             hexString = hexString.startsWith("0x") ? hexString.substring(2) : hexString;
             response.put("blockNumber", latestBlockNumber);

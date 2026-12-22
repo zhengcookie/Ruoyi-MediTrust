@@ -82,8 +82,7 @@ class T5HospitalMaintenanceTest {
         set("departmentMapper", departmentMapper);
         set("authorizationMapper", authorizationMapper);
         set("versionMapper", versionMapper);
-        set("client", client);
-        set("cryptoKeyPair", cryptoKeyPair);
+        ChainGatewayTestSupport.install(svc, client, cryptoKeyPair);
 }
 
     private void set(String name, Object value) throws Exception {

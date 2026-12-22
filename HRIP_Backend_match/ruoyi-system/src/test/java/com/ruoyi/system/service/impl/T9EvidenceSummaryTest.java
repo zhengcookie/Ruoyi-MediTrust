@@ -91,8 +91,7 @@ class T9EvidenceSummaryTest {
         set("evidenceService", evidenceService);
         set("evidenceMapper", evidenceMapper);
         set("auditLogMapper", auditLogMapper);
-        set("client", client);
-        set("cryptoKeyPair", cryptoKeyPair);
+        ChainGatewayTestSupport.install(svc, client, cryptoKeyPair);
 }
 
     private void set(String name, Object value) throws Exception {

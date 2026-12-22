@@ -24,7 +24,9 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -48,13 +50,16 @@ class FiscoBlockchainEvidenceGatewayTest {
     private static final String HASH = "hash-1";
 
     private Client client;
+    private org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair cryptoKeyPair;
     private FiscoBlockchainEvidenceGateway gateway;
 
     @BeforeEach
     void setUp() throws Exception {
         client = mock(Client.class);
+        cryptoKeyPair = mock(org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair.class);
         gateway = new FiscoBlockchainEvidenceGateway();
         set("client", client);
+        set("cryptoKeyPair", cryptoKeyPair);
         set("evidenceContractAddress", CONTRACT);
         set("txRecoveryMaxBlocks", 5L);
     }
@@ -241,5 +246,19 @@ class FiscoBlockchainEvidenceGatewayTest {
         f.setAccessible(true);
         long v = f.getLong(fresh);
         assertTrue(v > 0, "default window must be positive");
+    }
+
+    @Test
+    @DisplayName("链上客户端缺失时抛出普通配置异常，不再冒出 Spring 的 BeanCreationException")
+    void missingClientFailsAsOrdinaryException() {
+        // Client 已不在 Spring 容器里注册，节点离线时这里必须是网关自己的失败，
+        // 否则验真接口会把 "Error creating bean with name 'client'" 原样回给前端。
+        FiscoBlockchainEvidenceGateway bare = new FiscoBlockchainEvidenceGateway();
+
+        Exception ex = assertThrows(Exception.class, bare::requireChainClient);
+
+        assertFalse(ex instanceof org.springframework.beans.factory.BeanCreationException,
+                "链不可用不能表现为 Spring 装配失败: " + ex);
+        assertTrue(ex.getMessage().contains("FISCO 配置缺失"), "实际: " + ex.getMessage());
     }
 }
