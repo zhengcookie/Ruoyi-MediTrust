@@ -496,6 +496,115 @@ class T3EvidenceFlowTest {
         verify(versionMapper, never()).updateContentHashAndSignature(anyLong(), anyInt(), anyString(), anyString());
         verify(medicalRecordMapper, never()).updateStatus(anyLong(), anyString(), anyInt(), any(), anyString());
     }
+
+    @Test
+    @DisplayName("S3: master key 不匹配时拒绝签署且不覆盖医生已有私钥密文")
+    void wrongMasterKeyFailsWithoutOverwritingDoctorKey() throws Exception {
+        MedicalActor doc = actor(7L);
+        when(actorResolver.current()).thenReturn(doc);
+        MedicalUserProfile profile = doctor(7L);
+        String originalPub = profile.getSignPubKey();
+        String originalCipher = profile.getSignPrivKeyCipher();
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(profile);
+        storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
+        storedVersion = new MedicalRecordVersion();
+        storedVersion.setRecordId(100L);
+        storedVersion.setVersionNo(1);
+        // 运维临时给了另一把 master key
+        set("signMasterKey", "ffffffffffffffffffffffffffffffff");
+
+        JSONObject sign = svc.signRecord(100L);
+        assertEquals(400, sign.getIntValue("code"), "sign: " + sign);
+        assertTrue(String.valueOf(sign.getString("msg")).contains("已保留原密钥"), sign.getString("msg"));
+        assertEquals(originalPub, profile.getSignPubKey(), "已有公钥不能被覆盖");
+        assertEquals(originalCipher, profile.getSignPrivKeyCipher(), "已有私钥密文不能被覆盖");
+        verify(profileMapper, never()).updateProfile(any());
+        assertEquals(MedicalRecord.STATUS_COMPLETED, storedRecord.getStatus(), "签名失败不能推进状态");
+        verify(versionMapper, never()).updateContentHashAndSignature(anyLong(), anyInt(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("S3: 医生密钥对不完整（只有一半）时拒绝签署，不自动补全/覆盖")
+    void incompleteDoctorKeyFailsWithoutOverwriting() throws Exception {
+        MedicalActor doc = actor(7L);
+        when(actorResolver.current()).thenReturn(doc);
+        MedicalUserProfile profile = doctor(7L);
+        profile.setSignPrivKeyCipher(null);
+        String originalPub = profile.getSignPubKey();
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(profile);
+        storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
+        storedVersion = new MedicalRecordVersion();
+        storedVersion.setRecordId(100L);
+        storedVersion.setVersionNo(1);
+
+        JSONObject sign = svc.signRecord(100L);
+        assertEquals(400, sign.getIntValue("code"), "sign: " + sign);
+        assertEquals(originalPub, profile.getSignPubKey());
+        assertNull(profile.getSignPrivKeyCipher());
+        verify(profileMapper, never()).updateProfile(any());
+    }
+
+    @Test
+    @DisplayName("S3: 从未生成过密钥的医生档案（两字段都空）首次签署时生成并落库")
+    void freshDoctorWithoutKeyGetsKeyOnFirstSign() throws Exception {
+        MedicalActor doc = actor(7L);
+        when(actorResolver.current()).thenReturn(doc);
+        MedicalUserProfile profile = doctor(7L);
+        profile.setSignPubKey(null);
+        profile.setSignPrivKeyCipher(null);
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(profile);
+        storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
+        storedVersion = new MedicalRecordVersion();
+        storedVersion.setRecordId(100L);
+        storedVersion.setVersionNo(1);
+
+        JSONObject sign = svc.signRecord(100L);
+        assertEquals(200, sign.getIntValue("code"), "sign: " + sign);
+        assertNotNull(profile.getSignPubKey());
+        assertNotNull(profile.getSignPrivKeyCipher());
+        verify(profileMapper).updateProfile(profile);
+        assertTrue(signatureService.verify(sign.getString("contentHash"), sign.getString("signature"), profile.getSignPubKey()));
+    }
+
+    @Test
+    @DisplayName("S3: 链上已有存证但回扫窗口内找不到原始交易时明确失败，不写入无 txHash 的 EVIDENCED")
+    void chainHitWithoutOriginalTxFailsExplicitly() throws Exception {
+        MedicalActor doc = actor(7L);
+        when(actorResolver.current()).thenReturn(doc);
+        lenient().when(profileMapper.selectByInfoId(7L)).thenReturn(doctor(7L));
+        storedRecord = record(100L, 3L, 7L, MedicalRecord.STATUS_COMPLETED);
+        storedVersion = new MedicalRecordVersion();
+        storedVersion.setRecordId(100L);
+        storedVersion.setVersionNo(1);
+        JSONObject sign = svc.signRecord(100L);
+        assertEquals(200, sign.getIntValue("code"));
+        String hash = sign.getString("contentHash");
+
+        // 链上有该内容，但网关没能找回原始 tx（回扫窗口内没有事件）
+        com.ruoyi.system.service.blockchain.EvidenceOnChainReceipt found =
+                new com.ruoyi.system.service.blockchain.EvidenceOnChainReceipt();
+        found.setStatus("EVIDENCED");
+        found.setContentHash(hash);
+        found.setContractAddress("0xfake-evidence");
+        FakeBlockchainEvidenceGateway noTxGateway = new FakeBlockchainEvidenceGateway() {
+            @Override
+            public com.ruoyi.system.service.blockchain.EvidenceOnChainReceipt queryEvidenceWithTx(
+                    Long recordId, Integer versionNo, String contentHash) {
+                return found;
+            }
+        };
+        set("gateway", noTxGateway);
+        storedRecord.setStatus(MedicalRecord.STATUS_SIGNED);
+        stored.setStatus(MedicalRecordEvidence.STATUS_PENDING);
+        stored.setTxHash(null);
+
+        JSONObject ev = svc.evidenceRecord(100L);
+        assertEquals(400, ev.getIntValue("code"), "must not pretend a receipt: " + ev);
+        assertTrue(String.valueOf(ev.getString("msg")).contains("找回原始交易"), ev.getString("msg"));
+        assertEquals(MedicalRecordEvidence.STATUS_PENDING, stored.getStatus());
+        assertNull(stored.getTxHash());
+        assertEquals(0, noTxGateway.storeCalls(), "不能靠重发交易冒充原始回执");
+    }
     private MedicalActor actor(long infoId) throws Exception {
         return MedicalActor.of(doctor(infoId));
     }

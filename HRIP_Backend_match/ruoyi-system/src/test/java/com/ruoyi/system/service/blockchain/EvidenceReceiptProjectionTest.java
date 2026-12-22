@@ -93,4 +93,33 @@ class EvidenceReceiptProjectionTest {
         assertFalse(out.containsKey("contractAddress"));
         assertFalse(out.containsKey("evidenceTime"));
     }
+
+    @Test
+    void failedEvidenceListProjectionKeepsFailureButNoReceipt() {
+        MedicalRecordEvidence ev = new MedicalRecordEvidence();
+        ev.setStatus(MedicalRecordEvidence.STATUS_FAILED);
+        ev.setFailReason("chain timeout");
+        ev.setTxHash("0xabc123");
+        ev.setBlockNumber("16");
+        ev.setContractAddress("0xe235");
+        ev.setEvidenceTime(1710000000L);
+        JSONObject out = new JSONObject();
+        projection.applyListProjection(out, ev);
+        assertEquals(MedicalRecordEvidence.STATUS_FAILED, out.getString("evidenceStatus"));
+        assertEquals("chain timeout", out.getString("failReason"));
+        assertFalse(out.containsKey("txHash"));
+        assertFalse(out.containsKey("blockNumber"));
+        assertFalse(out.containsKey("contractAddress"));
+        assertFalse(out.containsKey("evidenceTime"));
+    }
+
+    @Test
+    void failedEvidenceListProjectionWithoutReasonStillReportsFailed() {
+        MedicalRecordEvidence ev = new MedicalRecordEvidence();
+        ev.setStatus(MedicalRecordEvidence.STATUS_FAILED);
+        JSONObject out = new JSONObject();
+        projection.applyListProjection(out, ev);
+        assertEquals(MedicalRecordEvidence.STATUS_FAILED, out.getString("evidenceStatus"));
+        assertFalse(out.containsKey("txHash"));
+    }
 }

@@ -135,8 +135,9 @@ INSERT INTO med_department (id, hospital_id, department_name, department_code, s
 VALUES (@demo_department_id, @demo_hospital_id, '全科医学科', 'DEMO-DEPT-001', '0', 1, 'demo-seed', NOW(), '', NOW());
 
 -- appointment
-INSERT INTO appointments (id, patient_name, department, appointment_time, doctor_name, registration_fee, hospital_name, patient_id, doctor_id, patient_sys_user_id, doctor_sys_user_id, hospital_id, department_id, status, create_by, update_by, update_time)
-VALUES (@demo_appointment_id, '演示患者甲', '全科医学科', DATE_ADD(NOW(), INTERVAL 1 DAY), '演示医生乙', 20.00, '演示总医院', @demo_patient_info_id, @demo_doctor_info_id, @demo_patient_sys_id, @demo_doctor_sys_id, @demo_hospital_id, @demo_department_id, 'COMPLETED', 'demo-seed', 'demo-seed', NOW());
+-- 列清单对齐权威 schema（appointments 没有 appointment_time / registration_fee；patient / doctor 是 NOT NULL 且无默认值）
+INSERT INTO appointments (id, patient_name, patient, doctor_name, doctor, hospital_name, department, patient_id, doctor_id, patient_sys_user_id, doctor_sys_user_id, hospital_id, department_id, status, create_by, update_by, update_time)
+VALUES (@demo_appointment_id, '演示患者甲', '演示患者甲', '演示医生乙', '演示医生乙', '演示总医院', '全科医学科', @demo_patient_info_id, @demo_doctor_info_id, @demo_patient_sys_id, @demo_doctor_sys_id, @demo_hospital_id, @demo_department_id, 'COMPLETED', 'demo-seed', 'demo-seed', NOW());
 
 -- medical record: COMPLETED v1 (legacy v1 canonical, hash already computed) so it can be signed/evidenced again.
 INSERT INTO medical_record (id, patient_id, doctor_id, patient_sys_user_id, doctor_sys_user_id, hospital_id, department_id, appointment_id, patient_name, doctor_name, hospital_name, department, registration_info, past_medical_history, current_medical_history, status, version_no, content_hash, create_by, update_by, created_at, update_time)

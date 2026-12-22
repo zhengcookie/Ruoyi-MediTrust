@@ -267,9 +267,18 @@ public class MedicalRecordEvidenceService {
 
         // 本地没有但链上有（例如本地库被回滚/重建）：以链为准，补写本地记录，不重复上链
         try {
-            EvidenceOnChainReceipt onChain = gateway.queryEvidence(recordId, versionNo, hash);
+            // 恢复路径：只有这里需要找回原始交易回执，所以用 queryEvidenceWithTx（验真走 queryEvidence，不扫区块）
+            EvidenceOnChainReceipt onChain = gateway.queryEvidenceWithTx(recordId, versionNo, hash);
             if (onChain != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(onChain.getStatus())
-                    && !isEmpty(onChain.getTxHash()) && !isEmpty(onChain.getBlockNumber())) {
+                    && (isEmpty(onChain.getTxHash()) || isEmpty(onChain.getBlockNumber()))) {
+                // 链上确有这笔存证，但没能在回扫窗口内定位原始交易：不能退而写一条没有 txHash 的 EVIDENCED，
+                // 也不能用 storeEvidence 的幂等交易回执冒充原始存证回执；明确失败，留给运维调大回扫窗口后重试。
+                auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
+                out.put("code", CODE_BAD_REQUEST);
+                out.put("msg", "链上已存在该版本存证，但未能在回扫窗口内找回原始交易回执，未写入本地回执（可调大 fisco.tx-recovery.max-blocks 后重试）");
+                return out;
+            }
+            if (onChain != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(onChain.getStatus())) {
                 MedicalRecordEvidence ev = existing != null ? existing : new MedicalRecordEvidence();
                 // 链是权威：重置后本地可能用新密钥重新签了名，但链上仍是同一哈希的原始签名与回执。
                 // 采纳链上签名/公钥，才能让本地验真与真实回执一致，而不是把旧 marker 当回执。
@@ -460,17 +469,26 @@ public class MedicalRecordEvidenceService {
     }
 
     private void ensureDoctorKey(MedicalUserProfile doctorProfile, String masterKey) throws Exception {
-        if (!isEmpty(doctorProfile.getSignPubKey()) && !isEmpty(doctorProfile.getSignPrivKeyCipher())) {
-            // 密钥已存在：校验能否被当前 master key 解密；若是旧环境遗留密钥（如 seed 用旧 master key 加密），
-            // 则在本地轮换新 master key 时重新生成，避免签名阶段因密钥无法解密而阻塞演示。
+        boolean hasPub = !isEmpty(doctorProfile.getSignPubKey());
+        boolean hasPriv = !isEmpty(doctorProfile.getSignPrivKeyCipher());
+        if (hasPub || hasPriv) {
+            // 密钥已存在：任何情况下都不在这里重新生成/覆盖。运维临时给错 master key 时若自动换钥，
+            // 恢复正确的 master key 后旧私钥也再也找不回来（见 docs/key-management-runbook.md）。
+            if (!hasPub || !hasPriv) {
+                throw new IllegalStateException("医生签名密钥对不完整（缺少公钥或私钥密文），已拒绝自动覆盖；"
+                        + "请从备份恢复或走显式密钥轮换流程，sysUserId=" + doctorProfile.getSysUserId());
+            }
             try {
                 signatureService.decryptPrivateKey(doctorProfile.getSignPrivKeyCipher(), masterKey);
                 return;
             } catch (Exception ex) {
                 org.slf4j.LoggerFactory.getLogger(MedicalRecordEvidenceService.class)
-                        .warn("医生签名密钥无法用当前 master key 解密，将重新生成本地签名密钥: sysUserId={}", doctorProfile.getSysUserId());
+                        .warn("医生签名密钥无法用当前 master key 解密，拒绝自动覆盖已有密钥: sysUserId={}", doctorProfile.getSysUserId());
+                throw new IllegalStateException("医生签名私钥无法用当前 master key 解密；已保留原密钥不做覆盖。"
+                        + "请确认/恢复 " + DoctorSignatureService.MASTER_KEY_ENV + "，或按 docs/key-management-runbook.md 走显式轮换流程", ex);
             }
         }
+        // 仅「从未生成过密钥」的医生档案（如重置后的种子医生）在首次签署时生成；替换已有密钥只能是显式维护动作。
         DoctorSignatureService.KeyMaterial km = signatureService.generateKeyMaterial(masterKey);
         doctorProfile.setSignPubKey(km.getPublicKeyBase64());
         doctorProfile.setSignPrivKeyCipher(km.getPrivateKeyCipher());

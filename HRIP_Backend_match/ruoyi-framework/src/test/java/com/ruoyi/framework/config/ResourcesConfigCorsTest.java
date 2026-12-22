@@ -68,4 +68,16 @@ class ResourcesConfigCorsTest {
         assertTrue(patterns.contains("http://127.0.0.1:8088"));
         assertTrue(patterns.contains("http://localhost:8088"));
     }
+
+    @Test
+    @DisplayName("Wildcard CORS entries are rejected at startup when credentials are enabled")
+    void wildcardCorsEntryIsRejected() {
+        for (String bad : new String[] { "*", "http://127.0.0.1:8088,*", "https://*.example.com" }) {
+            ResourcesConfig config = new ResourcesConfig();
+            config.setAllowedOrigins(bad);
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, config::buildCorsConfiguration,
+                    "wildcard entry must not be silently accepted: " + bad);
+            assertTrue(ex.getMessage().contains("wildcard"), ex.getMessage());
+        }
+    }
 }

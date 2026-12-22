@@ -31,19 +31,16 @@ if (-not $Yes) {
     $ans = Read-Host 'Type RESET to continue'
     if ($ans -ne 'RESET') { Info 'aborted'; exit 1 }
 }
-# Use a tiny temporary .bat so %DB_PASSWORD% is expanded AFTER the env file has been called
-# (variables in one cmd line would be expanded before 'call env' runs). The bat lives in .runtime and is deleted after use.
-$runtime = Join-Path $PSScriptRoot '..\.runtime'
-New-Item -ItemType Directory -Force -Path $runtime | Out-Null
-$bat = Join-Path $runtime 'reset-online-demo.tmp.bat'
-$lines = @(
-    '@echo off',
-    ('call "' + $EnvFile + '"'),
-    'set "MYSQL_PWD=%DB_PASSWORD%"',
-    ('"' + $mysqlExe + '" --host=' + $dbHost + ' --port=' + $dbPort + ' --user=%DB_USERNAME% --default-character-set=utf8mb4 --database=' + $dbName + ' --table < "' + $SeedSql + '"'),
-    'set "MYSQL_PWD="'
-)
-Set-Content -LiteralPath $bat -Value $lines -Encoding ASCII
-try { & cmd.exe /c ('"' + $bat + '"') } finally { Remove-Item -Force $bat -ErrorAction SilentlyContinue }
-if ($LASTEXITCODE -ne 0) { Fail ('seed SQL failed with exit code ' + $LASTEXITCODE) }
+# The env file is cmd-style `set "K=V"` text (default name `.env`), which cmd.exe `call` cannot
+# execute. Run mysql.exe directly with the parsed values; the password is passed only in the
+# child process environment (MYSQL_PWD), never on the command line or in a temp batch file.
+$prevPwd = [Environment]::GetEnvironmentVariable('MYSQL_PWD', 'Process')
+[Environment]::SetEnvironmentVariable('MYSQL_PWD', $envMap['DB_PASSWORD'], 'Process')
+try {
+    $mysqlArgs = @('--host=' + $dbHost, '--port=' + $dbPort, '--user=' + $envMap['DB_USERNAME'], '--default-character-set=utf8mb4', '--database=' + $dbName, '--table')
+    $p = Start-Process -FilePath $mysqlExe -ArgumentList $mysqlArgs -RedirectStandardInput $SeedSql -NoNewWindow -Wait -PassThru
+} finally {
+    [Environment]::SetEnvironmentVariable('MYSQL_PWD', $prevPwd, 'Process')
+}
+if ($p.ExitCode -ne 0) { Fail ('seed SQL failed with exit code ' + $p.ExitCode) }
 Info 'seed reset done. Demo accounts: demo_patient / demo_doctor / demo_admin (passwords per RUNBOOK); record 900001 is back to COMPLETED with local marker evidence (shown as PENDING, never as real).'

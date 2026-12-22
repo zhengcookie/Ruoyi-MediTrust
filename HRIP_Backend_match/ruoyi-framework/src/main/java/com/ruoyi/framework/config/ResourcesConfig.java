@@ -83,6 +83,8 @@ public class ResourcesConfig implements WebMvcConfigurer
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowCredentials(true);
         // 设置访问源地址（显式来源，不使用通配符；凭证开启时 "*" 不安全）
+        // 启动即拒绝任何含 "*" 的条目：addAllowedOriginPattern 会接受 "*" 并在带凭证时回显任意 Origin，
+        // 等于悄悄恢复本配置要移除的无限制跨域策略。
         String origins = allowedOrigins == null || allowedOrigins.trim().isEmpty()
                 ? DEFAULT_ALLOWED_ORIGINS : allowedOrigins;
         for (String origin : origins.split(","))
@@ -90,6 +92,11 @@ public class ResourcesConfig implements WebMvcConfigurer
             String trimmed = origin.trim();
             if (!trimmed.isEmpty())
             {
+                if (trimmed.contains("*"))
+                {
+                    throw new IllegalArgumentException(
+                            "meditrust.cors.allowed-origins must list explicit origins; wildcard entries are not allowed when credentials are enabled: " + trimmed);
+                }
                 config.addAllowedOriginPattern(trimmed);
             }
         }

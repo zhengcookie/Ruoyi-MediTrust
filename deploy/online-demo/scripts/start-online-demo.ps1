@@ -79,17 +79,32 @@ if (-not $SkipBackend) {
             else { Fail ('backend already running (pid ' + $oldPid + '); use stop-online-demo.ps1 or -Force') }
         }
     }
+    $javaExe = (Get-Command java -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if (-not $javaExe) { Fail 'java not found on PATH; install JDK 11+ and ensure java.exe is on PATH' }
     $log = Join-Path $runtime 'backend.log'
-    $cmdLine = '/c call "' + $EnvFile + '" && java -jar "' + $BackendJar + '" > "' + $log + '" 2>&1'
-    $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList $cmdLine -WindowStyle Hidden -PassThru
+    $errLog = Join-Path $runtime 'backend.err.log'
+    # The env file is a cmd-style `set "K=V"` file (default name `.env`), which cmd.exe `call`
+    # cannot execute. Pass the parsed values straight to the java child's environment instead;
+    # values are only set in this process for the duration of Start-Process and then restored,
+    # so secrets never reach argv, a temp batch file, or the log.
+    $prevEnv = @{}
+    foreach ($k in $envMap.Keys) {
+        $prevEnv[$k] = [Environment]::GetEnvironmentVariable($k, 'Process')
+        [Environment]::SetEnvironmentVariable($k, $envMap[$k], 'Process')
+    }
+    try {
+        $proc = Start-Process -FilePath $javaExe.Source -ArgumentList ('-jar "' + $BackendJar + '"') -WorkingDirectory $repoRoot -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError $errLog -PassThru
+    } finally {
+        foreach ($k in $envMap.Keys) { [Environment]::SetEnvironmentVariable($k, $prevEnv[$k], 'Process') }
+    }
     Set-Content -Path $pidFile -Value $proc.Id -Encoding ASCII
-    Info ('backend starting (cmd pid ' + $proc.Id + ', port ' + $serverPort + ', log ' + $log + ')')
+    Info ('backend starting (java pid ' + $proc.Id + ', port ' + $serverPort + ', log ' + $log + ', stderr ' + $errLog + ')')
     $up = $false
     for ($i = 0; $i -lt 60; $i++) {
         Start-Sleep -Seconds 1
         try { $h = Invoke-WebRequest -Uri ('http://127.0.0.1:' + $serverPort + '/health') -UseBasicParsing -TimeoutSec 2; if ($h.StatusCode -eq 200) { $up = $true; break } } catch { }
     }
-    if (-not $up) { Fail ('backend health check failed after 60s; inspect ' + $log + ' (startup self-check lists missing env vars)') }
+    if (-not $up) { Fail ('backend health check failed after 60s; inspect ' + $log + ' and ' + $errLog + ' (startup self-check lists missing env vars)') }
     Info ('backend healthy on 127.0.0.1:' + $serverPort)
 }
 

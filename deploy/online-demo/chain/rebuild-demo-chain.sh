@@ -12,16 +12,16 @@ set -euo pipefail
 #   bash deploy/online-demo/chain/rebuild-demo-chain.sh
 # Optional env:
 #   DEMO_DIR     default: $HOME/meditrust-demo-chain
-#   FISCO_BIN    default: /home/zheng/fisco/fisco-bcos
-#   BUILD_CHAIN  default: /home/zheng/fisco/build_chain.sh
+#   FISCO_BIN    default: $HOME/fisco-dl/fisco-bcos
+#   BUILD_CHAIN  default: $HOME/fisco-dl/build_chain.sh
 #   P2P_PORT     default: 30310  (avoids conflict with existing node on 30300)
 #   CHANNEL_PORT default: 20210
 #   RPC_PORT     default: 8555
 #   FORCE_MULTI=1  skip single-node attempt and build 4-node directly
 
 DEMO_DIR="${DEMO_DIR:-$HOME/meditrust-demo-chain}"
-FISCO_BIN="${FISCO_BIN:-/home/zheng/fisco/fisco-bcos}"
-BUILD_CHAIN="${BUILD_CHAIN:-/home/zheng/fisco/build_chain.sh}"
+FISCO_BIN="${FISCO_BIN:-$HOME/fisco-dl/fisco-bcos}"
+BUILD_CHAIN="${BUILD_CHAIN:-$HOME/fisco-dl/build_chain.sh}"
 P2P_PORT="${P2P_PORT:-30310}"
 CHANNEL_PORT="${CHANNEL_PORT:-20210}"
 RPC_PORT="${RPC_PORT:-8555}"
@@ -51,6 +51,17 @@ rpc_call() {
 
 build_nodes() {
   local node_num="$1"
+  # Never delete a node directory while its processes may still be running: stop them first
+  # and wait until they are gone (they would keep the configured ports and corrupt the rebuild).
+  stop_nodes
+  local i
+  for i in $(seq 1 20); do
+    pgrep -f "$NODES_DIR/" >/dev/null 2>&1 || break
+    sleep 1
+  done
+  if pgrep -f "$NODES_DIR/" >/dev/null 2>&1; then
+    die "old FISCO nodes under $NODES_DIR are still running; refusing to delete their files"
+  fi
   rm -rf "$NODES_DIR"
   mkdir -p "$DEMO_DIR"
   log "Building ${node_num}-node chain at $NODES_DIR (p2p=$P2P_PORT channel=$CHANNEL_PORT rpc=$RPC_PORT)"
@@ -65,6 +76,11 @@ start_nodes() {
 stop_nodes() {
   if [[ -x "$NODES_DIR/127.0.0.1/stop_all.sh" ]]; then
     bash "$NODES_DIR/127.0.0.1/stop_all.sh" || true
+  fi
+  # stop_all.sh only stops nodes it knows about; also terminate any process started from this
+  # node directory so a half-stopped chain cannot survive into the rebuild.
+  if [[ -d "$NODES_DIR" ]]; then
+    pkill -f "$NODES_DIR/" 2>/dev/null || true
   fi
 }
 

@@ -14,7 +14,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class EvidenceReceiptProjection {
 
-    /** 列表 / 管理员元数据视图：真实回执带完整摘要；其余一律 PENDING 且不带任何回执字段。 */
+    /**
+     * 列表 / 管理员元数据视图：真实回执带完整摘要；真实失败保留 FAILED + failReason
+     * （医生端据此显示「存证失败 / 重试存证」，患者端据此显示失败状态）；
+     * 其余（seed 占位行等）一律 PENDING 且不带任何回执字段。
+     */
     public void applyListProjection(JSONObject out, MedicalRecordEvidence ev) {
         if (ev == null) {
             return;
@@ -24,6 +28,9 @@ public class EvidenceReceiptProjection {
             out.put("txHash", ev.getTxHash());
             out.put("blockNumber", ev.getBlockNumber());
             out.put("evidenceTime", ev.getEvidenceTime());
+        } else if (MedicalRecordEvidence.STATUS_FAILED.equals(ev.getStatus())) {
+            out.put("evidenceStatus", MedicalRecordEvidence.STATUS_FAILED);
+            out.put("failReason", ev.getFailReason());
         } else {
             out.put("evidenceStatus", MedicalRecordEvidence.STATUS_PENDING);
         }

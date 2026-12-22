@@ -41,8 +41,17 @@ docs/research/online-demo-hosting-options.md  免费隧道/托管调研与官方
 
 ## 3. 一次性准备
 
-1. **WSL 演示链**：按 `chain/verification-record.md` 执行 `rebuild-demo-chain.sh` 与 `deploy-evidence-contract.sh`（需要 WSL Ubuntu 已装 FISCO-BCOS 2.9.1 二进制与 build_chain.sh；可用 `FISCO_BIN`/`BUILD_CHAIN`/`CONSOLE_REF` 覆盖路径）。产物：`$HOME/meditrust-demo-chain/status.env`（rpc 8555 / channel 20210 / p2p 30310）与 `deploy.env`（新合约地址、部署交易、新账户）。
-2. **MySQL**：建库 `meditrust_online_demo`（utf8mb4），用 `reset-online-demo.ps1` 灌入固定种子。Redis 本机 6379。
+1. **WSL 演示链**：按 `chain/verification-record.md` 执行 `rebuild-demo-chain.sh` 与 `deploy-evidence-contract.sh`（需要 WSL Ubuntu 已装 FISCO-BCOS 2.9.1 二进制与 build_chain.sh；默认路径 `$HOME/fisco-dl/fisco-bcos` 与 `$HOME/fisco-dl/build_chain.sh`，可用 `FISCO_BIN`/`BUILD_CHAIN`/`CONSOLE_REF` 覆盖）。重建前脚本会先停掉旧节点并确认它们已退出，再删除旧节点目录。产物：`$HOME/meditrust-demo-chain/status.env`（rpc 8555 / channel 20210 / p2p 30310）与 `deploy.env`（新合约地址、部署交易、新账户）。
+2. **MySQL 建库与表结构**：建库 `meditrust_online_demo`（utf8mb4），在灌种子**之前**先建好业务表结构（空库直接跑 reset 会因业务表不存在而失败）。仓库**没有**可从零建库的完整基线脚本（见根 README「准备数据库」）：`ry_20231130.sql` 只有 RuoYi 系统表，`meditrust-chain.sql` 是历史导出、不能用来初始化；业务表结构以维护者提供的当前库备份 `meditrust_backup_*.sql` 为准（已被 gitignore）。已有可用 `meditrust` 库时，也可只导出其结构再导入到在线演示库（不复制业务数据）：
+
+   ```powershell
+   $mysqldump = '<mysqldump.exe 完整路径>'; $mysql = '<mysql.exe 完整路径>'; $user = '<DB_USERNAME>'
+   & $mysqldump -uroot -p --no-data --default-character-set=utf8mb4 meditrust > schema.sql
+   & $mysql -uroot -p --default-character-set=utf8mb4 -e "CREATE DATABASE IF NOT EXISTS meditrust_online_demo CHARACTER SET utf8mb4"
+   & $mysql -uroot -p --default-character-set=utf8mb4 meditrust_online_demo < schema.sql
+   ```
+
+   拿到的是表结构导出（`--no-data`），`CREATE TABLE` 语句本身不带库名，导入目标库即 `meditrust_online_demo`；`USE`/`-D` 等库选择参数以 `mysql.exe` 的 `--database=` 为准，不要依赖升级脚本里硬编码的 `USE meditrust;`。若用的是含 `USE meditrust;` 的完整备份文件，导入前先把该行删掉再导入在线库。表结构就绪后再用 `reset-online-demo.ps1` 灌入固定种子。Redis 本机 6379。
 3. **本地 env**：复制 `env/online-demo.env.example` 为 `deploy/online-demo/.env`（或任意本地路径，用 `-EnvFile` 指定），填 DB/JWT/新 `MEDITRUST_SIGN_MASTER_KEY`（64 hex）与 `MEDITRUST_RECORD_KEY`、合约地址、账户 pem 路径；`MEDITRUST_LOCAL_DEMO=true`、`MEDITRUST_EXPOSE_VERIFICATION_CODE=false`、`MEDITRUST_REGISTRATION_ENABLED=false`、`MEDITRUST_STARTUP_FAIL_FAST=true`。`SERVER_PORT=8085`。**不要提交**。
 4. **构建**：
    - 后端：`cd HRIP_Backend_match && mvn -o -q -pl ruoyi-admin -am -DskipTests clean package` → `ruoyi-admin/target/ruoyi-admin.jar`。

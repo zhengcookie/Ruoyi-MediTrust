@@ -19,7 +19,11 @@ import org.springframework.stereotype.Service;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * T3 FISCO 存证网关：S3 的唯一链边界实现。
@@ -38,6 +42,35 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
 
     @Value("${fisco.contractAddress.evidence:}")
     private String evidenceContractAddress;
+
+    /**
+     * 找回原始交易时最多向回扫描的区块数（含链尖）。链可以无限增长，扫描必须有上界，
+     * 否则一条链上无存证的记录或一笔很旧的存证会把一次请求变成全链扫描。
+     */
+    @Value("${fisco.tx-recovery.max-blocks:1000}")
+    private long txRecoveryMaxBlocks = 1000;
+
+    /** 找回结果缓存上限（按 recordId+versionNo+contentHash 作键，LRU 淘汰） */
+    static final int TX_CACHE_MAX_ENTRIES = 512;
+
+    /** 找回的原始交易位置（不可变）；Optional.empty() 表示该范围内未找到 */
+    private static final class TxLocation {
+        final String txHash;
+        final String blockNumber;
+
+        TxLocation(String txHash, String blockNumber) {
+            this.txHash = txHash;
+            this.blockNumber = blockNumber;
+        }
+    }
+
+    private final Map<String, Optional<TxLocation>> txLocationCache =
+            Collections.synchronizedMap(new LinkedHashMap<String, Optional<TxLocation>>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Optional<TxLocation>> eldest) {
+                    return size() > TX_CACHE_MAX_ENTRIES;
+                }
+            });
 
     @Override
     public EvidenceOnChainReceipt storeEvidence(EvidenceStoreCommand command) throws Exception {
@@ -85,6 +118,23 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
         }
     }
 
+    /**
+     * 恢复路径专用：在 {@link #queryEvidence} 的结果上补回原始交易位置。
+     * 只在调用方明确需要 txHash（本地缺回执的幂等补写）时使用；普通验真走 {@link #queryEvidence}，不扫区块。
+     */
+    @Override
+    public EvidenceOnChainReceipt queryEvidenceWithTx(Long recordId, Integer versionNo, String contentHash) throws Exception {
+        try {
+            EvidenceOnChainReceipt out = doQueryEvidence(recordId, versionNo, contentHash);
+            if (out != null && "EVIDENCED".equals(out.getStatus())) {
+                fillTxFromEvent(out, requireAddress(), recordId, versionNo == null ? 1 : versionNo, nvl(contentHash));
+            }
+            return out;
+        } finally {
+            com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("queryEvidence");
+        }
+    }
+
     private EvidenceOnChainReceipt doQueryEvidence(Long recordId, Integer versionNo, String contentHash) throws Exception {
         String addr = requireAddress();
         MedicalEvidence contract = MedicalEvidence.load(addr, client, cryptoKeyPair);
@@ -104,18 +154,27 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
         // 合约里存的是毫秒时间戳，对外统一成秒，和 storeEvidence 的口径一致
         Long chainTs = t.getValue7() != null ? t.getValue7().longValue() : null;
         out.setEvidenceTime(chainTs == null ? null : (chainTs > 10_000_000_000L ? chainTs / 1000L : chainTs));
-        // getEvidence 只返回内容，不返回写入它的交易；幂等补写本地回执时必须找回原始交易，
-        // 否则「链上有存证」会被误写成一条没有 txHash 的 EVIDENCED，或被旧 marker 污染。
-        fillTxFromEvent(out, addr, recordId, versionNo == null ? 1 : versionNo, nvl(contentHash));
         return out;
     }
 
     /**
      * 扫描链上 EvidenceStored 事件，定位写入该 (recordId, versionNo, contentHash) 的原始交易。
-     * 单节点演示链只有几十个区块；查不到事件时保持 txHash 为空，由上层决定不能冒充真实回执。
+     *
+     * <p>只在恢复路径（{@link #queryEvidenceWithTx}）调用。扫描从链尖向回最多 {@link #txRecoveryMaxBlocks}
+     * 个区块，并按存证键缓存结果，避免每次请求都从链尖扫到创世块。查不到事件时保持 txHash 为空，
+     * 由上层决定不能冒充真实回执。
      */
     private void fillTxFromEvent(EvidenceOnChainReceipt out, String addr, Long recordId, int versionNo, String contentHash) {
+        String cacheKey = recordId + "|" + versionNo + "|" + contentHash;
         try {
+            if (txLocationCache.containsKey(cacheKey)) {
+                Optional<TxLocation> cached = txLocationCache.get(cacheKey);
+                if (cached != null && cached.isPresent()) {
+                    out.setTxHash(cached.get().txHash);
+                    out.setBlockNumber(cached.get().blockNumber);
+                }
+                return;
+            }
             byte[] id = pad32(BigInteger.valueOf(recordId));
             byte[] ver = pad32(BigInteger.valueOf(versionNo));
             byte[] hashBytes = contentHash.getBytes(StandardCharsets.UTF_8);
@@ -131,7 +190,9 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
                 return;
             }
             long tip = latest.longValue();
-            for (long bn = tip; bn >= 0; bn--) {
+            long maxBlocks = txRecoveryMaxBlocks > 0 ? txRecoveryMaxBlocks : 1;
+            long lowest = Math.max(0L, tip - maxBlocks + 1);
+            for (long bn = tip; bn >= lowest; bn--) {
                 BcosBlock block = client.getBlockByNumber(BigInteger.valueOf(bn), false);
                 if (block == null || block.getBlock() == null || block.getBlock().getTransactions() == null) {
                     continue;
@@ -165,12 +226,18 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
                         if (topics == null || topics.size() < 2 || !expectedKey.equals(normalizeHex(topics.get(1)))) {
                             continue;
                         }
-                        out.setTxHash(receipt.getTransactionHash() != null ? receipt.getTransactionHash() : txHash);
-                        out.setBlockNumber(receipt.getBlockNumber());
+                        TxLocation found = new TxLocation(
+                                receipt.getTransactionHash() != null ? receipt.getTransactionHash() : txHash,
+                                receipt.getBlockNumber());
+                        txLocationCache.put(cacheKey, Optional.of(found));
+                        out.setTxHash(found.txHash);
+                        out.setBlockNumber(found.blockNumber);
                         return;
                     }
                 }
             }
+            // 窗口内确实没有该存证的事件：结果（空）同样缓存，避免重复恢复请求反复扫同一段区块
+            txLocationCache.put(cacheKey, Optional.empty());
         } catch (Exception ignored) {
             // 事件查询失败不阻断验真；txHash 留空，不能伪造回执
         }
