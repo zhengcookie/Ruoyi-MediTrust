@@ -1,0 +1,21 @@
+[Unit]
+PartOf=meditrust.target
+Description=MediTrust MySQL (dedicated instance, port 13306)
+After=network.target
+Before=meditrust-backend.service
+# 固定端口被占时不要无限重启：3 次内起不来就判定失败，让错误停在 journal 里
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+EnvironmentFile=@PREFIX@/config/meditrust.env
+ExecStartPre=@PREFIX@/scripts/lib/check-port.sh ${MYSQL_PORT} mysql
+ExecStart=@PREFIX@/runtime/mysql/mysqld --defaults-file=@PREFIX@/config/my.cnf
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+KillMode=mixed
+
+[Install]
+WantedBy=meditrust.target

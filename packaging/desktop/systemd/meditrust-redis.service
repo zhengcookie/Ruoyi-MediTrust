@@ -1,0 +1,25 @@
+[Unit]
+PartOf=meditrust.target
+Description=MediTrust Redis (dedicated instance, port 16379)
+After=network.target
+Before=meditrust-backend.service
+# 固定端口被占时不要无限重启：3 次内起不来就判定失败，让错误停在 journal 里
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+EnvironmentFile=@PREFIX@/config/meditrust.env
+ExecStartPre=@PREFIX@/scripts/lib/check-port.sh ${REDIS_PORT} redis
+ExecStart=@PREFIX@/runtime/redis/redis-server @PREFIX@/config/redis.conf \
+    --port ${REDIS_PORT} \
+    --dir ${DATA_DIR}/redis \
+    --pidfile ${RUN_DIR}/redis.pid
+WorkingDirectory=@PREFIX@/data/redis
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+KillMode=mixed
+
+[Install]
+WantedBy=meditrust.target

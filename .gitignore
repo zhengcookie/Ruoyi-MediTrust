@@ -9,6 +9,8 @@ target/
 node_modules/
 dist/
 dist-ssr/
+# 桌面端构建产物（`dist/` 只匹配名为 dist 的目录，dist-desktop 需要单独忽略）
+dist-desktop/
 *.local
 coverage/
 .pnpm-store/
