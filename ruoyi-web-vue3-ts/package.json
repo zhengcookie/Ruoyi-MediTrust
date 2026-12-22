@@ -60,7 +60,7 @@
     "@types/node": "^16.18.11",
     "@types/nprogress": "^0.2.3",
     "@types/splitpanes": "^2.2.6",
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "@vue/eslint-config-prettier": "^7.0.0",
     "@vue/eslint-config-typescript": "^11.0.2",
     "@vue/tsconfig": "^0.9.1",
