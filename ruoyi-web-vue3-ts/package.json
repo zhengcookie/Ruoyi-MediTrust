@@ -46,7 +46,7 @@
     "screenfull": "^6.0.2",
     "splitpanes": "^3.1.5",
     "tiny-svg": "^4.0.0",
-    "vue": "~3.3.4",
+    "vue": "~3.5.47",
     "vue-cropper": "^1.1.1",
     "vue-demi": "^0.14.7",
     "vue-router": "^4.2.4",
