@@ -40,6 +40,8 @@ import com.ruoyi.system.service.MedicalRecordEvidenceService;
 import com.ruoyi.system.service.MedicalRecordDiagnosisRules;
 import com.ruoyi.system.service.MedicalRecordHasher;
 import com.ruoyi.system.service.VerificationCodeService;
+import com.ruoyi.system.service.blockchain.EvidenceReceiptProjection;
+import com.ruoyi.system.service.blockchain.OnlineDemoAccessGate;
 
 import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.*;
 import org.fisco.bcos.sdk.client.Client;
@@ -51,7 +53,6 @@ import org.fisco.bcos.sdk.transaction.model.exception.ContractException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -122,6 +123,11 @@ public class BlockServiceImpl implements IBlockService {
     private MedicalRecordEvidenceService evidenceService;
     @Resource
     private MedicalRecordEvidenceMapper evidenceMapper;
+    /** 在线演示入口守门与回执投影都在 service/blockchain 缝（ADR-0001），这里只薄调用。 */
+    @Resource
+    private OnlineDemoAccessGate onlineDemoAccessGate;
+    @Resource
+    private EvidenceReceiptProjection receiptProjection;
     @Resource
     private MedicalAuditLogMapper auditLogMapper;
     @Resource
@@ -136,6 +142,10 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public JSONObject register(Info info, String code) {
         JSONObject outPut = new JSONObject();
+        JSONObject denied = onlineDemoAccessGate.rejectIfDisabled(OnlineDemoAccessGate.REGISTER);
+        if (denied != null) {
+            return denied;
+        }
         // 全站禁止再创建管理员：管理员由运维按 ADR-0001 发放，任何人都不可封装。
         if (info != null && info.getUserType() != null
                 && info.getUserType().intValue() == USER_TYPE_ADMIN) {
@@ -382,6 +392,10 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public JSONObject sendCode(String email) {
         JSONObject outPut = new JSONObject();
+        JSONObject denied = onlineDemoAccessGate.rejectIfDisabled(OnlineDemoAccessGate.SEND_CODE);
+        if (denied != null) {
+            return denied;
+        }
         if (StringUtils.isBlank(email)) {
             outPut.put("code", CODE_BAD_REQUEST);
             outPut.put("msg", "邮箱不能为空");
@@ -416,6 +430,10 @@ public class BlockServiceImpl implements IBlockService {
     @Transactional(rollbackFor = Exception.class)
     public JSONObject forgetPassword(String userName, BigInteger userType, String code, String password) {
         JSONObject outPut = new JSONObject();
+        JSONObject denied = onlineDemoAccessGate.rejectIfDisabled(OnlineDemoAccessGate.FORGET_PASSWORD);
+        if (denied != null) {
+            return denied;
+        }
         if (StringUtils.isBlank(userName) || StringUtils.isBlank(code) || StringUtils.isBlank(password)) {
             outPut.put("code", CODE_BAD_REQUEST);
             outPut.put("msg", "用户名、验证码与新密码均不能为空");
@@ -1309,12 +1327,7 @@ public class BlockServiceImpl implements IBlockService {
                 }
             }
             MedicalRecordEvidence ev = evidenceMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
-            if (ev != null) {
-                json.put("evidenceStatus", ev.getStatus());
-                json.put("txHash", ev.getTxHash());
-                json.put("blockNumber", ev.getBlockNumber());
-                json.put("evidenceTime", ev.getEvidenceTime());
-            }
+            receiptProjection.applyListProjection(json, ev);
         } catch (Exception ignored) {
             // 不阻断列表
         }
@@ -2074,12 +2087,7 @@ public class BlockServiceImpl implements IBlockService {
             json.put("contentHash", row.getContentHash());
             try {
                 MedicalRecordEvidence ev = evidenceMapper.selectByRecordAndVersion(row.getId(), row.getVersionNo());
-                if (ev != null) {
-                    json.put("evidenceStatus", ev.getStatus());
-                    json.put("txHash", ev.getTxHash());
-                    json.put("blockNumber", ev.getBlockNumber());
-                    json.put("evidenceTime", ev.getEvidenceTime());
-                }
+                receiptProjection.applyListProjection(json, ev);
             } catch (Exception ignored) {
                 // 元数据视图不因证据表异常整体失败
             }

@@ -50,12 +50,13 @@
             <if test="contentHash != null">content_hash = #{contentHash},</if>
             <if test="doctorSignature != null">doctor_signature = #{doctorSignature},</if>
             <if test="signerPubKey != null">signer_pub_key = #{signerPubKey},</if>
-            <if test="txHash != null">tx_hash = #{txHash},</if>
-            <if test="blockNumber != null">block_number = #{blockNumber},</if>
-            <if test="contractAddress != null">contract_address = #{contractAddress},</if>
-            <if test="evidenceTime != null">evidence_time = #{evidenceTime},</if>
+            <!-- 回执字段必须可清空：失败/重签时旧 tx/block/marker 不能残留为当前存证 -->
+            tx_hash = #{txHash},
+            block_number = #{blockNumber},
+            contract_address = #{contractAddress},
+            evidence_time = #{evidenceTime},
             <if test="status != null">status = #{status},</if>
-            <if test="failReason != null">fail_reason = #{failReason},</if>
+            fail_reason = #{failReason},
             <if test="operatorId != null">operator_id = #{operatorId},</if>
             updated_at = sysdate()
         </set>

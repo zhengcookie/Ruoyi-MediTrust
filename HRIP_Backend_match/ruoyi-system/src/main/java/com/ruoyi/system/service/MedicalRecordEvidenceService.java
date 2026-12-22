@@ -15,6 +15,7 @@ import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.blockchain.BlockchainEvidenceGateway;
 import com.ruoyi.system.service.blockchain.EvidenceOnChainReceipt;
+import com.ruoyi.system.service.blockchain.EvidenceReceiptProjection;
 import com.ruoyi.system.service.blockchain.EvidenceStoreCommand;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -62,6 +63,10 @@ public class MedicalRecordEvidenceService {
     @Resource
     private BlockchainEvidenceGateway gateway;
 
+    /** 对外回执字段的唯一投影口（ADR-0001 缝）：seed 占位不得出现在验真响应里。 */
+    @Resource
+    private EvidenceReceiptProjection receiptProjection;
+
     @Resource
     private DoctorSignatureService signatureService;
 
@@ -105,8 +110,8 @@ public class MedicalRecordEvidenceService {
 
         Integer versionNo = record.getVersionNo() == null ? 1 : record.getVersionNo();
         MedicalRecordEvidence existing = evidenceMapper.selectByRecordAndVersion(recordId, versionNo);
-        if (MedicalRecord.STATUS_EVIDENCED.equals(record.getStatus())
-                || (existing != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(existing.getStatus()))) {
+        boolean realEvidenced = existing != null && existing.isRealChainReceipt();
+        if (realEvidenced) {
             // 已上链的版本不能重新签名：链上存的是「当时的签名」，改签名只会让本地与链上永久对不上
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "SIGN", resource, false);
             out.put("code", CODE_BAD_REQUEST);
@@ -157,6 +162,8 @@ public class MedicalRecordEvidenceService {
             ev.setSignerPubKey(doctorProfile.getSignPubKey());
             ev.setStatus(MedicalRecordEvidence.STATUS_PENDING);
             ev.setFailReason(null);
+            // 重新签署后旧回执（含 seed marker / 上一次失败留下的 tx）已不再属于当前签名，必须清空
+            ev.clearReceipt();
             ev.setOperatorId(actor.getInfoId());
             persistEvidence(ev, existing == null);
 
@@ -246,9 +253,10 @@ public class MedicalRecordEvidenceService {
             signerPubKey = doctorProfile != null ? doctorProfile.getSignPubKey() : null;
         }
 
-        // 本地已有同一版本的存证：直接幂等返回，不再问链
+        // 本地已有同一版本的真实链上存证：直接幂等返回，不再问链
         if (existing != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(existing.getStatus())
-                && hash.equals(existing.getContentHash())) {
+                && hash.equals(existing.getContentHash())
+                && existing.isRealChainReceipt()) {
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, true);
             out.put("code", CODE_OK);
             out.put("msg", "已存在上链存证（幂等返回）");
@@ -259,11 +267,26 @@ public class MedicalRecordEvidenceService {
 
         // 本地没有但链上有（例如本地库被回滚/重建）：以链为准，补写本地记录，不重复上链
         try {
-            EvidenceOnChainReceipt onChain = gateway.queryEvidence(recordId, versionNo, hash);
+            // 恢复路径：只有这里需要找回原始交易回执，所以用 queryEvidenceWithTx（验真走 queryEvidence，不扫区块）
+            EvidenceOnChainReceipt onChain = gateway.queryEvidenceWithTx(recordId, versionNo, hash);
+            if (onChain != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(onChain.getStatus())
+                    && (isEmpty(onChain.getTxHash()) || isEmpty(onChain.getBlockNumber()))) {
+                // 链上确有这笔存证，但没能在回扫窗口内定位原始交易：不能退而写一条没有 txHash 的 EVIDENCED，
+                // 也不能用 storeEvidence 的幂等交易回执冒充原始存证回执；明确失败，留给运维调大回扫窗口后重试。
+                auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
+                out.put("code", CODE_BAD_REQUEST);
+                out.put("msg", "链上已存在该版本存证，但未能在回扫窗口内找回原始交易回执，未写入本地回执（可调大 fisco.tx-recovery.max-blocks 后重试）");
+                return out;
+            }
             if (onChain != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(onChain.getStatus())) {
                 MedicalRecordEvidence ev = existing != null ? existing : new MedicalRecordEvidence();
-                fillFromReceipt(ev, recordId, versionNo, hash, signature, signerPubKey, onChain, actor.getInfoId());
+                // 链是权威：重置后本地可能用新密钥重新签了名，但链上仍是同一哈希的原始签名与回执。
+                // 采纳链上签名/公钥，才能让本地验真与真实回执一致，而不是把旧 marker 当回执。
+                String chainSignature = !isEmpty(onChain.getDoctorSignature()) ? onChain.getDoctorSignature() : signature;
+                String chainPubKey = !isEmpty(onChain.getSignerPubKey()) ? onChain.getSignerPubKey() : signerPubKey;
+                fillFromReceipt(ev, recordId, versionNo, hash, chainSignature, chainPubKey, onChain, actor.getInfoId());
                 persistEvidence(ev, existing == null);
+                versionMapper.updateContentHashAndSignature(recordId, versionNo, hash, chainSignature);
                 medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_EVIDENCED, versionNo, hash,
                         String.valueOf(actor.getInfoId()));
                 auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, true);
@@ -308,6 +331,8 @@ public class MedicalRecordEvidenceService {
             ev.setSignerPubKey(signerPubKey);
             ev.setStatus(MedicalRecordEvidence.STATUS_FAILED);
             ev.setFailReason(safeMsg(e));
+            // 失败不能保留上一次的回执：否则页面会继续展示旧 tx 或 seed marker 作为当前存证
+            ev.clearReceipt();
             ev.setOperatorId(actor.getInfoId());
             persistEvidence(ev, existing == null);
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
@@ -411,14 +436,8 @@ public class MedicalRecordEvidenceService {
         out.put("hashMatch", hashMatch);
         out.put("signatureValid", signatureValid);
         out.put("chainReceipt", chainReceipt);
-        if (ev != null) {
-            out.put("txHash", ev.getTxHash());
-            out.put("blockNumber", ev.getBlockNumber());
-            out.put("contractAddress", ev.getContractAddress());
-            out.put("evidenceTime", ev.getEvidenceTime());
-            out.put("evidenceStatus", ev.getStatus());
-            out.put("failReason", ev.getFailReason());
-        }
+        // 只有真实链上回执才能带出 tx/block/contract/time/status；seed 占位行只能显示 PENDING。
+        receiptProjection.applyVerifyProjection(out, ev);
         if (onChain != null) {
             out.put("chainEvidenceTime", onChain.getEvidenceTime());
             out.put("chainContractAddress", onChain.getContractAddress());
@@ -450,9 +469,26 @@ public class MedicalRecordEvidenceService {
     }
 
     private void ensureDoctorKey(MedicalUserProfile doctorProfile, String masterKey) throws Exception {
-        if (!isEmpty(doctorProfile.getSignPubKey()) && !isEmpty(doctorProfile.getSignPrivKeyCipher())) {
-            return;
+        boolean hasPub = !isEmpty(doctorProfile.getSignPubKey());
+        boolean hasPriv = !isEmpty(doctorProfile.getSignPrivKeyCipher());
+        if (hasPub || hasPriv) {
+            // 密钥已存在：任何情况下都不在这里重新生成/覆盖。运维临时给错 master key 时若自动换钥，
+            // 恢复正确的 master key 后旧私钥也再也找不回来（见 docs/key-management-runbook.md）。
+            if (!hasPub || !hasPriv) {
+                throw new IllegalStateException("医生签名密钥对不完整（缺少公钥或私钥密文），已拒绝自动覆盖；"
+                        + "请从备份恢复或走显式密钥轮换流程，sysUserId=" + doctorProfile.getSysUserId());
+            }
+            try {
+                signatureService.decryptPrivateKey(doctorProfile.getSignPrivKeyCipher(), masterKey);
+                return;
+            } catch (Exception ex) {
+                org.slf4j.LoggerFactory.getLogger(MedicalRecordEvidenceService.class)
+                        .warn("医生签名密钥无法用当前 master key 解密，拒绝自动覆盖已有密钥: sysUserId={}", doctorProfile.getSysUserId());
+                throw new IllegalStateException("医生签名私钥无法用当前 master key 解密；已保留原密钥不做覆盖。"
+                        + "请确认/恢复 " + DoctorSignatureService.MASTER_KEY_ENV + "，或按 docs/key-management-runbook.md 走显式轮换流程", ex);
+            }
         }
+        // 仅「从未生成过密钥」的医生档案（如重置后的种子医生）在首次签署时生成；替换已有密钥只能是显式维护动作。
         DoctorSignatureService.KeyMaterial km = signatureService.generateKeyMaterial(masterKey);
         doctorProfile.setSignPubKey(km.getPublicKeyBase64());
         doctorProfile.setSignPrivKeyCipher(km.getPrivateKeyCipher());

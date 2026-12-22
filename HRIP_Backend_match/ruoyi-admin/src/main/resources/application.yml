@@ -170,12 +170,21 @@ meditrust:
     # local-demo：离线演示模式。true 时验证码不连接 SMTP、不真实发送；
     # 验证码是否回传给前端仍由 security.expose-verification-code 单独控制（默认不回传）。
     local-enabled: ${MEDITRUST_LOCAL_DEMO:false}
+  registration:
+    # 自助注册/找回密码总开关；online-demo 设为 false，只允许预置演示账号登录。
+    enabled: ${MEDITRUST_REGISTRATION_ENABLED:true}
   security:
     # 仅本地/演示显式开启时才把验证码回传给调用方；默认 false（fail-closed）。
     expose-verification-code: ${MEDITRUST_EXPOSE_VERIFICATION_CODE:false}
   startup:
     # 启动自检：缺少必需配置/依赖时快速失败并列出缺失项。
     fail-fast: ${MEDITRUST_STARTUP_FAIL_FAST:true}
+  cors:
+    # 允许跨域来源（逗号分隔）。凭证开启时禁止通配符。
+    # 生产/演示请用 MEDITRUST_CORS_ALLOWED_ORIGINS 显式包含 Nginx 入口与穿透 HTTPS 来源
+    # （例如 https://xxx.cpolar.cn），不要用 "*"。
+    # 默认列表只在 ResourcesConfig.DEFAULT_ALLOWED_ORIGINS 维护；空值时回退到该唯一默认值。
+    allowed-origins: ${MEDITRUST_CORS_ALLOWED_ORIGINS:}
   evidence:
     # 医生私钥加密托管的主密钥：优先用环境变量注入，勿写入仓库
     # 支持 64 位 hex / 32 字节原文 / 32 字节 base64
@@ -195,5 +204,5 @@ fisco:
     # issue #87：旧 MedicalPlatform 已退场；不再配置 asset 地址，仅保留 evidence。
     evidence: "${FISCO_EVIDENCE_ADDRESS:}"
   account:
-    accountAddress: ruoyi-admin/src/main/resources/account
-    accountFilePath: ruoyi-admin/src/main/resources/account/0Admin_key_0xb4f940e971b07ba2182176b6b068ad8aeb59aa42.pem
+    accountAddress: ${FISCO_ACCOUNT_ADDRESS:ruoyi-admin/src/main/resources/account}
+    accountFilePath: ${FISCO_ACCOUNT_FILE_PATH:ruoyi-admin/src/main/resources/account/0Admin_key_0xb4f940e971b07ba2182176b6b068ad8aeb59aa42.pem}

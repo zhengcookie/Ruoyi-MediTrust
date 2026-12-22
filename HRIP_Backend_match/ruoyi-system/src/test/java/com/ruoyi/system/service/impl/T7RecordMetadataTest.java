@@ -16,6 +16,8 @@ import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
 import com.ruoyi.system.service.MedicalAuditService;
+import com.ruoyi.system.service.blockchain.EvidenceReceiptProjection;
+import com.ruoyi.system.service.blockchain.OnlineDemoAccessGate;
 import com.ruoyi.system.service.MedicalRecordEvidenceService;
 import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.VerificationCodeService;
@@ -96,6 +98,8 @@ class T7RecordMetadataTest {
         set("versionMapper", versionMapper);
         set("evidenceService", evidenceService);
         set("evidenceMapper", evidenceMapper);
+        set("onlineDemoAccessGate", new OnlineDemoAccessGate(auditService, true));
+        set("receiptProjection", new EvidenceReceiptProjection());
         set("client", client);
         set("cryptoKeyPair", cryptoKeyPair);
 }
@@ -154,6 +158,7 @@ class T7RecordMetadataTest {
         ev.setVersionNo(2);
         ev.setStatus(MedicalRecordEvidence.STATUS_EVIDENCED);
         ev.setTxHash("0xabc");
+        ev.setContractAddress("0xdef");
         ev.setBlockNumber("16");
         ev.setEvidenceTime(1767225600L);
         when(evidenceMapper.selectByRecordAndVersion(1L, 2)).thenReturn(ev);

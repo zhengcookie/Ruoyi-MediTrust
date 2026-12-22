@@ -17,6 +17,8 @@ import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
 import com.ruoyi.system.service.MedicalAuditService;
+import com.ruoyi.system.service.blockchain.EvidenceReceiptProjection;
+import com.ruoyi.system.service.blockchain.OnlineDemoAccessGate;
 import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.VerificationCodeService;
 import org.fisco.bcos.sdk.client.Client;
@@ -93,6 +95,8 @@ class T1AccessControlTest {
         set("departmentMapper", departmentMapper);
         set("authorizationMapper", authorizationMapper);
         set("versionMapper", versionMapper);
+        set("onlineDemoAccessGate", new OnlineDemoAccessGate(auditService, true));
+        set("receiptProjection", new EvidenceReceiptProjection());
         set("client", client);
         set("cryptoKeyPair", cryptoKeyPair);
 securityUtils = Mockito.mockStatic(SecurityUtils.class);

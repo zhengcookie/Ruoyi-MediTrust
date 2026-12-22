@@ -68,3 +68,14 @@ HRIP_Backend_match/ruoyi-admin/src/main/resources/account/*.pem
 # ---- 本机环境变量（含凭据，绝不入库）----
 local.env.bat
 .env
+
+# ---- online demo (local secrets / env, never commit) ----
+deploy/online-demo/.env
+deploy/online-demo/.env.*
+deploy/online-demo/**/*.pem
+deploy/online-demo/**/*.key
+deploy/online-demo/**/*.crt
+deploy/online-demo/**/node.key
+deploy/online-demo/**/sdk/
+deploy/online-demo/**/nodes/
+deploy/online-demo/.runtime/

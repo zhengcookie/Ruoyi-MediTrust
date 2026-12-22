@@ -12,6 +12,8 @@ const router = createRouter({
 // 会话守卫：患者/医生工作台与管理台都必须有 token。
 // 服务端仍然独立鉴权，这里只是避免未登录页面发出注定 401 的请求。
 const AUTH_REQUIRED_PREFIXES = ["/patient", "/doctor", "/admin"];
+// 在线演示构建关闭自助注册与找回密码：即使直接输入 URL 也回到登录页。
+const DEMO_MODE = import.meta.env.VITE_ONLINE_DEMO === "true";
 
 // 管理台额外要求医疗角色为 admin。前端这一层只是「别让明显不该进来的人进来」，
 // 真正的权限判定在服务端（BlockController 的 @ss.hasRole('admin') 等）。
@@ -57,6 +59,10 @@ async function isAdminSession(): Promise<boolean> {
 }
 
 router.beforeEach(async (to: any, _from: any, next: any) => {
+  if (DEMO_MODE && (to.path === "/register" || to.path === "/forgot-password")) {
+    next("/login");
+    return;
+  }
   const needAuth = AUTH_REQUIRED_PREFIXES.some((prefix) => to.path.startsWith(prefix));
   if (needAuth && !getToken()) {
     next("/login");
