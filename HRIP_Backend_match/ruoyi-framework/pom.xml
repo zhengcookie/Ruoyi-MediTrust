@@ -60,6 +60,12 @@
         </dependency>
 
         <!-- 测试：junit-jupiter + mockito（版本由根 pom dependencyManagement 统一管理） -->
+        <!-- 测试：MockMvc / MockHttpServletRequest/Response（issue #74 post-commit 回归） -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
