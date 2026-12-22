@@ -226,7 +226,7 @@ foreach ($node in $nodes) {
 if ($reachableNode) {
     Write-Output ("[OK] FISCO node reachable at {0}" -f $reachableNode)
 } else {
-    Add-Missing ("FISCO node is not reachable (FISCO_NODES={0}; start the node or fix FISCO_NODES)" -f $fiscoNodes)
+    Add-Warning ("FISCO node is not reachable (FISCO_NODES={0}); evidence degrades to local markers, backend still starts" -f $fiscoNodes)
 }
 
 # ---------------------------------------------------------------- FISCO certs / account

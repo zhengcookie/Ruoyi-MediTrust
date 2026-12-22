@@ -38,13 +38,22 @@ exit /b 1
 :PREFLIGHT_OK
 
 rem ---- Backend ----
+set "BACKEND_STARTED="
 netstat -ano | findstr ":8085" | findstr "LISTENING" >nul 2>&1
 if %errorlevel% equ 0 (
   echo [OK] Backend already running on 8085
 ) else (
   start "Backend-SpringBoot" /D "%PROJ%\HRIP_Backend_match" cmd /k "call "%PROJ%\local.env.bat" && "%JAVA_EXE%" -jar ruoyi-admin\target\ruoyi-admin.jar"
   echo [START] Backend Spring Boot - env from local.env.bat
+  set "BACKEND_STARTED=1"
 )
+
+rem ---- Wait for backend readiness: vite proxy returns 502 while 8085 is still booting ----
+rem ---- Spring Boot warmup is ~15s; without this the frontend opens first and every early API call 502s ----
+if not defined BACKEND_STARTED goto BACKEND_READY_DONE
+echo [WAIT] Waiting for backend on 8085 (Spring Boot warmup, usually ~15s)...
+powershell -NoProfile -Command "$ok=$false; for($i=0;$i -lt 90;$i++){ try { $r=Invoke-WebRequest -Uri 'http://127.0.0.1:8085/captchaImage' -UseBasicParsing -TimeoutSec 2; if($r.StatusCode -eq 200){$ok=$true;break} } catch {}; Start-Sleep -Milliseconds 1000 }; if($ok){Write-Host '[OK] Backend is ready on 8085'; exit 0} else {Write-Host '[WARN] Backend not ready after 90s - check the Backend-SpringBoot window'; exit 2}"
+:BACKEND_READY_DONE
 
 rem ---- Frontend (built dist served by vite preview; /prod-api proxied to 8085) ----
 netstat -ano | findstr ":5173" | findstr "LISTENING" >nul 2>&1
