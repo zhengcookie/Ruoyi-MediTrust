@@ -144,7 +144,7 @@ export class Service {
         }
 
         const payload = body as Record<string, unknown>;
-        // 未设置状态码则默认成功状态（兼容直接返回数组/无 code 包装的对象）
+        // 未设置状态码则默认成功状态
         const code = typeof payload.code === "number" ? payload.code : 200;
         // 获取错误信息
         const msg = (errorCode as Record<string | number, string>)[code] || (typeof payload.msg === "string" ? payload.msg : undefined) || errorCode["default"];
@@ -226,10 +226,16 @@ export class Service {
    * @param config
    * @returns Promise
    */
-  public requestT<T = unknown>(config: AxiosRequestConfig): Promise<T> {
-    // 响应拦截器已把 AxiosResponse 解包并校验为对象后返回 body。
-    // 使用单次断言表达“拦截器解包后的运行时契约”，避免 as unknown as 双重断言掩盖无效 payload。
-    return this.instance.request<unknown, T>(config);
+  public requestT<T = unknown>(config: AxiosRequestConfig): Promise<ResponseData & T> {
+    try {
+      // axios 1.20 起 instance.request 的返回泛型变成 AxiosResponseResult<…> 包装；
+      // 本实例的响应拦截器已经 return response.data，运行时拿到的就是 ResponseData，
+      // 所以这里按既有约定断言回原类型（不是新引入的 any 逃逸）。
+      return this.instance.request(config) as unknown as Promise<ResponseData & T>;
+    } catch (error) {
+      console.error("请求出错:", error);
+      return Promise.reject(error);
+    }
   }
 
   /**
@@ -238,8 +244,13 @@ export class Service {
    * @returns Promise
    */
   public request<T = unknown>(config: AxiosRequestConfig): Promise<ResponseData<T>> {
-    // 同上：拦截器已把 AxiosResponse 解包成 data，并拒绝字符串/无效 payload。
-    return this.instance.request<unknown, ResponseData<T>>(config);
+    try {
+      // 同上：拦截器已把 AxiosResponse 解包成 data。
+      return this.instance.request(config) as unknown as Promise<ResponseData<T>>;
+    } catch (error) {
+      console.error("请求出错:", error);
+      return Promise.reject(error);
+    }
   }
 
   /**

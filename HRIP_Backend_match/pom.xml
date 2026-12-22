@@ -31,7 +31,7 @@
         <commons.collections.version>3.2.2</commons.collections.version>
         <poi.version>5.4.0</poi.version>
         <velocity.version>2.5</velocity.version>
-        <jwt.version>0.13.0</jwt.version>
+        <jwt.version>0.9.1</jwt.version>
         <!-- 测试栈版本：
              junit 5.7.2 与 spring-boot-dependencies 2.5.15 管理版本一致，避免版本错配；
              mockito 4.x 是最后一个支持 Java 8 的大版本（5.x 需要 Java 11+）。 -->
@@ -48,7 +48,7 @@
             <dependency>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-dependencies</artifactId>
-                <version>4.2.0</version>
+                <version>2.5.15</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

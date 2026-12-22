@@ -4,12 +4,16 @@
   "scripts": {
     "dev": "vite",
     "build:prod": "run-p type-check build-only:prod",
+    "build:online-demo": "run-p type-check build-only:online-demo",
     "build:stag": "run-p type-check build-only:stag",
     "preview": "vite preview --port 5173",
     "test:unit": "vitest --environment jsdom",
     "test": "vitest run --environment jsdom --passWithNoTests",
     "type-check": "vue-tsc --noEmit -p tsconfig.vitest.json --composite false",
     "build-only:prod": "vite build --mode production",
+    "build-only:online-demo": "vite build --mode online-demo",
+    "build-only:desktop": "vite build --mode desktop --outDir dist-desktop --emptyOutDir",
+    "build:desktop": "run-p type-check build-only:desktop",
     "build-only:stag": "vite build --mode staging",
     "lint": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts --fix --ignore-path .gitignore",
     "lint:check": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts --ignore-path .gitignore"
@@ -75,6 +79,6 @@
     "vite": "^8.4.4",
     "vite-plugin-svg-icons": "^2.0.1",
     "vitest": "^5.1.2",
-    "vue-tsc": "^0.38.9"
+    "vue-tsc": "^2.2.12"
   }
 }
