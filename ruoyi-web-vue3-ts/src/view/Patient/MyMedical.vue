@@ -44,40 +44,6 @@
         @current-change="handleCurrentChange"
       />
     </div>
-
-    <el-divider content-position="left">我的授权与访问审计</el-divider>
-    <div class="audit-toolbar">
-      <el-select v-model="auditQuery.action" clearable placeholder="动作筛选" style="width: 220px">
-        <el-option label="ACCESS_DENIED" value="ACCESS_DENIED" />
-        <el-option label="SENSITIVE_VIEW" value="SENSITIVE_VIEW" />
-        <el-option label="AUTHORIZATION_CHANGE" value="AUTHORIZATION_CHANGE" />
-        <el-option label="RECORD_WRITE" value="RECORD_WRITE" />
-        <el-option label="APPOINTMENT_STATUS" value="APPOINTMENT_STATUS" />
-      </el-select>
-      <el-button type="primary" :loading="auditLoading" @click="loadMyAuditLogs">查询</el-button>
-    </div>
-    <el-table v-loading="auditLoading" :data="auditRows" border size="small" style="width: 100%">
-      <el-table-column prop="createdAt" label="时间" width="180">
-        <template #default="scope">{{ formatDateTime(scope.row.createdAt) }}</template>
-      </el-table-column>
-      <el-table-column prop="action" label="动作" width="170" />
-      <el-table-column prop="actor" label="操作者(脱敏)" width="120" />
-      <el-table-column prop="role" label="角色" width="100" />
-      <el-table-column prop="resource" label="资源" min-width="160" show-overflow-tooltip />
-      <el-table-column prop="operation" label="操作" width="120" />
-      <el-table-column prop="result" label="结果" width="100" />
-    </el-table>
-    <div class="pagination">
-      <el-pagination
-        v-model:current-page="auditQuery.pageNum"
-        v-model:page-size="auditQuery.pageSize"
-        :page-sizes="[10, 20, 50]"
-        :total="auditTotal"
-        layout="total, sizes, prev, pager, next"
-        @size-change="loadMyAuditLogs"
-        @current-change="loadMyAuditLogs"
-      />
-    </div>
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="60%">
       <el-descriptions :column="2" border>
         <el-descriptions-item label="病历编号">
@@ -111,7 +77,49 @@
       </template>
     </el-dialog>
 
-    <MedicalVerifyDialog v-model="verifyDialogVisible" :verify-result="verifyResult" />
+    <el-dialog v-model="verifyDialogVisible" title="病历验真结果" width="min(880px, 92%)">
+      <template v-if="verifyResult">
+        <el-alert
+          :title="verifyResult.trusted ? '三项校验全部通过，病历可信' : '存在未通过的校验项，请核对'"
+          :type="verifyResult.trusted ? 'success' : 'warning'"
+          :closable="false"
+          show-icon
+        />
+        <el-descriptions :column="1" border style="margin-top: 16px">
+          <el-descriptions-item label="哈希一致">
+            <el-tag :type="verifyResult.hashMatch ? 'success' : 'danger'" size="small">
+              {{ verifyResult.hashMatch ? "通过" : "不通过" }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="签名有效">
+            <el-tag :type="verifyResult.signatureValid ? 'success' : 'danger'" size="small">
+              {{ verifyResult.signatureValid ? "通过" : "不通过" }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="链上回执">
+            <el-tag :type="verifyResult.chainReceipt ? 'success' : 'danger'" size="small">
+              {{ verifyResult.chainReceipt ? "通过" : "不通过" }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="存证哈希">
+            <span class="hash-text">{{ verifyResult.contentHash }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="交易哈希">
+            <span class="hash-text">{{ verifyResult.txHash || "—" }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="区块高度">{{ verifyResult.blockNumber || "—" }}</el-descriptions-item>
+          <el-descriptions-item label="存证合约">
+            <span class="hash-text">{{ verifyResult.contractAddress || "—" }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="存证时间">
+            {{ verifyResult.evidenceTime ? formatEvidenceTime(verifyResult.evidenceTime) : "—" }}
+          </el-descriptions-item>
+        </el-descriptions>
+      </template>
+      <template #footer>
+        <el-button @click="verifyDialogVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog v-model="authDialogVisible" title="病历授权管理" width="70%">
       <div class="auth-record-head">
@@ -179,7 +187,6 @@
 <script setup lang="ts">
 import { ref, onMounted, reactive } from "vue";
 import { ElMessage } from "element-plus";
-import MedicalVerifyDialog from "../../components/MedicalVerifyDialog.vue";
 import {
   getMedicalRecordList,
   getMedicalRecordByIdentityNumber,
@@ -188,11 +195,9 @@ import {
   getMedicalRecordAuthorizations,
   authorizeMedicalRecord,
   revokeMedicalRecordAuthorization,
-  getMyAuditLogs,
   type MedicalVerifyResult,
   type DoctorInfo,
   type MedicalRecordAuthorizationItem,
-  type AuditLogItem,
 } from "../../api/medical";
 
 interface MedicalRecord {
@@ -219,33 +224,6 @@ const dialogVisible = ref(false);
 const dialogTitle = ref("病历详情");
 const verifyDialogVisible = ref(false);
 const verifyResult = ref<MedicalVerifyResult | null>(null);
-
-const auditDialogVisible = ref(false);
-const auditLoading = ref(false);
-const auditRows = ref<AuditLogItem[]>([]);
-const auditTotal = ref(0);
-const auditQuery = reactive({
-  action: "",
-  pageNum: 1,
-  pageSize: 10,
-});
-
-const loadMyAuditLogs = async () => {
-  auditLoading.value = true;
-  try {
-    const page = await getMyAuditLogs({
-      action: auditQuery.action || undefined,
-      pageNum: auditQuery.pageNum,
-      pageSize: auditQuery.pageSize,
-    });
-    auditRows.value = page.rows || [];
-    auditTotal.value = page.total || 0;
-  } catch (error) {
-    ElMessage.error("加载审计记录失败");
-  } finally {
-    auditLoading.value = false;
-  }
-};
 const selectedRecord = reactive({
   recordId: 0,
   patientName: "",
@@ -294,6 +272,7 @@ const trustTagType = (row: any) => {
   if (row?.evidenceStatus === "FAILED") return "danger";
   return "info";
 };
+const formatEvidenceTime = (ts: number) => new Date(ts * 1000).toLocaleString();
 
 const formatDateTime = (timestamp: number): string => {
   if (!timestamp) return "";
@@ -540,7 +519,6 @@ const handleRevoke = async (row: MedicalRecordAuthorizationItem) => {
 
 onMounted(() => {
   fetchMedicalRecords();
-  loadMyAuditLogs();
 });
 </script>
 
@@ -831,5 +809,12 @@ onMounted(() => {
       color: white;
     }
   }
+}
+
+.hash-text {
+  word-break: break-all;
+  font-family: ui-monospace, Consolas, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
 }
 </style>
