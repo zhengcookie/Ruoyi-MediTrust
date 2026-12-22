@@ -54,7 +54,7 @@
     "vue-cropper": "^1.1.1",
     "vue-demi": "^0.14.7",
     "vue-router": "^4.2.4",
-    "zeebe-bpmn-moddle": "^1.1.0"
+    "zeebe-bpmn-moddle": "^2.0.1"
   },
   "devDependencies": {
     "@rushstack/eslint-patch": "^1.2.0",
