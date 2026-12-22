@@ -2,7 +2,7 @@
   <el-dialog
     :model-value="modelValue"
     title="病历验真结果"
-    width="60%"
+    width="min(880px, 92%)"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <template v-if="verifyResult">
@@ -38,11 +38,11 @@
             {{ verifyResult.chainError ? "不可用" : verifyResult.chainReceipt ? "通过" : "不通过" }}
           </el-tag>
         </el-descriptions-item>
-        <el-descriptions-item v-if="showRecomputedHash" label="当前内容哈希">{{ verifyResult.recomputedHash }}</el-descriptions-item>
-        <el-descriptions-item label="存证哈希">{{ verifyResult.contentHash }}</el-descriptions-item>
-        <el-descriptions-item label="交易哈希">{{ verifyResult.txHash || "—" }}</el-descriptions-item>
+        <el-descriptions-item v-if="showRecomputedHash" label="当前内容哈希"><span class="hash-text">{{ verifyResult.recomputedHash }}</span></el-descriptions-item>
+        <el-descriptions-item label="存证哈希"><span class="hash-text">{{ verifyResult.contentHash }}</span></el-descriptions-item>
+        <el-descriptions-item label="交易哈希"><span class="hash-text">{{ verifyResult.txHash || "—" }}</span></el-descriptions-item>
         <el-descriptions-item label="区块高度">{{ verifyResult.blockNumber || "—" }}</el-descriptions-item>
-        <el-descriptions-item label="存证合约">{{ verifyResult.contractAddress || "—" }}</el-descriptions-item>
+        <el-descriptions-item label="存证合约"><span class="hash-text">{{ verifyResult.contractAddress || "—" }}</span></el-descriptions-item>
         <el-descriptions-item label="存证时间">
           {{ verifyResult.evidenceTime ? formatEvidenceTime(verifyResult.evidenceTime) : "—" }}
         </el-descriptions-item>
@@ -71,3 +71,10 @@ const emit = defineEmits<{ (e: "update:modelValue", value: boolean): void }>();
 
 const formatEvidenceTime = (ts: number) => new Date(ts * 1000).toLocaleString();
 </script>
+
+<style scoped>
+.hash-text {
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+</style>
