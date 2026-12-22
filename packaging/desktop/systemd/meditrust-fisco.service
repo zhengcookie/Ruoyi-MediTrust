@@ -1,0 +1,23 @@
+[Unit]
+PartOf=meditrust.target
+Description=MediTrust FISCO BCOS node (channel port 20200)
+After=network.target
+Before=meditrust-backend.service
+# 固定端口被占时不要无限重启：3 次内起不来就判定失败，让错误停在 journal 里
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+EnvironmentFile=@PREFIX@/config/meditrust.env
+WorkingDirectory=@PREFIX@/data/fisco
+ExecStartPre=@PREFIX@/scripts/lib/check-port.sh ${FISCO_RPC_PORT} fisco
+ExecStartPre=@PREFIX@/scripts/lib/check-port.sh ${FISCO_JSONRPC_PORT} fisco-jsonrpc
+ExecStart=@PREFIX@/runtime/fisco-node/fisco-bcos -c config.ini
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+KillMode=mixed
+
+[Install]
+WantedBy=meditrust.target

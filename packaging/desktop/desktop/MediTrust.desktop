@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=MediTrust
+Name[zh_CN]=MediTrust 医疗可信平台
+Comment=启动 MediTrust 本地服务（MySQL / Redis / FISCO BCOS / Spring Boot）
+# 路径用双引号包住：桌面文件的 Exec 按 shell 词法解析，含空格的安装路径不加引号会启动失败
+Exec="@PREFIX@/MediTrust.sh"
+Path=@PREFIX@
+Terminal=true
+Categories=Office;MedicalSoftware;
+StartupNotify=false

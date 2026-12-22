@@ -1,0 +1,43 @@
+# MediTrust 桌面端覆盖配置（追加到 jar 内 application.yml 之后生效）
+server:
+  port: 0
+  servlet:
+    context-path: /
+
+spring:
+  datasource:
+    druid:
+      master:
+        url: jdbc:mysql://127.0.0.1:13306/meditrust?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=GMT%2B8
+        username: root
+        password: ${DB_PASSWORD}
+      statViewServlet:
+        enabled: false
+  redis:
+    host: 127.0.0.1
+    port: 16379
+    password:
+    database: 0
+  # 前端产物已嵌入 jar 的 BOOT-INF/classes/static（见 replace-dist-in-jar.sh）。
+  # 曾经尝试过 spring.web.resources.static-locations 指向 app/dist，实测不生效
+  # （Spring Boot 2.5 + RuoYi 的 WebMvcConfigurer 会覆盖），所以不要写回来。
+
+ruoyi:
+  profile: /opt/meditrust/data/uploads
+
+fisco:
+  nodeList: 127.0.0.1:20200
+  groupId: 1
+  certPath: /opt/meditrust/app/conf
+  account:
+    accountAddress: /opt/meditrust/app/account
+    accountFilePath: /opt/meditrust/app/account/0Admin_key_0xb4f940e971b07ba2182176b6b068ad8aeb59aa42.pem
+  # 新链（2026-12-20 重建）上的合约地址。旧链地址 0x988fbd93… 已随 ~/fisco 丢失而失效。
+  # 重新部署后必须同步更新这两行，并在 build/desktop/MediTrust/app/ 留一份，否则会被 install-package 覆盖。
+  contractAddress:
+    asset: "0x2753ce9b0967c8260b56db9ba34f983d5ae3d819"
+    evidence: "0x8e0f97dde3b795b44422cb1540de07115e56967e"
+
+logging:
+  file:
+    path: /opt/meditrust/data/logs

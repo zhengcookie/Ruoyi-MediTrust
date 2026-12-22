@@ -1,0 +1,25 @@
+[Unit]
+PartOf=meditrust.target
+Description=MediTrust Spring Boot backend (dynamic port)
+After=meditrust-mysql.service meditrust-redis.service meditrust-fisco.service
+Requires=meditrust-mysql.service meditrust-redis.service meditrust-fisco.service
+# 起不来时最多重试 3 次（60 秒窗口），避免崩溃-重启风暴把真正的错误刷掉
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+EnvironmentFile=@PREFIX@/config/meditrust.env
+EnvironmentFile=@PREFIX@/data/secrets/meditrust.env
+ExecStart=@PREFIX@/scripts/run-backend.sh
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=40
+KillMode=mixed
+# 正常停服时 systemd 发 SIGTERM，JVM 以 143（128+15）退出。默认只把 0 视为成功，
+# 于是「按序停止」之后单元会显示 failed，健康检查/管理脚本会误判成启动失败。
+SuccessExitStatus=143
+SendSIGKILL=no
+
+[Install]
+WantedBy=meditrust.target

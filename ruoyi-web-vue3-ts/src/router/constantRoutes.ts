@@ -137,6 +137,14 @@ const constantRoutes: Array<RouteRecordRaw> = [
     path: "/",
     redirect: "/login",
   },
+  {
+    // 兜底路由：未匹配的路径一律回登录页。
+    // 桌面端启动器打开的是 http://127.0.0.1:<port>/index.html（后端在 "/" 上返回的是
+    // RuoYi 的欢迎文本，不是 SPA），若没有这条兜底，客户端路由匹配不到任何记录，
+    // Vue 会挂载出一个空白页。放在最后，保证它是优先级最低的一条。
+    path: "/:pathMatch(.*)*",
+    redirect: "/login",
+  },
 ];
 
 export default constantRoutes;

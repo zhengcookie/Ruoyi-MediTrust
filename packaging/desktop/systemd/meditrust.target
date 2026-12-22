@@ -1,0 +1,8 @@
+[Unit]
+Description=MediTrust 桌面端服务聚合目标
+Documentation=file:@PREFIX@/docs/桌面端打包实施方案.md
+Wants=meditrust-mysql.service meditrust-redis.service meditrust-fisco.service meditrust-backend.service
+After=network.target
+
+[Install]
+WantedBy=multi-user.target

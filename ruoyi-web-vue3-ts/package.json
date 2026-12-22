@@ -12,6 +12,8 @@
     "test": "vitest run --environment jsdom --passWithNoTests",
     "type-check": "vue-tsc --noEmit -p tsconfig.vitest.json --composite false",
     "build-only:prod": "vite build --mode production",
+    "build-only:desktop": "vite build --mode desktop --outDir dist-desktop --emptyOutDir",
+    "build:desktop": "run-p type-check build-only:desktop",
     "build-only:stag": "vite build --mode staging",
     "lint": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts --fix --ignore-path .gitignore",
     "lint:check": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts --ignore-path .gitignore"
