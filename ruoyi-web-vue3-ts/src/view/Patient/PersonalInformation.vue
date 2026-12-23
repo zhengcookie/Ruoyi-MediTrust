@@ -1,12 +1,13 @@
 <template>
-  <div class="personal-info">
-    <el-card>
+  <div class="personal-info medical-page">
+    <MedicalPageHeader title="个人信息" description="查看当前患者账号的基本资料。" />
+    <el-card shadow="never" class="medical-panel profile-card">
       <template #header>
         <div class="info-header">
           <span class="header-text">基本信息</span>
         </div>
       </template>
-      <el-descriptions :column="1" border>
+      <el-descriptions :column="compact ? 1 : 2" border>
         <!-- <el-descriptions-item label="账户ID">
                     {{ PersonalInformation.id }}
                 </el-descriptions-item> -->
@@ -29,7 +30,11 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from "vue";
+import MedicalPageHeader from "@/components/MedicalPageHeader.vue";
 import { getUserDetails } from "../../api/medical";
+import { useMediaQuery } from "@/utils/responsive";
+
+const compact = useMediaQuery("(max-width: 720px)");
 
 const patientId = ref(0);
 const PersonalInformation = reactive({
@@ -70,128 +75,27 @@ const getUserInfo = async () => {
 </script>
 
 <style scoped>
-/* 卡片样式 */
-.el-card {
-  background: linear-gradient(135deg, #ffffff 0%, #f0f2f5 100%);
-  border: none;
-  border-radius: 15px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
-  position: relative;
-  overflow: hidden;
+.profile-card {
+  max-width: 920px;
 }
 
-/* 卡片顶部渐变线条 */
-.el-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, #4a9e5c, #00d1ff);
+.profile-card :deep(.el-descriptions__label) {
+  width: 132px;
 }
 
-/* 统计区域样式 */
-.chart-stats {
-  display: flex;
-  justify-content: space-around;
-  margin-bottom: 20px;
-  background: linear-gradient(135deg, #ffffff 0%, #f8faff 100%);
-  border-radius: 12px;
-  padding: 20px;
-  position: relative;
-  overflow: hidden;
-  border: 1px solid rgba(74, 158, 92, 0.1);
+.profile-card :deep(.el-descriptions__label),
+.profile-card :deep(.el-descriptions__content) {
+  overflow-wrap: anywhere;
 }
 
-/* 科技感扫光动画 */
-.chart-stats::before {
-  content: "";
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: linear-gradient(45deg, transparent 45%, rgba(74, 158, 92, 0.1) 50%, transparent 55%);
-  animation: light-sweep 3s infinite linear;
+@media (max-width: 720px) {
+  .profile-card :deep(.el-descriptions__label) {
+    width: 76px;
+    white-space: nowrap;
+  }
 }
 
-/* 统计项样式 */
-.stat-item {
-  position: relative;
-  text-align: center;
-  padding: 15px 25px;
-  background: rgba(255, 255, 255, 0.9);
-  border-radius: 8px;
-  transition: all 0.3s ease;
-  border: 1px solid rgba(74, 158, 92, 0.2);
-  z-index: 1;
-}
-
-.stat-item:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 5px 15px rgba(74, 158, 92, 0.2);
-}
-
-/* 数值样式 */
-.stat-value {
-  font-size: 28px;
-  font-weight: bold;
-  background: linear-gradient(45deg, #4a9e5c, #2196f3);
-  -webkit-background-clip: text;
-  color: transparent;
-  position: relative;
-}
-
-/* 标签样式 */
-.stat-label {
-  font-size: 16px;
-  color: #5c6c8c;
-  margin-top: 5px;
-  font-weight: 500;
-}
-
-/* 标题样式 */
 .info-header {
-  padding: 15px 0;
-  position: relative;
-}
-
-.header-text {
-  font-size: 18px;
-  font-weight: 600;
-  color: #2c3e50;
-  position: relative;
-  padding-left: 15px;
-}
-
-.header-text::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 4px;
-  height: 18px;
-  background: linear-gradient(to bottom, #4a9e5c, #2196f3);
-  border-radius: 2px;
-}
-
-/* 扫光动画 */
-@keyframes light-sweep {
-  0% {
-    transform: translate(-50%, -50%) rotate(0deg);
-  }
-
-  100% {
-    transform: translate(-50%, -50%) rotate(360deg);
-  }
-}
-
-/* 图表容器样式 */
-.el-card :deep(.echarts) {
-  border-radius: 8px;
-  padding: 10px;
-  background: rgba(255, 255, 255, 0.8);
+  line-height: 22px;
 }
 </style>

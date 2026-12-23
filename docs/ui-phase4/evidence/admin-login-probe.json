@@ -1,0 +1,28 @@
+{
+  "loginSucceeded": false,
+  "landed": false,
+  "url": "http://localhost:5173/login",
+  "login": {
+    "httpStatus": 200,
+    "body": {
+      "code": 401,
+      "msg": "用户名或密码错误"
+    }
+  },
+  "consoleErrors": [
+    "登录错误: Error: [🍍]: \"getActivePinia()\" was called but there was no active Pinia. Are you trying to use a store before calling \"app.use(pinia)\"?\nSee https://pinia.vuejs.org/core-concepts/outside-component-usage.html for help.\nThis will fail in production.\n    at useStore (http://localhost:5173/node_modules/.vite/deps/pinia.js?v=b489d647:1198:27)\n    at http://localhost:5173/src/utils/request.ts:151:19\n    at async Axios$1.request (http://localhost:5173/node_modules/.vite/deps/axios.js?v=b489d647:3344:11)"
+  ],
+  "pageErrors": [],
+  "requestFailed": [],
+  "httpErrors": [],
+  "warnings": [],
+  "api": [
+    {
+      "method": "POST",
+      "path": "/login",
+      "status": 200,
+      "businessCode": 401,
+      "msg": "用户名或密码错误"
+    }
+  ]
+}

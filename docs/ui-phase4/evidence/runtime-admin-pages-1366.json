@@ -1,0 +1,193 @@
+{
+  "results": [
+    {
+      "route": "/admin/index",
+      "name": "概览",
+      "url": "/admin/index",
+      "title": "管理控制台",
+      "rows": 5,
+      "headers": [
+        "模块",
+        "实施票",
+        "说明"
+      ],
+      "alerts": [],
+      "total": [],
+      "overflow": [
+        1366,
+        1366
+      ],
+      "body": "云链·医问\nMediTrust\n工作空间\n概览\n用户角色\n机构字典\n病历元数据\n审计日志\n运营汇总\n管理控制台\n主题设置\nadmin\n管理台概览\n\n查看当前管理员账号与可以进入的管理模块。\n\n当前登录管理员\n账号名称\tadmin\t医疗角色\tadmin\n账号类型\t管理员（userType=3）\t会话凭据\t已建立（JWT）\n功能模块\n模块\n\t\n实施票\n\t\n说明\n用户与角色\n\t\n本票（#19）\n\t\n复用 RuoYi 的 /system/user、/system/role 接口\n\n\n机构字典\n\t\nT5\n\t\n医院与科室字典的维护\n\n\n病历元数据\n\t\nT7\n\t\n病历版本、内容哈希与上链状态（不含正文）\n\n\n审计日志\n\t\nT8\n\t\n授权与访问审计记录的检索（已脱敏，可过滤分页）\n\n\n运营汇总\n\t\nT9\n\t\n存证统计 + 用户/挂号/病历状态分布\n\n管理模块使用后端接口数据，不使用前端示例数据。",
+      "dialogs": [],
+      "newApi": [
+        "GET /getInfo 200/200 获取数据成功!",
+        "GET /getInfo 200/200 获取数据成功!",
+        "GET /getInfo 200/200 获取数据成功!"
+      ]
+    },
+    {
+      "route": "/admin/users",
+      "name": "用户角色",
+      "url": "/admin/users",
+      "title": "管理控制台",
+      "rows": 7,
+      "headers": [
+        "用户ID",
+        "账号名称",
+        "昵称",
+        "邮箱",
+        "状态",
+        "创建时间"
+      ],
+      "alerts": [],
+      "total": [
+        "Total 7"
+      ],
+      "overflow": [
+        1366,
+        1366
+      ],
+      "body": "t@test.com\n\t\ntestdoc\n\t\nt@test.com\n\t\n正常\n\t\n2026-12-12 09:17:50\n\n\n106\n\t\nz2132085753@qq.com\n\t\nzheng\n\t\nz2132085753@qq.com\n\t\n正常\n\t\n2026-12-12 09:17:58\n\n\n107\n\t\n2132085753@qq.com\n\t\ncookie\n\t\n2132085753@qq.com\n\t\n正常\n\t\n2026-12-12 15:50:07\n\n\n108\n\t\nz2132085753@outlook.com\n\t\nzhangsan\n\t\nz2132085753@outlook.com\n\t\n正常\n\t\n2026-12-12 15:52:15\n\n\n109\n\t\nsmoke232202@example.invalid\n\t\nsmk232202\n\t\nsmoke232202@example.invalid\n\t\n正常\n\t\n2026-12-16 23:22:02\nTotal 7\n10/page\n1\n用户\n角色",
+      "dialogs": [],
+      "newApi": [
+        "GET /getInfo 200/200 获取数据成功!",
+        "GET /system/role/list 200/200 查询成功",
+        "GET /system/user/list 200/200 查询成功",
+        "GET /getInfo 200/200 获取数据成功!"
+      ]
+    },
+    {
+      "route": "/admin/hospital",
+      "name": "机构字典",
+      "url": "/admin/hospital",
+      "title": "管理控制台",
+      "rows": 3,
+      "headers": [
+        "医院名称",
+        "编码",
+        "排序",
+        "状态",
+        "操作",
+        "科室名称",
+        "编码",
+        "排序",
+        "状态",
+        "操作"
+      ],
+      "alerts": [],
+      "total": [],
+      "overflow": [
+        1366,
+        1366
+      ],
+      "body": "云链·医问\nMediTrust\n工作空间\n概览\n用户角色\n机构字典\n病历元数据\n审计日志\n运营汇总\n管理控制台\n主题设置\nadmin\n机构字典\n\n维护医院与科室字典：新增、编辑（名称/编码/排序）、启用与停用。停用只影响患者挂号下拉（仅返回启用项），历史挂号与病历里的名称快照和 ID 不受影响。\n\n医院\n新增医院\n医院名称\n\t\n编码\n\t\n排序\n\t\n状态\n\t\n操作\nMediTrust 测试医院\n\t\n\t\n0\n\t\n启用\n\t\n编辑\n\n\n北京协和医院\n\t\n\t\n0\n\t\n启用\n\t\n编辑\n科室\nMediTrust 测试医院\nMediTrust 测试医院\n新增科室\n科室名称\n\t\n编码\n\t\n排序\n\t\n状态\n\t\n操作\n内科\n\t\n\t\n0\n\t\n启用\n\t\n编辑",
+      "dialogs": [],
+      "newApi": [
+        "GET /getInfo 200/200 获取数据成功!",
+        "GET /hospitalsForAdmin 200/ ",
+        "GET /getInfo 200/200 获取数据成功!",
+        "GET /departmentsForAdmin 200/ "
+      ]
+    },
+    {
+      "route": "/admin/record-meta",
+      "name": "病历元数据",
+      "url": "/admin/record-meta",
+      "title": "管理控制台",
+      "rows": 17,
+      "headers": [
+        "病历ID",
+        "患者ID",
+        "医生ID",
+        "状态",
+        "版本",
+        "内容哈希",
+        "存证",
+        "交易哈希",
+        "区块号",
+        "创建时间"
+      ],
+      "alerts": [],
+      "total": [],
+      "overflow": [
+        1366,
+        1366
+      ],
+      "body": "e81aaa8800ba\n\t\n0x15\n\t\n2026/12/12 10:53:15\n\n\n2\n\t\n3\n\t\n2\n\t\nEVIDENCED\n\t\n2\n\t\nb7e432363eb0500834a9a25aabeda6d19bcff86e46c63a37410d0a7bdc7c5697\n\t\nEVIDENCED\n\t\n0xbe049afb4415533224a589ef50e0261f2d47b3c04591e55bf1f96579fc292790\n\t\n0x12\n\t\n2026/12/12 10:03:19\n\n\n1\n\t\n3\n\t\n2\n\t\nEVIDENCED\n\t\n2\n\t\nb9595d63ccaecd731c4e57d2aec643f73e1776f017ae982e448ab5c0ec5796f5\n\t\nEVIDENCED\n\t\n0xc31a8ecee47a75e8ed069f9a579146d36ec7dd8aecf5922972461c18d3ec753a\n\t\n0xf\n\t\n2026/12/12 09:26:44",
+      "dialogs": [],
+      "newApi": [
+        "GET /getInfo 200/200 获取数据成功!",
+        "GET /getInfo 200/200 获取数据成功!",
+        "GET /admin/medicalRecordMetadata 200/ "
+      ]
+    },
+    {
+      "route": "/admin/audit",
+      "name": "审计日志",
+      "url": "/admin/audit",
+      "title": "管理控制台",
+      "rows": 20,
+      "headers": [
+        "时间",
+        "动作",
+        "操作者",
+        "角色",
+        "资源",
+        "操作",
+        "结果"
+      ],
+      "alerts": [],
+      "total": [
+        "Total 336"
+      ],
+      "overflow": [
+        1366,
+        1366
+      ],
+      "body": "dmin\n\t\n\t\n\t\nSUCCESS\n\n\n2026/12/23 19:19:12\n\t\nLOGIN\n\t\na****\n\t\nadmin\n\t\n\t\n\t\nSUCCESS\n\n\n2026/12/23 19:18:29\n\t\nSENSITIVE_VIEW\n\t\na****\n\t\nadmin\n\t\nmedical-record-metadata\n\t\n\t\nSUCCESS\n\n\n2026/12/23 19:18:25\n\t\nSENSITIVE_VIEW\n\t\na****\n\t\nadmin\n\t\nmedical-record-metadata\n\t\n\t\nSUCCESS\n\n\n2026/12/23 19:18:16\n\t\nSENSITIVE_VIEW\n\t\na****\n\t\nadmin\n\t\nmedical-record-metadata\n\t\n\t\nSUCCESS\n\n\n2026/12/23 19:17:38\n\t\nLOGIN\n\t\na****\n\t\nadmin\n\t\n\t\n\t\nSUCCESS\nTotal 336\n20/page\n1\n2\n3\n4\n5\n6\n17",
+      "dialogs": [],
+      "newApi": [
+        "GET /getInfo 200/200 获取数据成功!",
+        "GET /getInfo 200/200 获取数据成功!",
+        "GET /admin/auditLogs 200/200 "
+      ]
+    },
+    {
+      "route": "/admin/summary",
+      "name": "运营汇总",
+      "url": "/admin/summary",
+      "title": "管理控制台",
+      "rows": 11,
+      "headers": [
+        "角色",
+        "人数",
+        "状态",
+        "数量",
+        "状态",
+        "数量"
+      ],
+      "alerts": [
+        "链上服务当前不可用：已展示本地聚合数据，存证回执可能延迟"
+      ],
+      "total": [],
+      "overflow": [
+        1366,
+        1366
+      ],
+      "body": "总\n\n存证统计来自 medical_record_evidence 聚合查询，不加载病历正文。成功率口径：EVIDENCED / (EVIDENCED + FAILED)，FAILED 不计入成功率，PENDING 不进分母。\n\n链上服务当前不可用：已展示本地聚合数据，存证回执可能延迟\n待上链\nPENDING\n0\n已存证\nEVIDENCED\n17\n存证失败\nFAILED\n0\n存证成功率\nEVIDENCED 占比\n100%\n存证概况\n存证总数\t17\t最近存证时间\t2026/12/23 09:59:00\t链服务\t\n不可用（降级）\n用户角色分布\n角色\n\t\n人数\n患者\n\t\n4\n\n\n医生\n\t\n1\n\n\n管理员\n\t\n1\n挂号状态分布\n状态\n\t\n数量\nCANCELLED\n\t\n1\n\n\nCOMPLETED\n\t\n2\n\n\nSCHEDULED\n\t\n14\n病历状态分布\n状态\n\t\n数量\nCOMPLETED\n\t\n0\n\n\nSIGNED\n\t\n0\n\n\nDRAFT\n\t\n0\n\n\nEVIDENCED\n\t\n17\n\n\nVOID\n\t\n0",
+      "dialogs": [],
+      "newApi": [
+        "GET /getInfo 200/200 获取数据成功!",
+        "GET /getInfo 200/200 获取数据成功!",
+        "GET /admin/evidenceSummary 200/200 "
+      ]
+    }
+  ],
+  "console": [],
+  "page": [],
+  "http": [],
+  "failed": [],
+  "warnings": [],
+  "round": 5,
+  "capturedAt": "2026-12-23T19:30:32.4104583+08:00"
+}

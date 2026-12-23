@@ -1,22 +1,59 @@
 import { themes, defaultTheme } from "../constants/themes";
 
+const toRgb = (color: string) => {
+  const value = parseInt(color.replace("#", ""), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+};
+
+/** Mix a theme colour with white/black for Element Plus's tint variables. */
+const mixColor = (color: string, target: "#ffffff" | "#000000", weight: number) => {
+  const rgb = toRgb(color);
+  const other = toRgb(target);
+  return (
+    "#" +
+    rgb
+      .map((channel, index) =>
+        Math.round(channel * (1 - weight) + other[index] * weight)
+          .toString(16)
+          .padStart(2, "0")
+      )
+      .join("")
+  );
+};
+
 // 应用主题
 export const applyTheme = (themeName: string) => {
   const theme = themes.find((t) => t.name === themeName) || defaultTheme;
+  const root = document.documentElement;
 
-  document.documentElement.style.setProperty("--primary-color", theme.primary);
-  document.documentElement.style.setProperty("--secondary-color", theme.secondary);
-  document.documentElement.style.setProperty("--background-gradient-start", theme.gradientStart);
-  document.documentElement.style.setProperty("--background-gradient-end", theme.gradientEnd);
-  document.documentElement.style.setProperty("--text-color", theme.textColor);
-  document.documentElement.style.setProperty("--text-color-secondary", theme.textColorSecondary);
-  document.documentElement.style.setProperty("--header-text-color", theme.headerTextColor || theme.textColor);
-  document.documentElement.style.setProperty("--card-background", "rgba(255, 255, 255, 0.95)");
-  document.documentElement.style.setProperty("--header-background", "linear-gradient(90deg, #ffffff, var(--background-gradient-start))");
-  document.documentElement.style.setProperty("--menu-hover", "rgba(0, 0, 0, 0.1)");
-  document.documentElement.style.setProperty("--table-text-color", "#2c3e50");
-  document.documentElement.style.setProperty("--table-header-color", "#606266");
-  document.documentElement.style.setProperty("--table-row-hover", "#f5f7fa");
+  // Keep both the legacy variables (used by existing pages) and Element Plus in sync.
+  const primaryRgb = toRgb(theme.primary).join(", ");
+  const secondaryRgb = toRgb(theme.secondary).join(", ");
+  root.style.setProperty("--primary-color", theme.primary);
+  root.style.setProperty("--secondary-color", theme.secondary);
+  root.style.setProperty("--primary-color-rgb", primaryRgb);
+  root.style.setProperty("--secondary-color-rgb", secondaryRgb);
+  root.style.setProperty("--el-color-primary", theme.primary);
+  root.style.setProperty("--el-color-primary-rgb", primaryRgb);
+  root.style.setProperty("--el-color-primary-light-3", mixColor(theme.primary, "#ffffff", 0.3));
+  root.style.setProperty("--el-color-primary-light-5", mixColor(theme.primary, "#ffffff", 0.5));
+  root.style.setProperty("--el-color-primary-light-7", mixColor(theme.primary, "#ffffff", 0.7));
+  root.style.setProperty("--el-color-primary-light-8", mixColor(theme.primary, "#ffffff", 0.8));
+  root.style.setProperty("--el-color-primary-light-9", mixColor(theme.primary, "#ffffff", 0.9));
+  root.style.setProperty("--el-color-primary-dark-2", mixColor(theme.primary, "#000000", 0.2));
+  root.style.setProperty("--medical-primary-soft", mixColor(theme.primary, "#ffffff", 0.92));
+  root.style.setProperty("--medical-primary-soft-strong", mixColor(theme.primary, "#ffffff", 0.86));
+  root.style.setProperty("--background-gradient-start", theme.gradientStart);
+  root.style.setProperty("--background-gradient-end", theme.gradientEnd);
+  root.style.setProperty("--text-color", theme.textColor);
+  root.style.setProperty("--text-color-secondary", theme.textColorSecondary);
+  root.style.setProperty("--header-text-color", theme.headerTextColor || theme.textColor);
+  root.style.setProperty("--card-background", "rgba(255, 255, 255, 0.95)");
+  root.style.setProperty("--header-background", "#ffffff");
+  root.style.setProperty("--menu-hover", adjustOpacity(theme.primary, 0.08));
+  root.style.setProperty("--table-text-color", "#2c3e50");
+  root.style.setProperty("--table-header-color", "#606266");
+  root.style.setProperty("--table-row-hover", "#f5f7fa");
 };
 
 // 调整颜色亮度的辅助函数

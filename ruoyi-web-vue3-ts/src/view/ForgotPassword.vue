@@ -1,15 +1,14 @@
 <template>
-  <animated-background v-slot="{ themeColors }">
-    <div class="forgot-password">
-      <div class="is-forgot-password">
+  <animated-background>
+    <div class="forgot-password medical-auth">
+      <div class="is-forgot-password auth-card auth-card--register">
         <h3 class="title">云链·医问</h3>
         <h4 class="subtitle">忘记密码</h4>
-        <el-form ref="formRef" :model="forgotPasswordItem" :rules="rules" style="max-width: 400px" label-width="auto" class="forgot-password-form" @submit.prevent="onSubmit">
+        <el-form ref="formRef" :model="forgotPasswordItem" :rules="rules" label-position="top" class="forgot-password-form" @submit.prevent="onSubmit">
           <el-form-item label="用户名" prop="userName">
             <el-input
               id="userName"
               v-model.trim="forgotPasswordItem.userName"
-              style="width: 300px"
               type="text"
               class="form-control"
               placeholder="请输入用户名"
@@ -18,15 +17,14 @@
           </el-form-item>
           <el-form-item label="用户类型" prop="userType">
             <el-radio-group v-model="forgotPasswordItem.userType">
-              <el-radio :value="1" size="small">患者</el-radio>
-              <el-radio :value="2" size="small">医生</el-radio>
+              <el-radio :value="1">患者</el-radio>
+              <el-radio :value="2">医生</el-radio>
             </el-radio-group>
           </el-form-item>
           <el-form-item label="邮箱" prop="email">
             <el-input
               id="email"
               v-model.trim="forgotPasswordItem.email"
-              style="width: 300px"
               type="email"
               class="form-control"
               placeholder="请输入邮箱"
@@ -39,7 +37,6 @@
               <el-input
                 id="verification-code"
                 v-model.trim="forgotPasswordItem.inputCode"
-                style="width: 200px"
                 type="text"
                 class="form-control"
                 placeholder="请输入验证码"
@@ -51,7 +48,6 @@
             <el-input
               id="password"
               v-model.trim="forgotPasswordItem.password"
-              style="width: 300px"
               type="password"
               class="form-control"
               placeholder="请输入新密码"
@@ -62,7 +58,6 @@
             <el-input
               id="confirmPassword"
               v-model.trim="forgotPasswordItem.confirmPassword"
-              style="width: 300px"
               type="password"
               class="form-control"
               placeholder="请确认新密码"
@@ -75,19 +70,13 @@
             type="primary"
             class="submit-btn"
             :loading="loading"
-            :style="{
-              background: `linear-gradient(135deg, ${themeColors.buttonGradientStart} 0%, ${themeColors.buttonGradientEnd} 100%)`,
-            }"
             @click="onSubmit"
           >
             重置密码
           </el-button>
           <el-button
             class="reset-btn"
-            :style="{
-              borderColor: themeColors.buttonGradientStart,
-              color: themeColors.buttonGradientStart,
-            }"
+            plain
             @click="clearForm"
           >
             重置
@@ -96,7 +85,7 @@
         <div class="login-link">
           <p>
             想起密码？
-            <router-link :style="{ color: themeColors.buttonGradientStart }" to="/login">点击登录</router-link>
+            <router-link to="/login">点击登录</router-link>
           </p>
         </div>
       </div>
@@ -287,245 +276,5 @@ const clearForm = () => {
 </script>
 
 <style scoped>
-.forgot-password {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  overflow: hidden;
-  z-index: 1;
-}
-
-.is-forgot-password {
-  position: relative;
-  box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.9);
-  width: 550px;
-  min-height: 450px;
-  display: flex;
-  flex-flow: column;
-  justify-content: space-around;
-  align-items: center;
-  padding: 40px;
-  border-radius: 20px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  animation: slideUp 0.6s ease-out;
-  z-index: 2;
-}
-
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.title {
-  color: #2c3e50;
-  font-size: 28px;
-  margin-bottom: 10px;
-  font-weight: 600;
-  text-align: center;
-  position: relative;
-}
-
-.subtitle {
-  color: #5a6d82;
-  font-size: 18px;
-  margin-bottom: 30px;
-  font-weight: 500;
-  text-align: center;
-  position: relative;
-  padding-bottom: 15px;
-}
-
-.subtitle::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 60px;
-  height: 3px;
-  background: linear-gradient(90deg, var(--theme-button-start), var(--theme-button-end));
-  border-radius: 3px;
-}
-
-.forgot-password-form {
-  width: 100%;
-  margin-bottom: 20px;
-  z-index: 3;
-}
-
-:deep(.el-form-item) {
-  margin-bottom: 22px;
-}
-
-:deep(.el-form-item__label) {
-  font-weight: 500;
-  color: #2c3e50;
-}
-
-:deep(.el-input__wrapper) {
-  background: rgba(255, 255, 255, 0.8);
-  border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
-  transition: all 0.3s ease;
-}
-
-:deep(.el-input__wrapper:hover) {
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
-}
-
-:deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px #4a9e5c;
-  transform: translateY(-1px);
-}
-
-:deep(.el-radio__input.is-checked .el-radio__inner) {
-  background: #4a9e5c;
-  border-color: #4a9e5c;
-}
-
-:deep(.el-radio__label) {
-  color: #2c3e50;
-}
-
-.form-group {
-  display: flex;
-  justify-content: center;
-  gap: 15px;
-  margin-top: 20px;
-  position: relative;
-  z-index: 3;
-}
-
-.submit-btn,
-.reset-btn {
-  position: relative;
-  z-index: 3;
-}
-
-.submit-btn {
-  min-width: 120px;
-  height: 40px;
-  font-size: 16px;
-  border: none;
-  color: white;
-  border-radius: 8px;
-  transition: all 0.3s ease;
-  position: relative;
-  overflow: hidden;
-}
-
-.submit-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-}
-
-.submit-btn:active {
-  transform: translateY(0);
-}
-
-.reset-btn {
-  min-width: 120px;
-  height: 40px;
-  font-size: 16px;
-  background: white;
-  border-radius: 8px;
-  transition: all 0.3s ease;
-}
-
-.reset-btn:hover {
-  transform: translateY(-2px);
-}
-
-.login-link {
-  margin-top: 20px;
-  font-size: 14px;
-  text-align: center;
-}
-
-.login-link a {
-  text-decoration: none;
-  font-weight: 500;
-  transition: all 0.3s ease;
-  position: relative;
-}
-
-.login-link a:hover {
-  opacity: 0.8;
-}
-
-.verification-code-container {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.verification-image-container {
-  margin-top: 10px;
-  display: flex;
-  justify-content: center;
-}
-
-.verification-image {
-  border-radius: 4px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
-  transition: all 0.3s ease;
-  cursor: pointer; /* 添加鼠标指针样式 */
-}
-
-.verification-image:hover {
-  transform: scale(1.05);
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
-  filter: brightness(1.05); /* 鼠标悬浮时微微变亮 */
-}
-
-/* 添加点击效果 */
-.verification-image:active {
-  transform: scale(0.98);
-  filter: brightness(0.95);
-}
-@keyframes changeForgotPasswordLink {
-  0% {
-    --forgot-password-link-color: #1e88e5;
-  }
-
-  20% {
-    --forgot-password-link-color: #2e7d32;
-  }
-
-  40% {
-    --forgot-password-link-color: #f4511e;
-  }
-
-  60% {
-    --forgot-password-link-color: #6a1b9a;
-  }
-
-  80% {
-    --forgot-password-link-color: #0277bd;
-  }
-
-  100% {
-    --forgot-password-link-color: #c62828;
-  }
-}
-
-/* 移除旧的背景装饰，因为现在使用 AnimatedBackground 组件 */
-.forgot-password::before,
-.forgot-password::after {
-  display: none;
-}
+/* Auth surface styles are shared in assets/styles/medical-tokens.css. */
 </style>

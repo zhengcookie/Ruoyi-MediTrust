@@ -1,0 +1,535 @@
+{
+  "doctor-mobile-dialog": [
+    {
+      "title": "病历详情",
+      "rect": {
+        "x": 16,
+        "y": 16,
+        "width": 358,
+        "height": 812,
+        "right": 374,
+        "bottom": 828
+      },
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "fitsX": true,
+      "fitsY": true,
+      "body": {
+        "clientHeight": 686,
+        "scrollHeight": 823
+      }
+    }
+  ],
+  "doctor-mobile-errors": {
+    "console": [],
+    "page": [],
+    "failed": [],
+    "http": []
+  },
+  "doctor-after-1366": {
+    "url": "/doctor/records",
+    "title": "云链·医问",
+    "viewport": {
+      "width": 1366,
+      "height": 768,
+      "dpr": 1
+    },
+    "document": {
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "scrollHeight": 768,
+      "bodyScrollWidth": 1366,
+      "overflowX": "visible"
+    },
+    "horizontalOverflow": false,
+    "colors": {
+      "primary": "#0277bd",
+      "canvas": "#f3f6fa",
+      "surface": "#ffffff",
+      "text": "#1c354d",
+      "shellClass": "medical-shell ocean",
+      "bodyBg": "rgb(243, 246, 250)",
+      "mainBg": "rgb(243, 246, 250)"
+    },
+    "shell": {
+      "x": 0,
+      "y": 0,
+      "width": 1366,
+      "height": 768,
+      "right": 1366,
+      "bottom": 768
+    },
+    "sidebar": {
+      "x": 0,
+      "y": 0,
+      "width": 224,
+      "height": 768,
+      "right": 224,
+      "bottom": 768,
+      "position": "fixed",
+      "overflowY": "auto",
+      "scrollHeight": 768,
+      "background": "rgb(251, 253, 255)"
+    },
+    "brand": {
+      "x": 0,
+      "y": 0,
+      "width": 223,
+      "height": 65,
+      "right": 223,
+      "bottom": 65
+    },
+    "header": {
+      "x": 224,
+      "y": 0,
+      "width": 1142,
+      "height": 64,
+      "right": 1366,
+      "bottom": 64,
+      "background": "rgb(255, 255, 255)",
+      "scrollWidth": 1142,
+      "scrollHeight": 63
+    },
+    "headerTitle": "医生工作台",
+    "main": {
+      "x": 224,
+      "y": 64,
+      "width": 1142,
+      "height": 704,
+      "right": 1366,
+      "bottom": 768,
+      "padding": "24px 28px",
+      "background": "rgb(243, 246, 250)",
+      "scrollWidth": 1142
+    },
+    "theme": {
+      "button": {
+        "x": 1105,
+        "y": 13.5,
+        "width": 97,
+        "height": 36,
+        "right": 1202,
+        "bottom": 49.5
+      },
+      "visible": true,
+      "label": "主题设置",
+      "color": "rgb(82, 107, 130)",
+      "bg": "rgb(255, 255, 255)",
+      "border": "rgb(225, 233, 241)"
+    },
+    "account": {
+      "avatar": {
+        "x": 1216,
+        "y": 11.5,
+        "width": 122,
+        "height": 40,
+        "right": 1338,
+        "bottom": 51.5
+      },
+      "visible": true,
+      "username": "演示医生乙",
+      "nameVisible": true
+    },
+    "menu": [
+      {
+        "label": "首页",
+        "active": false,
+        "rect": {
+          "x": 12,
+          "y": 113,
+          "width": 199,
+          "height": 44,
+          "right": 211,
+          "bottom": 157
+        },
+        "color": "rgb(28, 53, 77)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "visible": true,
+        "labelVisible": true
+      },
+      {
+        "label": "个人信息",
+        "active": false,
+        "rect": {
+          "x": 12,
+          "y": 161,
+          "width": 199,
+          "height": 44,
+          "right": 211,
+          "bottom": 205
+        },
+        "color": "rgb(28, 53, 77)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "visible": true,
+        "labelVisible": true
+      },
+      {
+        "label": "挂号预约",
+        "active": false,
+        "rect": {
+          "x": 12,
+          "y": 209,
+          "width": 199,
+          "height": 44,
+          "right": 211,
+          "bottom": 253
+        },
+        "color": "rgb(28, 53, 77)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "visible": true,
+        "labelVisible": true
+      },
+      {
+        "label": "病历管理",
+        "active": true,
+        "rect": {
+          "x": 12,
+          "y": 257,
+          "width": 199,
+          "height": 44,
+          "right": 211,
+          "bottom": 301
+        },
+        "color": "rgb(2, 96, 159)",
+        "bg": "rgb(232, 243, 250)",
+        "visible": true,
+        "labelVisible": true
+      },
+      {
+        "label": "健康大屏",
+        "active": false,
+        "rect": {
+          "x": 12,
+          "y": 305,
+          "width": 199,
+          "height": 44,
+          "right": 211,
+          "bottom": 349
+        },
+        "color": "rgb(28, 53, 77)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "visible": true,
+        "labelVisible": true
+      }
+    ],
+    "h2": [
+      {
+        "text": "病历管理",
+        "rect": {
+          "x": 252,
+          "y": 88,
+          "width": 488,
+          "height": 28,
+          "right": 740,
+          "bottom": 116
+        },
+        "fontSize": "20px",
+        "fontWeight": "600",
+        "color": "rgb(18, 41, 63)"
+      }
+    ],
+    "cards": [
+      {
+        "rect": {
+          "x": 252,
+          "y": 238,
+          "width": 1086,
+          "height": 182,
+          "right": 1338,
+          "bottom": 420
+        },
+        "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+        "bg": "rgb(255, 255, 255)",
+        "border": "1px solid rgb(225, 233, 241)",
+        "headerBg": null,
+        "bodyRect": {
+          "x": 253,
+          "y": 239,
+          "width": 1084,
+          "height": 180,
+          "right": 1337,
+          "bottom": 419
+        }
+      }
+    ],
+    "charts": [],
+    "tables": [
+      {
+        "rect": {
+          "x": 253,
+          "y": 239,
+          "width": 1084,
+          "height": 121,
+          "right": 1337,
+          "bottom": 360
+        },
+        "scrollWidth": 1084,
+        "clientWidth": 1084,
+        "bodyScrollWidth": 1084,
+        "bodyClientWidth": 1084,
+        "rowsRendered": 1,
+        "headers": [
+          "病历ID",
+          "患者 / 医生",
+          "医院 / 科室",
+          "访问来源",
+          "创建时间",
+          "病历状态",
+          "可信状态",
+          "操作"
+        ]
+      }
+    ],
+    "headings": [
+      {
+        "text": "病历管理",
+        "size": "20px",
+        "weight": "600",
+        "color": "rgb(18, 41, 63)"
+      }
+    ],
+    "overflowing": [],
+    "bodyText": "云链·医问 MediTrust 工作空间 首页 个人信息 挂号预约 病历管理 健康大屏 医生工作台 主题设置 演示医生乙 病历管理 按病历 ID 查询，查看临床内容与可信状态。仅对后端允许操作的病历展示对应入口。 搜索病历 填写病历 批量删除 共 1 条病历 病历ID 患者 / 医生 医院 / 科室 访问来源 创建时间 病历状态 可信状态 操作 900001 演示患者甲 医生：演示医生乙 演示总医院 科室：全科医学科 主治（只读） 2026-12-23 09:58:27 已完成 v1 · 旧版病历 已存证 只读 验真 Total 1 10/page 1"
+  },
+  "patient-mobile-dialog": [
+    {
+      "title": "挂号预约详情",
+      "rect": {
+        "x": 16,
+        "y": 16,
+        "width": 358,
+        "height": 569,
+        "right": 374,
+        "bottom": 585
+      },
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "fitsX": true,
+      "fitsY": true,
+      "body": {
+        "clientHeight": 443,
+        "scrollHeight": 443
+      }
+    }
+  ],
+  "patient-mobile-errors": {
+    "console": [],
+    "page": [],
+    "failed": [],
+    "http": []
+  },
+  "patient-after-1366": {
+    "url": "/patient/reserveinfo",
+    "title": "云链·医问",
+    "viewport": {
+      "width": 1366,
+      "height": 768,
+      "dpr": 1
+    },
+    "document": {
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "scrollHeight": 768,
+      "bodyScrollWidth": 1366,
+      "overflowX": "visible"
+    },
+    "horizontalOverflow": false,
+    "colors": {
+      "primary": "#0277bd",
+      "canvas": "#f3f6fa",
+      "surface": "#ffffff",
+      "text": "#1c354d",
+      "shellClass": "medical-shell ocean",
+      "bodyBg": "rgb(243, 246, 250)",
+      "mainBg": "rgb(243, 246, 250)"
+    },
+    "shell": {
+      "x": 0,
+      "y": 0,
+      "width": 1366,
+      "height": 768,
+      "right": 1366,
+      "bottom": 768
+    },
+    "sidebar": {
+      "x": 0,
+      "y": 0,
+      "width": 224,
+      "height": 768,
+      "right": 224,
+      "bottom": 768,
+      "position": "fixed",
+      "overflowY": "auto",
+      "scrollHeight": 768,
+      "background": "rgb(251, 253, 255)"
+    },
+    "brand": {
+      "x": 0,
+      "y": 0,
+      "width": 223,
+      "height": 65,
+      "right": 223,
+      "bottom": 65
+    },
+    "header": {
+      "x": 224,
+      "y": 0,
+      "width": 1142,
+      "height": 64,
+      "right": 1366,
+      "bottom": 64,
+      "background": "rgb(255, 255, 255)",
+      "scrollWidth": 1142,
+      "scrollHeight": 63
+    },
+    "headerTitle": "患者服务台",
+    "main": {
+      "x": 224,
+      "y": 64,
+      "width": 1142,
+      "height": 704,
+      "right": 1366,
+      "bottom": 768,
+      "padding": "24px 28px",
+      "background": "rgb(243, 246, 250)",
+      "scrollWidth": 1142
+    },
+    "theme": {
+      "button": {
+        "x": 1105,
+        "y": 13.5,
+        "width": 97,
+        "height": 36,
+        "right": 1202,
+        "bottom": 49.5
+      },
+      "visible": true,
+      "label": "主题设置",
+      "color": "rgb(82, 107, 130)",
+      "bg": "rgb(255, 255, 255)",
+      "border": "rgb(225, 233, 241)"
+    },
+    "account": {
+      "avatar": {
+        "x": 1216,
+        "y": 11.5,
+        "width": 122,
+        "height": 40,
+        "right": 1338,
+        "bottom": 51.5
+      },
+      "visible": true,
+      "username": "演示患者甲",
+      "nameVisible": true
+    },
+    "menu": [
+      {
+        "label": "个人信息",
+        "active": false,
+        "rect": {
+          "x": 12,
+          "y": 113,
+          "width": 199,
+          "height": 44,
+          "right": 211,
+          "bottom": 157
+        },
+        "color": "rgb(28, 53, 77)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "visible": true,
+        "labelVisible": true
+      },
+      {
+        "label": "数据管理",
+        "active": true,
+        "rect": {
+          "x": 12,
+          "y": 161,
+          "width": 199,
+          "height": 44,
+          "right": 211,
+          "bottom": 205
+        },
+        "color": "rgb(2, 96, 159)",
+        "bg": "rgb(232, 243, 250)",
+        "visible": true,
+        "labelVisible": true
+      },
+      {
+        "label": "病历管理",
+        "active": false,
+        "rect": {
+          "x": 12,
+          "y": 209,
+          "width": 199,
+          "height": 44,
+          "right": 211,
+          "bottom": 253
+        },
+        "color": "rgb(28, 53, 77)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "visible": true,
+        "labelVisible": true
+      }
+    ],
+    "h2": [
+      {
+        "text": "挂号预约",
+        "rect": {
+          "x": 252,
+          "y": 88,
+          "width": 364,
+          "height": 28,
+          "right": 616,
+          "bottom": 116
+        },
+        "fontSize": "20px",
+        "fontWeight": "600",
+        "color": "rgb(18, 41, 63)"
+      }
+    ],
+    "cards": [],
+    "charts": [],
+    "tables": [
+      {
+        "rect": {
+          "x": 252,
+          "y": 238,
+          "width": 1086,
+          "height": 112,
+          "right": 1338,
+          "bottom": 350
+        },
+        "scrollWidth": 1086,
+        "clientWidth": 1086,
+        "bodyScrollWidth": 1086,
+        "bodyClientWidth": 1086,
+        "rowsRendered": 1,
+        "headers": [
+          "预约编号",
+          "患者姓名",
+          "预约时间",
+          "医生姓名",
+          "医院 / 科室",
+          "预约状态",
+          "病情描述",
+          "操作"
+        ]
+      }
+    ],
+    "headings": [
+      {
+        "text": "挂号预约",
+        "size": "20px",
+        "weight": "600",
+        "color": "rgb(18, 41, 63)"
+      }
+    ],
+    "overflowing": [],
+    "bodyText": "云链·医问 MediTrust 工作空间 个人信息 数据管理 病历管理 患者服务台 主题设置 演示患者甲 挂号预约 查看个人预约记录，选择医院、科室和医生提交新的挂号预约。 搜索挂号预约 我要挂号 批量删除 共 1 条预约 预约编号 患者姓名 预约时间 医生姓名 医院 / 科室 预约状态 病情描述 操作 900001 演示患者甲 2026/12/23 09:58:27 演示医生乙 演示总医院 科室：全科医学科 已完成 预约详情 取消预约 Total 1 10/page 1"
+  }
+}

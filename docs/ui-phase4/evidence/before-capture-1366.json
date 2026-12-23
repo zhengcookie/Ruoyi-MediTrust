@@ -1,0 +1,1149 @@
+[
+  {
+    "group": "outer",
+    "name": "login",
+    "route": "/login",
+    "expected": "/login",
+    "actual": "/login",
+    "loadedOnRoute": true,
+    "view": "evidence\\before-login-1366.png",
+    "full": "evidence\\before-login-1366-full.png",
+    "metrics": {
+      "route": "/login",
+      "title": [],
+      "bodyText": "主题颜色 云链·医问 用户名称 登录密码 验证码 用户类型 病人 医生 管理员 登录 重置 立即注册 忘记密码？",
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "doc": {
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "scrollHeight": 768
+      },
+      "horizontalOverflow": false,
+      "main": null,
+      "cards": [],
+      "tables": [],
+      "dialogs": [],
+      "buttons": [],
+      "overflowing": [
+        {
+          "tag": "DIV",
+          "cls": "background-decoration before",
+          "text": "",
+          "x": -399,
+          "y": -401,
+          "width": 1000,
+          "height": 1000,
+          "bottom": 599,
+          "right": 601
+        },
+        {
+          "tag": "DIV",
+          "cls": "background-decoration after",
+          "text": "",
+          "x": 867,
+          "y": 267,
+          "width": 800,
+          "height": 800,
+          "bottom": 1067,
+          "right": 1667
+        }
+      ]
+    },
+    "api": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "dialogs": []
+  },
+  {
+    "group": "outer",
+    "name": "register",
+    "route": "/register",
+    "expected": "/register",
+    "actual": "/register",
+    "loadedOnRoute": true,
+    "view": "evidence\\before-register-1366.png",
+    "full": "evidence\\before-register-1366-full.png",
+    "metrics": {
+      "route": "/register",
+      "title": [],
+      "bodyText": "主题颜色 云链·医问 邮箱 验证码 发送验证码 注册名称 注册密码 年龄 性别 男 女 用户类型 患者 医生 注册 重置 已有账号？ 点击登录",
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "doc": {
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "scrollHeight": 768
+      },
+      "horizontalOverflow": false,
+      "main": null,
+      "cards": [],
+      "tables": [],
+      "dialogs": [],
+      "buttons": [
+        "发送验证码"
+      ],
+      "overflowing": [
+        {
+          "tag": "DIV",
+          "cls": "background-decoration before",
+          "text": "",
+          "x": -400,
+          "y": -400,
+          "width": 1000,
+          "height": 1000,
+          "bottom": 600,
+          "right": 600
+        },
+        {
+          "tag": "DIV",
+          "cls": "background-decoration after",
+          "text": "",
+          "x": 866,
+          "y": 268,
+          "width": 800,
+          "height": 800,
+          "bottom": 1068,
+          "right": 1666
+        }
+      ]
+    },
+    "api": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "dialogs": []
+  },
+  {
+    "group": "outer",
+    "name": "forgot-password",
+    "route": "/forgot-password",
+    "expected": "/forgot-password",
+    "actual": "/forgot-password",
+    "loadedOnRoute": true,
+    "view": "evidence\\before-forgot-password-1366.png",
+    "full": "evidence\\before-forgot-password-1366-full.png",
+    "metrics": {
+      "route": "/forgot-password",
+      "title": [],
+      "bodyText": "主题颜色 云链·医问 忘记密码 用户名 用户类型 患者 医生 邮箱 验证码 新密码 确认密码 重置密码 重置 想起密码？ 点击登录",
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "doc": {
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "scrollHeight": 768
+      },
+      "horizontalOverflow": false,
+      "main": null,
+      "cards": [],
+      "tables": [],
+      "dialogs": [],
+      "buttons": [],
+      "overflowing": [
+        {
+          "tag": "DIV",
+          "cls": "background-decoration before",
+          "text": "",
+          "x": -400,
+          "y": -400,
+          "width": 1000,
+          "height": 1000,
+          "bottom": 600,
+          "right": 600
+        },
+        {
+          "tag": "DIV",
+          "cls": "background-decoration after",
+          "text": "",
+          "x": 866,
+          "y": 268,
+          "width": 800,
+          "height": 800,
+          "bottom": 1068,
+          "right": 1666
+        }
+      ]
+    },
+    "api": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "dialogs": []
+  },
+  {
+    "group": "doctor",
+    "name": "doctor-home",
+    "route": "/doctor/index",
+    "expected": "/doctor/index",
+    "actual": "/doctor/index",
+    "loadedOnRoute": true,
+    "view": "evidence\\before-doctor-home-1366.png",
+    "full": "evidence\\before-doctor-home-1366-full.png",
+    "metrics": {
+      "route": "/doctor/index",
+      "title": [
+        "工作概览",
+        "医疗服务",
+        "可信存证"
+      ],
+      "bodyText": "云链·医问 MediTrust 工作空间 首页 个人信息 挂号预约 病历管理 健康大屏 医生工作台 主题设置 演示医生乙 工作概览 查看预约、病历与可信存证概况。 医疗服务 预约与病历 预约数量 1 当前预约总数 病历数量 1 当前病历总数 业务数据统计 可信存证 链上信息 区块高度 0 交易总数 0",
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "doc": {
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "scrollHeight": 768
+      },
+      "horizontalOverflow": false,
+      "main": {
+        "x": 224,
+        "y": 64,
+        "width": 1142,
+        "height": 704,
+        "bottom": 768,
+        "right": 1366,
+        "padding": "24px 28px"
+      },
+      "cards": [
+        {
+          "title": "预约数量",
+          "x": 252,
+          "y": 210,
+          "width": 192,
+          "height": 265,
+          "bottom": 475,
+          "right": 444,
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "radius": "12px"
+        },
+        {
+          "title": "病历数量",
+          "x": 464,
+          "y": 210,
+          "width": 192,
+          "height": 265,
+          "bottom": 475,
+          "right": 656,
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "radius": "12px"
+        },
+        {
+          "title": "业务数据统计",
+          "x": 676,
+          "y": 210,
+          "width": 662,
+          "height": 265,
+          "bottom": 475,
+          "right": 1338,
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "radius": "12px"
+        },
+        {
+          "x": 252,
+          "y": 533,
+          "width": 1086,
+          "height": 202,
+          "bottom": 735,
+          "right": 1338,
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "radius": "12px"
+        }
+      ],
+      "tables": [],
+      "dialogs": [],
+      "buttons": [],
+      "overflowing": []
+    },
+    "api": [
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "businessCode": 200,
+        "msg": "获取数据成功!"
+      },
+      {
+        "method": "GET",
+        "path": "/getAll",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/blockchainInfo",
+        "status": 200
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "dialogs": []
+  },
+  {
+    "group": "doctor",
+    "name": "doctor-info",
+    "route": "/doctor/info",
+    "expected": "/doctor/info",
+    "actual": "/doctor/info",
+    "loadedOnRoute": true,
+    "view": "evidence\\before-doctor-info-1366.png",
+    "full": "evidence\\before-doctor-info-1366-full.png",
+    "metrics": {
+      "route": "/doctor/info",
+      "title": [],
+      "bodyText": "云链·医问 MediTrust 工作空间 首页 个人信息 挂号预约 病历管理 健康大屏 医生工作台 主题设置 演示医生乙 基本信息 性别 0 姓名 演示医生乙 年龄 40 邮箱 demo_doctor@example.invalid",
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "doc": {
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "scrollHeight": 768
+      },
+      "horizontalOverflow": false,
+      "main": {
+        "x": 224,
+        "y": 64,
+        "width": 1142,
+        "height": 704,
+        "bottom": 768,
+        "right": 1366,
+        "padding": "24px 28px"
+      },
+      "cards": [
+        {
+          "title": "基本信息",
+          "x": 252,
+          "y": 88,
+          "width": 1086,
+          "height": 294,
+          "bottom": 382,
+          "right": 1338,
+          "shadow": "rgba(0, 0, 0, 0.1) 0px 8px 20px 0px",
+          "radius": "15px"
+        }
+      ],
+      "tables": [],
+      "dialogs": [],
+      "buttons": [],
+      "overflowing": []
+    },
+    "api": [
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "businessCode": 200,
+        "msg": "获取数据成功!"
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "businessCode": 200,
+        "msg": "获取数据成功!"
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "dialogs": []
+  },
+  {
+    "group": "doctor",
+    "name": "doctor-appointments",
+    "route": "/doctor/appointmentManagement",
+    "expected": "/doctor/appointmentmanagement",
+    "actual": "/doctor/appointmentManagement",
+    "loadedOnRoute": true,
+    "view": "evidence\\before-doctor-appointments-1366.png",
+    "full": "evidence\\before-doctor-appointments-1366-full.png",
+    "metrics": {
+      "route": "/doctor/appointmentManagement",
+      "title": [
+        "挂号预约"
+      ],
+      "bodyText": "云链·医问 MediTrust 工作空间 首页 个人信息 挂号预约 病历管理 健康大屏 医生工作台 主题设置 演示医生乙 挂号预约 搜索挂号预约 批量删除 挂号预约编号 患者姓名 医院名称 科室 医生姓名 备注 挂号预约时间 挂号预约状态 操作 900001 演示患者甲 演示总医院 全科医学科 演示医生乙 2026-12-23 09:58:27 已完成 完成",
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "doc": {
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "scrollHeight": 768
+      },
+      "horizontalOverflow": false,
+      "main": {
+        "x": 224,
+        "y": 64,
+        "width": 1142,
+        "height": 704,
+        "bottom": 768,
+        "right": 1366,
+        "padding": "24px 28px"
+      },
+      "cards": [],
+      "tables": [
+        {
+          "x": 272,
+          "y": 279,
+          "width": 1046,
+          "height": 126,
+          "bottom": 405,
+          "right": 1318,
+          "hasHorizontalScroll": false,
+          "headers": [
+            "挂号预约编号",
+            "患者姓名",
+            "医院名称",
+            "科室",
+            "医生姓名",
+            "备注",
+            "挂号预约时间",
+            "挂号预约状态",
+            "操作"
+          ],
+          "rows": 1
+        }
+      ],
+      "dialogs": [],
+      "buttons": [
+        "搜索挂号预约",
+        "批量删除",
+        "完成",
+        "编辑",
+        "删除"
+      ],
+      "overflowing": [
+        {
+          "tag": "TABLE",
+          "cls": "el-table__header",
+          "text": "挂号预约编号患者姓名医院名称科室医生姓名备注挂号预约时间挂号预约状态操作",
+          "x": 272,
+          "y": 279,
+          "width": 1175,
+          "height": 63,
+          "bottom": 342,
+          "right": 1447
+        },
+        {
+          "tag": "COLGROUP",
+          "cls": "",
+          "text": "",
+          "x": 272,
+          "y": 279,
+          "width": 1175,
+          "height": 63,
+          "bottom": 342,
+          "right": 1447
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "x": 1247,
+          "y": 279,
+          "width": 200,
+          "height": 63,
+          "bottom": 342,
+          "right": 1447
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "text": "挂号预约编号患者姓名医院名称科室医生姓名备注挂号预约时间挂号预约状态操作",
+          "x": 272,
+          "y": 279,
+          "width": 1175,
+          "height": 63,
+          "bottom": 342,
+          "right": 1447
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "text": "挂号预约编号患者姓名医院名称科室医生姓名备注挂号预约时间挂号预约状态操作",
+          "x": 272,
+          "y": 279,
+          "width": 1175,
+          "height": 63,
+          "bottom": 342,
+          "right": 1447
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_10 is-leaf el-table__cell",
+          "text": "操作",
+          "x": 1247,
+          "y": 279,
+          "width": 200,
+          "height": 63,
+          "bottom": 342,
+          "right": 1447
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "操作",
+          "x": 1247,
+          "y": 298,
+          "width": 199,
+          "height": 23,
+          "bottom": 321,
+          "right": 1446
+        }
+      ]
+    },
+    "api": [
+      {
+        "method": "GET",
+        "path": "/getAppointmentsList",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "businessCode": 200,
+        "msg": "获取数据成功!"
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "dialogs": []
+  },
+  {
+    "group": "doctor",
+    "name": "doctor-records",
+    "route": "/doctor/records",
+    "expected": "/doctor/records",
+    "actual": "/doctor/records",
+    "loadedOnRoute": true,
+    "view": "evidence\\before-doctor-records-1366.png",
+    "full": "evidence\\before-doctor-records-1366-full.png",
+    "metrics": {
+      "route": "/doctor/records",
+      "title": [
+        "病历管理"
+      ],
+      "bodyText": "云链·医问 MediTrust 工作空间 首页 个人信息 挂号预约 病历管理 健康大屏 医生工作台 主题设置 演示医生乙 病历管理 搜索病历 填写病历 批量删除 病历ID 患者姓名 医院名称 科室 医生姓名 访问来源 创建时间 病历状态 规范化版本 可信状态 操作 900001 演示患者甲 演示总医院 全科医学科 演示医生乙 主治（只读） 2026-12-2",
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "doc": {
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "scrollHeight": 768
+      },
+      "horizontalOverflow": false,
+      "main": {
+        "x": 224,
+        "y": 64,
+        "width": 1142,
+        "height": 704,
+        "bottom": 768,
+        "right": 1366,
+        "padding": "24px 28px"
+      },
+      "cards": [],
+      "tables": [
+        {
+          "x": 272,
+          "y": 289,
+          "width": 1046,
+          "height": 106,
+          "bottom": 395,
+          "right": 1318,
+          "hasHorizontalScroll": false,
+          "headers": [
+            "病历ID",
+            "患者姓名",
+            "医院名称",
+            "科室",
+            "医生姓名",
+            "访问来源",
+            "创建时间",
+            "病历状态",
+            "规范化版本",
+            "可信状态",
+            "操作"
+          ],
+          "rows": 1
+        }
+      ],
+      "dialogs": [],
+      "buttons": [
+        "搜索病历",
+        "填写病历",
+        "批量删除",
+        "验真"
+      ],
+      "overflowing": [
+        {
+          "tag": "TABLE",
+          "cls": "el-table__header",
+          "text": "病历ID患者姓名医院名称科室医生姓名访问来源创建时间病历状态规范化版本可信状态操作",
+          "x": 272,
+          "y": 289,
+          "width": 1665,
+          "height": 40,
+          "bottom": 329,
+          "right": 1937
+        },
+        {
+          "tag": "COLGROUP",
+          "cls": "",
+          "text": "",
+          "x": 272,
+          "y": 289,
+          "width": 1665,
+          "height": 40,
+          "bottom": 329,
+          "right": 1937
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "x": 1327,
+          "y": 289,
+          "width": 110,
+          "height": 40,
+          "bottom": 329,
+          "right": 1437
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "x": 1437,
+          "y": 289,
+          "width": 180,
+          "height": 40,
+          "bottom": 329,
+          "right": 1617
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "x": 1617,
+          "y": 289,
+          "width": 320,
+          "height": 40,
+          "bottom": 329,
+          "right": 1937
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "text": "病历ID患者姓名医院名称科室医生姓名访问来源创建时间病历状态规范化版本可信状态操作",
+          "x": 272,
+          "y": 289,
+          "width": 1665,
+          "height": 40,
+          "bottom": 329,
+          "right": 1937
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "text": "病历ID患者姓名医院名称科室医生姓名访问来源创建时间病历状态规范化版本可信状态操作",
+          "x": 272,
+          "y": 289,
+          "width": 1665,
+          "height": 40,
+          "bottom": 329,
+          "right": 1937
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_10 is-leaf el-table__cell",
+          "text": "规范化版本",
+          "x": 1327,
+          "y": 289,
+          "width": 110,
+          "height": 40,
+          "bottom": 329,
+          "right": 1437
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "规范化版本",
+          "x": 1327,
+          "y": 297,
+          "width": 109,
+          "height": 23,
+          "bottom": 320,
+          "right": 1436
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_11 is-leaf el-table__cell",
+          "text": "可信状态",
+          "x": 1437,
+          "y": 289,
+          "width": 180,
+          "height": 40,
+          "bottom": 329,
+          "right": 1617
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "可信状态",
+          "x": 1437,
+          "y": 297,
+          "width": 179,
+          "height": 23,
+          "bottom": 320,
+          "right": 1616
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_12 is-leaf el-table__cell",
+          "text": "操作",
+          "x": 1617,
+          "y": 289,
+          "width": 320,
+          "height": 40,
+          "bottom": 329,
+          "right": 1937
+        }
+      ]
+    },
+    "api": [
+      {
+        "method": "GET",
+        "path": "/diagnoses",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "businessCode": 200,
+        "msg": "获取数据成功!"
+      },
+      {
+        "method": "GET",
+        "path": "/getMedicalRecordList",
+        "status": 200
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "dialogs": []
+  },
+  {
+    "group": "patient",
+    "name": "patient-info",
+    "route": "/patient/personalInformation",
+    "expected": "/patient/personalinformation",
+    "actual": "/patient/personalInformation",
+    "loadedOnRoute": true,
+    "view": "evidence\\before-patient-info-1366.png",
+    "full": "evidence\\before-patient-info-1366-full.png",
+    "metrics": {
+      "route": "/patient/personalInformation",
+      "title": [],
+      "bodyText": "云链·医问 MediTrust 工作空间 个人信息 数据管理 病历管理 患者服务台 主题设置 演示患者甲 基本信息 性别 1 姓名 演示患者甲 年龄 28 邮箱 demo_patient@example.invalid",
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "doc": {
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "scrollHeight": 768
+      },
+      "horizontalOverflow": false,
+      "main": {
+        "x": 224,
+        "y": 64,
+        "width": 1142,
+        "height": 704,
+        "bottom": 768,
+        "right": 1366,
+        "padding": "24px 28px"
+      },
+      "cards": [
+        {
+          "title": "基本信息",
+          "x": 252,
+          "y": 88,
+          "width": 1086,
+          "height": 294,
+          "bottom": 382,
+          "right": 1338,
+          "shadow": "rgba(0, 0, 0, 0.1) 0px 8px 20px 0px",
+          "radius": "15px"
+        }
+      ],
+      "tables": [],
+      "dialogs": [],
+      "buttons": [],
+      "overflowing": []
+    },
+    "api": [
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "businessCode": 200,
+        "msg": "获取数据成功!"
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "businessCode": 200,
+        "msg": "获取数据成功!"
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "dialogs": []
+  },
+  {
+    "group": "patient",
+    "name": "patient-appointments",
+    "route": "/patient/reserveinfo",
+    "expected": "/patient/reserveinfo",
+    "actual": "/patient/reserveinfo",
+    "loadedOnRoute": true,
+    "view": "evidence\\before-patient-appointments-1366.png",
+    "full": "evidence\\before-patient-appointments-1366-full.png",
+    "metrics": {
+      "route": "/patient/reserveinfo",
+      "title": [
+        "挂号预约"
+      ],
+      "bodyText": "云链·医问 MediTrust 工作空间 个人信息 数据管理 病历管理 患者服务台 主题设置 演示患者甲 挂号预约 搜索挂号预约 我要挂号 批量删除 挂号预约编号 患者姓名 挂号预约时间 医生姓名 医院名称 挂号预约科室 挂号预约状态 病情描述 操作 900001 演示患者甲 2026/12/23 09:58:27 演示医生乙 演示总医院 全科医学科 已完成",
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "doc": {
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "scrollHeight": 768
+      },
+      "horizontalOverflow": false,
+      "main": {
+        "x": 224,
+        "y": 64,
+        "width": 1142,
+        "height": 704,
+        "bottom": 768,
+        "right": 1366,
+        "padding": "24px 28px"
+      },
+      "cards": [],
+      "tables": [
+        {
+          "x": 272,
+          "y": 286,
+          "width": 1046,
+          "height": 165,
+          "bottom": 451,
+          "right": 1318,
+          "hasHorizontalScroll": false,
+          "headers": [
+            "挂号预约编号",
+            "患者姓名",
+            "挂号预约时间",
+            "医生姓名",
+            "医院名称",
+            "挂号预约科室",
+            "挂号预约状态",
+            "病情描述",
+            "操作"
+          ],
+          "rows": 1
+        }
+      ],
+      "dialogs": [],
+      "buttons": [
+        "搜索挂号预约",
+        "我要挂号",
+        "批量删除",
+        "挂号预约详情",
+        "取消挂号预约"
+      ],
+      "overflowing": []
+    },
+    "api": [
+      {
+        "method": "GET",
+        "path": "/hospitals",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getAppointmentsList",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "businessCode": 200,
+        "msg": "获取数据成功!"
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "dialogs": []
+  },
+  {
+    "group": "patient",
+    "name": "patient-records",
+    "route": "/patient/myMedical",
+    "expected": "/patient/mymedical",
+    "actual": "/patient/myMedical",
+    "loadedOnRoute": true,
+    "view": "evidence\\before-patient-records-1366.png",
+    "full": "evidence\\before-patient-records-1366-full.png",
+    "metrics": {
+      "route": "/patient/myMedical",
+      "title": [
+        "我的病历"
+      ],
+      "bodyText": "云链·医问 MediTrust 工作空间 个人信息 数据管理 病历管理 患者服务台 主题设置 演示患者甲 我的病历 搜索病历 病历ID 患者姓名 医院名称 科室 医生姓名 状态 可信状态 创建时间 操作 900001 演示患者甲 演示总医院 全科医学科 演示医生乙 已完成 已存证 已上链存证 2026/12/23 09:58:27 查看 验真 授权管理 To",
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "doc": {
+        "scrollWidth": 1366,
+        "clientWidth": 1366,
+        "scrollHeight": 769
+      },
+      "horizontalOverflow": false,
+      "main": {
+        "x": 224,
+        "y": 64,
+        "width": 1142,
+        "height": 705,
+        "bottom": 769,
+        "right": 1366,
+        "padding": "24px 28px"
+      },
+      "cards": [],
+      "tables": [
+        {
+          "x": 272,
+          "y": 284,
+          "width": 1046,
+          "height": 104,
+          "bottom": 387,
+          "right": 1318,
+          "hasHorizontalScroll": false,
+          "headers": [
+            "病历ID",
+            "患者姓名",
+            "医院名称",
+            "科室",
+            "医生姓名",
+            "状态",
+            "可信状态",
+            "创建时间",
+            "操作"
+          ],
+          "rows": 1
+        },
+        {
+          "x": 272,
+          "y": 551,
+          "width": 1046,
+          "height": 92,
+          "bottom": 643,
+          "right": 1318,
+          "hasHorizontalScroll": false,
+          "headers": [
+            "时间",
+            "动作",
+            "操作者(脱敏)",
+            "角色",
+            "资源",
+            "操作",
+            "结果"
+          ],
+          "rows": 0
+        }
+      ],
+      "dialogs": [],
+      "buttons": [
+        "搜索病历",
+        "查看",
+        "验真",
+        "授权管理",
+        "查询"
+      ],
+      "overflowing": [
+        {
+          "tag": "TABLE",
+          "cls": "el-table__header",
+          "text": "病历ID患者姓名医院名称科室医生姓名状态可信状态创建时间操作",
+          "x": 272,
+          "y": 284,
+          "width": 1400,
+          "height": 40,
+          "bottom": 324,
+          "right": 1672
+        },
+        {
+          "tag": "COLGROUP",
+          "cls": "",
+          "text": "",
+          "x": 272,
+          "y": 284,
+          "width": 1400,
+          "height": 40,
+          "bottom": 324,
+          "right": 1672
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "x": 1192,
+          "y": 284,
+          "width": 180,
+          "height": 40,
+          "bottom": 324,
+          "right": 1372
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "x": 1372,
+          "y": 284,
+          "width": 300,
+          "height": 40,
+          "bottom": 324,
+          "right": 1672
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "text": "病历ID患者姓名医院名称科室医生姓名状态可信状态创建时间操作",
+          "x": 272,
+          "y": 284,
+          "width": 1400,
+          "height": 40,
+          "bottom": 324,
+          "right": 1672
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "text": "病历ID患者姓名医院名称科室医生姓名状态可信状态创建时间操作",
+          "x": 272,
+          "y": 284,
+          "width": 1400,
+          "height": 40,
+          "bottom": 324,
+          "right": 1672
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_8 is-leaf el-table__cell",
+          "text": "创建时间",
+          "x": 1192,
+          "y": 284,
+          "width": 180,
+          "height": 40,
+          "bottom": 324,
+          "right": 1372
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "创建时间",
+          "x": 1192,
+          "y": 292,
+          "width": 179,
+          "height": 23,
+          "bottom": 315,
+          "right": 1371
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_9 is-leaf el-table__cell",
+          "text": "操作",
+          "x": 1372,
+          "y": 284,
+          "width": 300,
+          "height": 40,
+          "bottom": 324,
+          "right": 1672
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "操作",
+          "x": 1372,
+          "y": 292,
+          "width": 299,
+          "height": 23,
+          "bottom": 315,
+          "right": 1671
+        }
+      ]
+    },
+    "api": [
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "businessCode": 200,
+        "msg": "获取数据成功!"
+      },
+      {
+        "method": "GET",
+        "path": "/getMedicalRecordList",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/my/auditLogs",
+        "status": 200,
+        "businessCode": 200
+      }
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "dialogs": []
+  }
+]

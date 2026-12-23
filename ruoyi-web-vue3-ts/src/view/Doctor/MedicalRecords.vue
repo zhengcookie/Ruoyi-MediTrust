@@ -1,48 +1,61 @@
 <template>
-  <div class="medical-records">
-    <h2 class="page-title">病历管理</h2>
-    <div class="search-section">
-      <el-input v-model="searchText" placeholder="请输入病历ID" class="search-input"></el-input>
-      <el-button type="primary" class="search-button" @click="handleSearch">搜索病历</el-button>
-      <el-button type="primary" class="add-button" @click="openFillInDialog">填写病历</el-button>
-      <el-button type="danger" class="search-button" :disabled="!selectedRows.length" @click="handleBatchDelete">
-        <i class="el-icon-delete"></i>
-        批量删除
-      </el-button>
+  <div class="medical-records medical-page">
+    <MedicalPageHeader title="病历管理" description="按病历 ID 查询，查看临床内容与可信状态。仅对后端允许操作的病历展示对应入口。" />
+    <div class="medical-search record-search">
+      <el-input v-model="searchText" placeholder="请输入病历ID" clearable class="search-input" @keyup.enter="handleSearch" />
+      <el-button type="primary" @click="handleSearch">搜索病历</el-button>
+      <el-button type="primary" plain @click="openFillInDialog">填写病历</el-button>
+      <el-button type="danger" plain :disabled="!selectedRows.length" @click="handleBatchDelete">批量删除</el-button>
+      <span class="medical-search__summary">共 {{ total }} 条病历</span>
     </div>
 
-    <el-table :data="tableData" border style="min-width: 100%" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" />
-      <el-table-column fixed prop="recordId" label="病历ID" width="120" />
-      <el-table-column prop="patientName" label="患者姓名" width="120" />
-      <el-table-column prop="hospitalName" label="医院名称" width="180" />
-      <el-table-column prop="department" label="科室" width="120" />
-      <el-table-column prop="doctorName" label="医生姓名" width="120" />
-      <el-table-column label="访问来源" width="120">
+    <el-card shadow="never" class="medical-panel medical-panel--table">
+    <el-table :data="tableData" row-key="recordId" border class="medical-data" style="width: 100%" @selection-change="handleSelectionChange">
+      <el-table-column type="selection" width="44" />
+      <el-table-column prop="recordId" label="病历ID" min-width="80" />
+      <el-table-column label="患者 / 医生" min-width="124">
+        <template #default="scope">
+          <div class="medical-cell-stack">
+            <span class="medical-cell-primary">{{ scope.row.patientName }}</span>
+            <span class="medical-cell-secondary">医生：{{ scope.row.doctorName }}</span>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="医院 / 科室" min-width="132">
+        <template #default="scope">
+          <div class="medical-cell-stack">
+            <span class="medical-cell-primary">{{ scope.row.hospitalName }}</span>
+            <span class="medical-cell-secondary">科室：{{ scope.row.department }}</span>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="访问来源" width="116">
         <template #default="scope">
           <el-tag v-if="isAuthorizedReadonly(scope.row)" type="warning" size="small">患者授权</el-tag>
           <el-tag v-else-if="scope.row.canEdit === false" type="info" size="small">主治（只读）</el-tag>
           <el-tag v-else type="success" size="small">主治</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="createTime" label="创建时间" width="120" />
-      <el-table-column prop="isFilled" label="病历状态" width="100">
+      <el-table-column prop="createTime" label="创建时间" min-width="160">
         <template #default="scope">
-          <el-tag :type="scope.row.isFilled ? 'success' : 'info'">
-            {{ scope.row.isFilled ? "已完成" : "未完成" }}
-          </el-tag>
+          <span class="medical-cell-date">{{ scope.row.createTime }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="isFilled" label="病历状态" width="112">
+        <template #default="scope">
+          <div class="medical-cell-stack">
+            <el-tag :type="scope.row.isFilled ? 'success' : 'info'">
+              {{ scope.row.isFilled ? "已完成" : "未完成" }}
+            </el-tag>
+            <span class="medical-cell-secondary">
+              <template v-if="(scope.row.canonicalVersion ?? 1) >= 2">规范化 v{{ scope.row.canonicalVersion }}</template>
+              <template v-else>v{{ scope.row.canonicalVersion ?? 1 }} · 旧版病历</template>
+            </span>
+          </div>
         </template>
       </el-table-column>
 
-      <el-table-column label="规范化版本" width="110">
-        <template #default="scope">
-          <el-tag size="small" :type="(scope.row.canonicalVersion ?? 1) >= 2 ? 'success' : 'info'">
-            v{{ scope.row.canonicalVersion ?? 1 }}
-          </el-tag>
-          <div v-if="(scope.row.canonicalVersion ?? 1) < 2" class="tx-hash">旧版病历</div>
-        </template>
-      </el-table-column>
-      <el-table-column label="可信状态" width="180">
+      <el-table-column label="可信状态" width="146">
         <template #default="scope">
           <el-tag :type="statusTagType(scope.row.status)" size="small">
             {{ statusLabel(scope.row.status) }}
@@ -52,24 +65,27 @@
         </template>
       </el-table-column>
 
-      <el-table-column label="操作" width="320">
+      <el-table-column label="操作" width="168" fixed="right">
         <template #default="scope">
-          <template v-if="scope.row.canEdit">
-            <el-button type="primary" size="small" @click="completeRecord(scope.row)">完成</el-button>
-            <el-button type="info" size="small" @click="EditRecord(scope.row)">编辑</el-button>
-            <el-button type="danger" size="small" :disabled="!scope.row.isFilled" @click="deleteRecord(scope.row)">删除</el-button>
-          </template>
-          <el-tag v-else type="warning" size="small">只读</el-tag>
-          <div class="record-actions">
-            <el-button v-if="canSign(scope.row)" type="warning" size="small" @click="signRecord(scope.row)">签署</el-button>
-            <el-button v-if="canEvidence(scope.row)" type="success" size="small" @click="evidenceRecord(scope.row)">{{ evidenceButtonText(scope.row) }}</el-button>
-            <el-button size="small" @click="verifyRecord(scope.row)">验真</el-button>
+          <div class="record-operator">
+            <div v-if="scope.row.canEdit" class="record-actions">
+              <el-button type="primary" link @click="completeRecord(scope.row)">完成</el-button>
+              <el-button type="primary" link @click="EditRecord(scope.row)">编辑</el-button>
+              <el-button type="danger" link :disabled="!scope.row.isFilled" @click="deleteRecord(scope.row)">删除</el-button>
+            </div>
+            <span v-else class="record-readonly">只读</span>
+            <div class="record-actions">
+              <el-button v-if="canSign(scope.row)" type="warning" link @click="signRecord(scope.row)">签署</el-button>
+              <el-button v-if="canEvidence(scope.row)" type="success" link @click="evidenceRecord(scope.row)">{{ evidenceButtonText(scope.row) }}</el-button>
+              <el-button type="primary" link @click="verifyRecord(scope.row)">验真</el-button>
+            </div>
           </div>
         </template>
       </el-table-column>
     </el-table>
 
-    <div class="pagination">
+    <div class="medical-pagination">
+      <span class="medical-table-scroll-hint">可左右滚动查看全部字段</span>
       <el-pagination
         v-model:current-page="currentPage"
         v-model:page-size="pageSize"
@@ -80,10 +96,11 @@
         @current-change="handleCurrentChange"
       />
     </div>
+    </el-card>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="60%" @close="closeDialog">
+    <el-dialog v-model="dialogVisible" class="record-dialog" :title="dialogTitle" width="min(820px, calc(100vw - 32px))" @close="closeDialog">
       <el-form ref="recordFormRef" :model="recordForm" :rules="rules">
-        <el-descriptions :column="2" border>
+        <el-descriptions :column="compactDialog ? 1 : 2" border>
           <el-descriptions-item v-if="dialogTitle === '填写病历'" label="关联预约">
             <el-select
               v-model="recordForm.appointmentId"
@@ -147,8 +164,11 @@
           <el-descriptions-item label="既往病史">
             <el-input v-model="recordForm.pastMedicalHistory" type="textarea" :rows="3" :disabled="viewOnly" />
           </el-descriptions-item>
-          <el-descriptions-item label="诊断列表" :span="2">
-            <div class="diagnosis-panel">
+        </el-descriptions>
+        <!-- 多条诊断需要完整行宽，避免在双列表中挤压表格和输入控件。 -->
+        <section class="diagnosis-field" aria-label="诊断列表">
+          <div class="diagnosis-field-label">诊断列表</div>
+          <div class="diagnosis-panel">
               <div class="diagnosis-head">
                 <span class="diagnosis-hint">门诊模板 outpatient-v1；最多 10 条；完成/签署前至少 1 条且恰好 1 条主要诊断（草稿可暂存空/不完整）。</span>
                 <el-button v-if="!viewOnly" type="primary" link @click="addDiagnosis">新增诊断</el-button>
@@ -156,7 +176,7 @@
               <el-table :data="recordForm.diagnoses" border size="small" style="width: 100%">
                 <el-table-column label="主要" width="70" align="center">
                   <template #default="scope">
-                    <el-radio v-model="primaryDiagnosisIndex" :label="scope.$index" :disabled="viewOnly" @change="markPrimary(scope.$index)">主</el-radio>
+                    <el-radio v-model="primaryDiagnosisIndex" :value="scope.$index" :disabled="viewOnly" @change="markPrimary(scope.$index)">主</el-radio>
                   </template>
                 </el-table-column>
                 <el-table-column label="诊断名称" min-width="180">
@@ -196,8 +216,9 @@
               <div v-if="!recordForm.diagnoses || recordForm.diagnoses.length === 0" class="diagnosis-empty">
                 {{ (recordForm.canonicalVersion ?? 1) <= 1 && dialogTitle !== '填写病历' && recordForm.recordId ? '旧版病历，无结构化诊断字段' : '尚未填写诊断' }}
               </div>
-            </div>
-          </el-descriptions-item>
+          </div>
+        </section>
+        <el-descriptions :column="compactDialog ? 1 : 2" border>
           <el-descriptions-item label="现病史">
             <el-input v-model="recordForm.currentMedicalHistory" type="textarea" :rows="3" :disabled="viewOnly" />
           </el-descriptions-item>
@@ -215,7 +236,7 @@
       <template #footer>
         <span class="dialog-footer">
           <el-button @click="dialogVisible = false">取消</el-button>
-          <el-button type="primary" @click="saveRecord">保存</el-button>
+          <el-button v-if="!viewOnly" type="primary" @click="saveRecord">保存</el-button>
         </span>
       </template>
     </el-dialog>
@@ -244,6 +265,8 @@
 import { ref, reactive, onMounted, onUnmounted } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance } from "element-plus";
+import MedicalPageHeader from "@/components/MedicalPageHeader.vue";
+import { useMediaQuery } from "@/utils/responsive";
 import MedicalVerifyDialog from "../../components/MedicalVerifyDialog.vue";
 import {
   getMedicalRecordByIdentityNumber,
@@ -265,6 +288,7 @@ import {
 const searchText = ref("");
 const dialogVisible = ref(false);
 const dialogTitle = ref("");
+const compactDialog = useMediaQuery("(max-width: 600px)");
 const viewOnly = ref(false);
 const currentPage = ref(1);
 const pageSize = ref(10);
@@ -983,6 +1007,8 @@ const getMedicalRecord = async () => {
       ...record,
       createTime: formatDateTime(record.createTime),
     }));
+    // 当前列表接口一次返回全部记录；摘要与分页总数直接使用真实返回的行数。
+    total.value = tableData.value.length;
   } catch (error) {
     console.error("获取病历列表失败:", error);
     ElMessage.error("获取病历列表失败");
@@ -1122,348 +1148,148 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.medical-records {
-  padding: 20px;
-  background: linear-gradient(135deg, #ffffff 0%, #f8faff 100%);
-  border-radius: 15px;
-  position: relative;
-  overflow: hidden;
+.record-search .search-input {
+  width: 280px;
+  flex: 0 1 280px;
 }
 
-.medical-records::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  border-radius: 3px;
+.record-search .medical-search__summary {
+  margin-left: auto;
 }
 
-/* 搜索区域样式 */
-.search-section {
+.record-operator {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  width: fit-content;
+  min-width: 0;
+}
+
+.record-readonly {
+  color: var(--medical-text-secondary);
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.record-actions {
   display: flex;
   align-items: center;
-  margin-bottom: 20px;
-  padding: 20px;
-  background: rgba(255, 255, 255, 0.9);
-  border-radius: 12px;
-  position: relative;
-  border: 1px solid rgba(33, 150, 243, 0.1);
-  box-shadow: 0 4px 20px rgba(149, 157, 165, 0.1);
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  min-height: 24px;
 }
 
-/* 添加科技感装饰线条 */
-/* .search-section::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 20px;
-    width: 60px;
-    height: 3px;
-    background: linear-gradient(90deg, #2196F3, transparent);
-}
-
-.search-section::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    right: 20px;
-    width: 60px;
-    height: 3px;
-    background: linear-gradient(360deg, transparent, #2196F3);
-} */
-.page-title {
-  font-size: 24px;
-  color: #2c3e50;
-  margin-bottom: 25px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  position: relative;
-  padding-left: 15px;
-}
-
-.page-title::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 4px;
-  height: 24px;
-  background: linear-gradient(180deg, var(--primary-color), var(--secondary-color));
-  border-radius: 2px;
-}
-
-.search-label {
-  margin-right: 15px;
-  font-size: 15px;
-  font-weight: 500;
-  color: #2c3e50;
-  position: relative;
-  padding-left: 12px;
-}
-
-.search-input {
-  display: flex;
-  gap: 10px;
-  flex: 1;
-}
-
-.add-button {
-  padding: 12px 25px;
-  border-radius: 8px;
-  font-size: 15px;
-  font-weight: 500;
-  transition: all 0.3s ease;
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  border: none;
-  color: white;
-  position: relative;
-  overflow: hidden;
-  margin-left: 10px;
-}
-
-.search-button::after {
-  content: "";
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.1), transparent);
-  transform: rotate(45deg);
-  animation: shine 3s infinite;
-}
-
-.search-button {
-  padding: 12px 25px;
-  border-radius: 8px;
-  font-size: 15px;
-  font-weight: 500;
-  transition: all 0.3s ease;
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  border: none;
-  color: white;
-  position: relative;
-  overflow: hidden;
-  /* height: 100%; */
-}
-
-.add-button:hover,
-.search-button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(255, 255, 255, 0.1);
-  /* height: 100%; */
-}
-
-.add-button::after,
-.search-button::after {
-  content: "";
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.1), transparent);
-  transform: rotate(45deg);
-  animation: shine 3s infinite;
-}
-
-@keyframes shine {
-  0% {
-    transform: translateX(-100%) rotate(45deg);
-  }
-
-  100% {
-    transform: translateX(100%) rotate(45deg);
-  }
-}
-
-:deep(.el-input-group__append) {
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  border: none;
+.record-actions .el-button {
+  margin-left: 0;
   padding: 0;
 }
 
-:deep(.el-input-group__append .el-button) {
-  border: none;
-  margin: 0;
-  background: transparent;
-  color: white;
-  padding: 0 20px;
-  height: 100%;
-}
-
-:deep(.el-input-group__append .el-button:hover) {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-:deep(.el-input__wrapper) {
-  box-shadow: 0 4px 15px rgba(74, 158, 92, 0.08);
-  width: 100%;
-}
-
-:deep(.el-input__inner) {
-  height: 40px;
-  transition: all 0.3s ease;
-}
-
-:deep(.el-input__inner:focus) {
-  border-color: var(--primary-color);
-  box-shadow: 0 0 8px rgba(74, 158, 92, 0.2);
-}
-
-:deep(.el-table) {
-  background: transparent;
-  border-radius: 12px;
+.medical-records .tx-hash {
   overflow: hidden;
-}
-
-:deep(.el-table__header) {
-  background: linear-gradient(90deg, var(--primary-color), var(--secondary-color));
-}
-
-:deep(.el-table__header-wrapper th) {
-  background: transparent;
-  color: #2c3e50;
-  font-weight: 600;
-  border-bottom: 2px solid rgba(74, 158, 92, 0.2);
-}
-
-:deep(.el-table__row) {
-  background: rgba(255, 255, 255, 0.8);
-  transition: all 0.3s ease;
-}
-
-:deep(.el-table__row:hover) {
-  background: rgba(255, 255, 255, 0.95);
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
-}
-
-:deep(.el-table__cell) {
-  border-bottom: 1px solid rgba(74, 158, 92, 0.1);
-}
-
-/* 按钮样式 */
-:deep(.el-button) {
-  border-radius: 6px;
-  transition: all 0.3s ease;
-  position: relative;
-  overflow: hidden;
-}
-
-:deep(.el-button--primary) {
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  border: none;
-}
-
-:deep(.el-button--primary:hover) {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(74, 158, 92, 0.2);
-}
-
-/* 分页样式 */
-.pagination {
-  margin-top: 20px;
-  padding: 15px;
-  display: flex;
-  justify-content: flex-end;
-  background: linear-gradient(135deg, #ffffff 0%, #f8faff 100%);
-  border-radius: 12px;
-  box-shadow: 0 4px 15px rgba(74, 158, 92, 0.08);
-}
-
-/* 对话框样式 */
-:deep(.el-dialog) {
-  border-radius: 15px;
-  overflow: hidden;
-}
-
-:deep(.el-dialog__header) {
-  background: linear-gradient(135deg, #f8faff 0%, #f0f2f5 100%);
-  padding: 20px;
-  margin: 0;
-  position: relative;
-}
-
-:deep(.el-dialog__header::before) {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--primary-color), var(--secondary-color));
-}
-
-/* 描述列表样式 */
-:deep(.el-descriptions) {
-  padding: 20px;
-}
-
-:deep(.el-descriptions__cell) {
-  background: linear-gradient(135deg, #ffffff 0%, #f8faff 100%);
-}
-
-/* 添加科技感装饰元素 */
-/* .medical-records::after {
-    content: '';
-    position: absolute;
-    right: -50px;
-    bottom: -50px;
-    width: 200px;
-    height: 200px;
-    background: linear-gradient(45deg, rgba(74, 158, 92, 0.05), rgba(33, 150, 243, 0.05));
-    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
-    z-index: 0;
-} */
-
-/* 标签样式 */
-:deep(.el-tag) {
-  border-radius: 4px;
-}
-
-:deep(.el-tag--success) {
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  border: none;
-  color: white;
-}
-
-:deep(.el-tag--info) {
-  background: linear-gradient(135deg, #90a4ae 0%, #b0bec5 100%);
-  border: none;
-  color: white;
+  margin-top: 4px;
+  color: var(--medical-text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
 }
 
 .dialog-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
 }
 
-/* 添加区块链地址格式提示样式 */
-.form-tip {
-  font-size: 12px;
-  color: #909399;
-  margin-top: 4px;
-  line-height: 1.2;
+/* 电子病历表单较宽，固定标签列，避免自动表格布局挤压输入控件。 */
+:global(.record-dialog .el-descriptions) {
+  padding: 0;
 }
 
-/* 去除内嵌表单项的边距 */
-.no-margin {
-  margin: 0 !important;
+:global(.record-dialog .el-descriptions__table) {
+  width: 100%;
+  table-layout: fixed;
 }
 
-/* 表单验证状态样式 */
-:deep(.el-form-item.is-error .el-input__wrapper) {
-  box-shadow: 0 0 0 1px #f56c6c !important;
+:global(.record-dialog .el-descriptions__label) {
+  width: 104px;
+  white-space: nowrap;
 }
 
-:deep(.el-form-item.is-success .el-input__wrapper) {
-  box-shadow: 0 0 0 1px #67c23a !important;
+.diagnosis-field {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: -1px;
+  border: 1px solid var(--el-descriptions-table-border, var(--el-border-color-lighter));
+  background: var(--el-fill-color-blank);
+}
+
+.diagnosis-field-label {
+  padding: 12px;
+  border-right: 1px solid var(--el-descriptions-table-border, var(--el-border-color-lighter));
+  background: var(--el-fill-color-light);
+  color: var(--medical-text);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 22px;
+}
+
+.diagnosis-panel {
+  min-width: 0;
+  padding: 12px;
+}
+
+.diagnosis-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.diagnosis-hint {
+  color: var(--medical-text-secondary);
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.diagnosis-empty {
+  margin-top: 8px;
+  color: var(--medical-text-secondary);
+  font-size: 13px;
+  line-height: 22px;
+}
+
+@media (max-width: 720px) {
+  .record-search .search-input {
+    width: 100%;
+    flex-basis: 100%;
+  }
+
+  .record-search .medical-search__summary {
+    margin-left: 0;
+  }
+
+  :global(.record-dialog .el-descriptions__body .el-descriptions__table) {
+    table-layout: auto;
+  }
+
+  :global(.record-dialog .diagnosis-field) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :global(.record-dialog .diagnosis-field-label) {
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--el-descriptions-table-border, var(--el-border-color-lighter));
+  }
+
+  :global(.record-dialog .diagnosis-head) {
+    flex-wrap: wrap;
+  }
+
+  :global(.record-dialog .el-table__body-wrapper) {
+    overflow-x: auto;
+  }
 }
 </style>
