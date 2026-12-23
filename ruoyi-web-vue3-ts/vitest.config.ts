@@ -16,5 +16,12 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.{test,spec}.{js,ts,jsx,tsx}"],
+    // Element Plus 经 Vitest 外部化时，异步校验会绕过 Vite 的 CJS/ESM 默认导出转换，
+    // 导致必填校验 Promise 静默通过。让组件库走同一套模块转换，按真实组件行为测试。
+    server: {
+      deps: {
+        inline: [/element-plus/],
+      },
+    },
   },
 });
