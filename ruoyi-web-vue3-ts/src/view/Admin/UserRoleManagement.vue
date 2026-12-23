@@ -1,25 +1,22 @@
 <template>
-  <div class="admin-users">
-    <h2 class="page-title">用户与角色管理</h2>
-    <p class="subtitle">
-      数据来自既有后端接口
-      <code>/system/user/list</code>
-      与
-      <code>/system/role/list</code>
-      （RuoYi 自带，未新增任何接口）。
-    </p>
+  <div class="admin-users medical-page">
+    <MedicalPageHeader title="用户与角色管理">
+      <template #description>
+        账号由既有用户接口提供，角色及权限字符由角色接口提供。用户状态可在这里启停。
+      </template>
+    </MedicalPageHeader>
 
-    <el-alert v-if="userError" type="warning" :closable="false" show-icon :title="userError" class="block-gap" />
-
-    <el-tabs v-model="activeTab">
+    <el-card shadow="never" class="medical-panel">
+      <el-tabs v-model="activeTab" class="user-tabs">
       <el-tab-pane label="用户" name="user">
-        <div class="toolbar">
+        <el-alert v-if="userError" type="warning" :closable="false" show-icon :title="userError" class="block-gap" />
+        <div class="medical-toolbar">
           <el-input v-model.trim="userQuery.userName" placeholder="按账号名称查询" clearable class="toolbar-input" @keyup.enter="loadUsers" @clear="loadUsers" />
           <el-button type="primary" :loading="userLoading" @click="loadUsers">查询</el-button>
           <el-button :loading="userLoading" @click="resetUserQuery">重置</el-button>
         </div>
 
-        <el-table v-loading="userLoading" :data="userRows" border>
+        <el-table v-loading="userLoading" :data="userRows" border class="medical-data">
           <el-table-column prop="userId" label="用户ID" width="100" />
           <el-table-column prop="userName" label="账号名称" min-width="180" />
           <el-table-column prop="nickName" label="昵称" min-width="140" />
@@ -54,7 +51,7 @@
       <el-tab-pane label="角色" name="role">
         <el-alert v-if="roleError" type="warning" :closable="false" show-icon :title="roleError" class="block-gap" />
 
-        <el-table v-loading="roleLoading" :data="roleRows" border>
+        <el-table v-loading="roleLoading" :data="roleRows" border class="medical-data">
           <el-table-column prop="roleId" label="角色ID" width="100" />
           <el-table-column prop="roleName" label="角色名称" min-width="140" />
           <el-table-column prop="roleKey" label="权限字符" min-width="140" />
@@ -81,13 +78,15 @@
           @current-change="loadRoles"
         />
       </el-tab-pane>
-    </el-tabs>
+      </el-tabs>
+    </el-card>
   </div>
 </template>
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
+import MedicalPageHeader from "@/components/MedicalPageHeader.vue";
 import { changeUserStatus, listUser } from "@/api/system/user";
 import type { UserInfoObj } from "@/api/system/user";
 import { listRole } from "@/api/system/role";
@@ -194,39 +193,29 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.page-title {
-  margin: 0 0 8px;
-  font-size: 22px;
-  font-weight: 600;
-  color: #2c3e50;
-}
-
-.subtitle {
-  margin: 0 0 16px;
-  font-size: 13px;
-  color: #606266;
-}
-
-.toolbar {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
 .toolbar-input {
-  max-width: 260px;
+  width: 240px;
+  max-width: 100%;
 }
 
 .block-gap {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .pager {
-  margin-top: 14px;
+  margin-top: 16px;
   justify-content: flex-end;
 }
 
-.role-tag {
-  margin-right: 6px;
+.user-tabs :deep(.el-tabs__header) {
+  margin-bottom: 16px;
+}
+
+.user-tabs :deep(.el-tabs__item) {
+  font-weight: 500;
+}
+
+.user-tabs :deep(.el-tabs__item.is-active) {
+  font-weight: 600;
 }
 </style>

@@ -1,0 +1,299 @@
+{
+  "generatedAt": "2026-12-23T08:29:05.497Z",
+  "results": [
+    {
+      "name": "doctor: real account login + role landing",
+      "status": "PASS",
+      "detail": "http://localhost:5173/doctor/index"
+    },
+    {
+      "name": "doctor: shared sidebar doctor menu + switch to appointments",
+      "status": "PASS",
+      "detail": "http://localhost:5173/doctor/appointmentManagement"
+    },
+    {
+      "name": "doctor: appointments real row + read-only completed detail open/close",
+      "status": "PASS",
+      "detail": "rows=1; real row=\t / 演示患者甲 / \t / 900001; calls=0"
+    },
+    {
+      "name": "doctor: shared sidebar switch to medical records + real count matches pager",
+      "status": "PASS",
+      "detail": "summary=1, visible rows=1, pager total=1"
+    },
+    {
+      "name": "doctor: record search validation: empty and non-numeric are rejected before request",
+      "status": "PASS",
+      "detail": "请输入病历ID / 病历ID必须是数字; API calls=0"
+    },
+    {
+      "name": "doctor: real record search opens read-only detail; repaired diagnosis panel fits dialog",
+      "status": "PASS",
+      "detail": "{\"title\":\"病历详情\",\"bodyClient\":780,\"bodyScroll\":780,\"diagnosisWidth\":780,\"panelClient\":674,\"panelScroll\":674,\"visibleText\":\"病历详情\\n病历编号\\t\\n\\t患者姓名\\t\\n\\n医院名称\\t\\n\\t科室\\t\\n\\n医生姓名\\t\\n\\t挂号信息\\t\\n\\n既往病史\\t\\n诊断列表\\n门诊模板 outpatient-v1；最多 10 条；完成/签署前至少 1 条且恰好 1 条主要诊断（草稿可暂存空/不完整）。\\n主要\\n\\t\\n诊断名称\\n\\t\\n诊断编码(可选)\\nNo Data\\n旧版病历，无结构化诊断字段\\n现病史\\t\\n\\t状态\\t已完成\\n创建日期\\t2026-12-23 09:58:27\\n取消\"} calls=[\"GET /getMedicalRecordByIdentityNumber -> 200\"]"
+    },
+    {
+      "name": "doctor: doctor verify result dialog opens/closes; inspect real backend verification result",
+      "status": "BLOCKED",
+      "detail": "title=病历验真结果; calls=[\"GET /verifyMedicalRecord HTTP200 code=200\"]; result=病历验真结果 链上服务不可用，无法完成链上回执校验 链上服务不可用，无法查询回执：create BcosSDK failed, error info: init channel network error! org.fisco.bcos.sdk.network.NetworkException: * TRACE INFORMATION: ---------------------------- ====> STEP1: try to c; 回执校验未完成：本地FISCO-BCOS链服务不可用"
+    },
+    {
+      "name": "patient: real account login + role landing",
+      "status": "PASS",
+      "detail": "http://localhost:5173/patient/personalInformation"
+    },
+    {
+      "name": "patient: shared sidebar patient menu + switch to appointments",
+      "status": "PASS",
+      "detail": "http://localhost:5173/patient/reserveinfo"
+    },
+    {
+      "name": "patient: appointments real rows + detail dialog open/close",
+      "status": "PASS",
+      "detail": "rows=1; fields hospital/department/date/status rendered"
+    },
+    {
+      "name": "patient: new appointment form rejects empty submit without network mutation",
+      "status": "PASS",
+      "detail": "validation=[\"请输入医院名称\",\"请选择科室\",\"请输入医生姓名\",\"请选择挂号预约时间\",\"请输入病情描述\"]; writeRequests=0"
+    },
+    {
+      "name": "patient: shared sidebar switch to my records + real count matches pager",
+      "status": "PASS",
+      "detail": "http://localhost:5173/patient/myMedical"
+    },
+    {
+      "name": "patient: patient record detail opens real clinical content and closes",
+      "status": "PASS",
+      "detail": "title=(hidden); real clinical section present"
+    },
+    {
+      "name": "patient: existing authorization dialog opens/closes without changing authorization",
+      "status": "PASS",
+      "detail": "GET only; calls=[\"GET /getAllDoctorsName\",\"GET /getMedicalRecordAuthorizations\"]"
+    },
+    {
+      "name": "patient: patient verify result dialog opens/closes; inspect real backend verification result",
+      "status": "BLOCKED",
+      "detail": "calls=[\"GET /verifyMedicalRecord HTTP200 code=200\"]; result=病历验真结果 链上服务不可用，无法完成链上回执校验 链上服务不可用，无法查询回执：create BcosSDK failed, error info: init channel network error! org.fisco.bcos.sdk.network.NetworkException: * TRACE INFORMATION: ---------------------------- ====> STEP1: try to c; 回执校验未完成：本地FISCO-BCOS链服务不可用"
+    }
+  ],
+  "roles": {
+    "doctor": {
+      "loginSucceeded": true,
+      "landing": "http://localhost:5173/doctor/index",
+      "interactions": [
+        {
+          "name": "real account login + role landing",
+          "status": "PASS",
+          "detail": "http://localhost:5173/doctor/index"
+        },
+        {
+          "name": "shared sidebar doctor menu + switch to appointments",
+          "status": "PASS",
+          "detail": "http://localhost:5173/doctor/appointmentManagement"
+        },
+        {
+          "name": "appointments real row + read-only completed detail open/close",
+          "status": "PASS",
+          "detail": "rows=1; real row=\t / 演示患者甲 / \t / 900001; calls=0"
+        },
+        {
+          "name": "shared sidebar switch to medical records + real count matches pager",
+          "status": "PASS",
+          "detail": "summary=1, visible rows=1, pager total=1"
+        },
+        {
+          "name": "record search validation: empty and non-numeric are rejected before request",
+          "status": "PASS",
+          "detail": "请输入病历ID / 病历ID必须是数字; API calls=0"
+        },
+        {
+          "name": "real record search opens read-only detail; repaired diagnosis panel fits dialog",
+          "status": "PASS",
+          "detail": "{\"title\":\"病历详情\",\"bodyClient\":780,\"bodyScroll\":780,\"diagnosisWidth\":780,\"panelClient\":674,\"panelScroll\":674,\"visibleText\":\"病历详情\\n病历编号\\t\\n\\t患者姓名\\t\\n\\n医院名称\\t\\n\\t科室\\t\\n\\n医生姓名\\t\\n\\t挂号信息\\t\\n\\n既往病史\\t\\n诊断列表\\n门诊模板 outpatient-v1；最多 10 条；完成/签署前至少 1 条且恰好 1 条主要诊断（草稿可暂存空/不完整）。\\n主要\\n\\t\\n诊断名称\\n\\t\\n诊断编码(可选)\\nNo Data\\n旧版病历，无结构化诊断字段\\n现病史\\t\\n\\t状态\\t已完成\\n创建日期\\t2026-12-23 09:58:27\\n取消\"} calls=[\"GET /getMedicalRecordByIdentityNumber -> 200\"]"
+        },
+        {
+          "name": "doctor verify result dialog opens/closes; inspect real backend verification result",
+          "status": "BLOCKED",
+          "detail": "title=病历验真结果; calls=[\"GET /verifyMedicalRecord HTTP200 code=200\"]; result=病历验真结果 链上服务不可用，无法完成链上回执校验 链上服务不可用，无法查询回执：create BcosSDK failed, error info: init channel network error! org.fisco.bcos.sdk.network.NetworkException: * TRACE INFORMATION: ---------------------------- ====> STEP1: try to c; 回执校验未完成：本地FISCO-BCOS链服务不可用"
+        }
+      ],
+      "menu": [
+        "首页",
+        "个人信息",
+        "挂号预约",
+        "病历管理",
+        "健康大屏"
+      ],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "requestFailed": [],
+      "httpErrors": [],
+      "api": [
+        {
+          "method": "POST",
+          "path": "/login",
+          "status": 200,
+          "businessCode": 200
+        },
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "businessCode": 200
+        },
+        {
+          "method": "GET",
+          "path": "/getAll",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/blockchainInfo",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/getAppointmentsList",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/diagnoses",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/getMedicalRecordList",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/getMedicalRecordByIdentityNumber",
+          "status": 200,
+          "businessCode": 200
+        },
+        {
+          "method": "GET",
+          "path": "/verifyMedicalRecord",
+          "status": 200,
+          "businessCode": 200
+        }
+      ],
+      "warnings": []
+    },
+    "patient": {
+      "loginSucceeded": true,
+      "landing": "http://localhost:5173/patient/personalInformation",
+      "interactions": [
+        {
+          "name": "real account login + role landing",
+          "status": "PASS",
+          "detail": "http://localhost:5173/patient/personalInformation"
+        },
+        {
+          "name": "shared sidebar patient menu + switch to appointments",
+          "status": "PASS",
+          "detail": "http://localhost:5173/patient/reserveinfo"
+        },
+        {
+          "name": "appointments real rows + detail dialog open/close",
+          "status": "PASS",
+          "detail": "rows=1; fields hospital/department/date/status rendered"
+        },
+        {
+          "name": "new appointment form rejects empty submit without network mutation",
+          "status": "PASS",
+          "detail": "validation=[\"请输入医院名称\",\"请选择科室\",\"请输入医生姓名\",\"请选择挂号预约时间\",\"请输入病情描述\"]; writeRequests=0"
+        },
+        {
+          "name": "shared sidebar switch to my records + real count matches pager",
+          "status": "PASS",
+          "detail": "http://localhost:5173/patient/myMedical"
+        },
+        {
+          "name": "patient record detail opens real clinical content and closes",
+          "status": "PASS",
+          "detail": "title=(hidden); real clinical section present"
+        },
+        {
+          "name": "existing authorization dialog opens/closes without changing authorization",
+          "status": "PASS",
+          "detail": "GET only; calls=[\"GET /getAllDoctorsName\",\"GET /getMedicalRecordAuthorizations\"]"
+        },
+        {
+          "name": "patient verify result dialog opens/closes; inspect real backend verification result",
+          "status": "BLOCKED",
+          "detail": "calls=[\"GET /verifyMedicalRecord HTTP200 code=200\"]; result=病历验真结果 链上服务不可用，无法完成链上回执校验 链上服务不可用，无法查询回执：create BcosSDK failed, error info: init channel network error! org.fisco.bcos.sdk.network.NetworkException: * TRACE INFORMATION: ---------------------------- ====> STEP1: try to c; 回执校验未完成：本地FISCO-BCOS链服务不可用"
+        }
+      ],
+      "menu": [
+        "个人信息",
+        "数据管理",
+        "病历管理"
+      ],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "requestFailed": [],
+      "httpErrors": [],
+      "api": [
+        {
+          "method": "POST",
+          "path": "/login",
+          "status": 200,
+          "businessCode": 200
+        },
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "businessCode": 200
+        },
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "businessCode": 200
+        },
+        {
+          "method": "GET",
+          "path": "/hospitals",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/getAppointmentsList",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/getMedicalRecordList",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/my/auditLogs",
+          "status": 200,
+          "businessCode": 200
+        },
+        {
+          "method": "GET",
+          "path": "/getAllDoctorsName",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/getMedicalRecordAuthorizations",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/verifyMedicalRecord",
+          "status": 200,
+          "businessCode": 200
+        }
+      ],
+      "warnings": []
+    }
+  }
+}

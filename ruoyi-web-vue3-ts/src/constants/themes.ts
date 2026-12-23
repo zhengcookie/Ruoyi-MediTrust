@@ -82,4 +82,5 @@ export const themes = [
   },
 ];
 
-export const defaultTheme = themes[0];
+// 海洋蓝作为默认医疗蓝；仍保留原有名称，已保存的配色偏好不受影响。
+export const defaultTheme = themes.find((theme) => theme.name === "ocean") || themes[0];

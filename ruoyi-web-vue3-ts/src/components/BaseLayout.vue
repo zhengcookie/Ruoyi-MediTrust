@@ -1,326 +1,390 @@
 <template>
-  <div id="base" :class="currentTheme">
-    <!-- 顶部导航栏 -->
-    <div class="header">
-      <div class="logo">
-        <img src="@/assets/images/首页/u12.png" alt="logo" />
-        <h1>云链·医问</h1>
-      </div>
+  <div id="base" class="medical-shell" :class="currentTheme">
+    <aside class="sidebar" aria-label="MediTrust 侧边导航">
+      <router-link to="/" class="brand" aria-label="云链·医问 MediTrust">
+        <img src="@/assets/images/首页/u12.png" alt="" width="34" height="34" />
+        <span class="brand-copy">
+          <span class="brand-name">云链·医问</span>
+          <span class="brand-product">MediTrust</span>
+        </span>
+      </router-link>
+      <div class="nav-caption">工作空间</div>
+      <slot name="sidebar"></slot>
+    </aside>
+
+    <header class="header">
+      <h1>{{ workspace }}</h1>
       <div class="user-info">
         <el-dropdown trigger="click" @command="handleThemeChange">
-          <el-button type="primary" class="theme-button">
-            <el-icon>
-              <Brush />
-            </el-icon>
-            主题设置
+          <el-button class="theme-button" aria-label="主题设置">
+            <el-icon><Brush /></el-icon>
+            <span>主题设置</span>
           </el-button>
           <template #dropdown>
-            <el-dropdown-menu class="theme-dropdown">
-              <div class="theme-grid">
-                <el-dropdown-item v-for="theme in themes" :key="theme.name" :command="theme.name" class="theme-item">
-                  <div class="theme-preview">
-                    <div class="color-preview">
-                      <div class="color-block primary" :style="{ background: theme.primary }"></div>
-                      <div class="color-block secondary" :style="{ background: theme.secondary }"></div>
-                    </div>
-                    <span class="theme-label">{{ theme.label }}</span>
-                  </div>
-                </el-dropdown-item>
-              </div>
+            <el-dropdown-menu class="theme-dropdown" aria-label="选择界面主题">
+              <el-dropdown-item
+                v-for="theme in themes"
+                :key="theme.name"
+                :command="theme.name"
+                class="theme-item"
+                :class="{ 'is-current': currentTheme === theme.name }"
+                :aria-current="currentTheme === theme.name ? 'true' : undefined"
+              >
+                <span class="theme-swatch" :style="{ background: theme.primary }">
+                  <span :style="{ background: theme.secondary }"></span>
+                </span>
+                <span>{{ theme.label }}</span>
+                <el-icon v-if="currentTheme === theme.name" class="theme-check"><Check /></el-icon>
+              </el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
-        <img src="@/assets/images/主页面/u125.png" alt="notification" />
-        <img src="@/assets/images/主页面/u123.png" alt="message" />
+        <!-- 主题与账号菜单共用顶部右侧区域，页面内容保持独立。 -->
         <UserInfo @settings="showSettings" />
       </div>
-    </div>
+    </header>
 
-    <!-- 侧边导航栏 -->
-    <div class="sidebar">
-      <slot name="sidebar"></slot>
-    </div>
-
-    <!-- 主要内容区域 -->
-    <div class="main-content">
+    <main class="main-content">
       <slot></slot>
-    </div>
+    </main>
 
-    <!-- 设置对话框 -->
     <SettingsDialog v-model:visible="settingsVisible" @save="handleSettingsSave" />
   </div>
 </template>
 
-<script lang="ts">
-import { defineComponent, ref, onMounted } from "vue";
-// import { Brush } from '@element-plus/icons-vue';
+<script setup lang="ts">
+import { onMounted, ref } from "vue";
+import { Brush, Check } from "@element-plus/icons-vue";
 import { themes, defaultTheme } from "../constants/themes";
 import { applyTheme } from "../utils/theme";
 import UserInfo from "./UserInfo.vue";
 import SettingsDialog from "./SettingsDialog.vue";
 
-export default defineComponent({
-  name: "BaseLayout",
-  components: {
-    UserInfo,
-    SettingsDialog,
-  },
-  setup() {
-    // const savedPreview = localStorage.getItem("avatarPreview");
-    const currentTheme = ref(defaultTheme.name);
-    const settingsVisible = ref(false);
+withDefaults(
+  defineProps<{
+    /** 任务区名称由用户角色决定，不参与路由或权限判断。 */
+    workspace?: string;
+  }>(),
+  { workspace: "工作台" }
+);
 
-    const handleThemeChange = (themeName: string) => {
-      const theme = themes.find((t) => t.name === themeName);
-      if (theme) {
-        currentTheme.value = themeName;
-        applyTheme(theme.name);
-        localStorage.setItem("theme", themeName);
-      }
-    };
+const currentTheme = ref(defaultTheme.name);
+const settingsVisible = ref(false);
 
-    const showSettings = () => {
-      settingsVisible.value = true;
-      console.log("showSettings");
-    };
+const handleThemeChange = (themeName: string) => {
+  const theme = themes.find((t) => t.name === themeName);
+  if (theme) {
+    currentTheme.value = theme.name;
+    applyTheme(theme.name);
+    localStorage.setItem("theme", themeName);
+  }
+};
 
-    const handleSettingsSave = (settings: any) => {
-      // 处理设置保存
-      console.log("Settings saved:", settings);
-    };
+const showSettings = () => {
+  settingsVisible.value = true;
+};
 
-    onMounted(() => {
-      const savedTheme = localStorage.getItem("theme");
-      if (savedTheme) {
-        const theme = themes.find((t) => t.name === savedTheme);
-        if (theme) {
-          currentTheme.value = savedTheme;
-          applyTheme(theme.name);
-        }
-      }
-    });
+const handleSettingsSave = (settings: unknown) => {
+  console.log("Settings saved:", settings);
+};
 
-    return {
-      currentTheme,
-      settingsVisible,
-      handleThemeChange,
-      showSettings,
-      handleSettingsSave,
-      themes,
-    };
-  },
+onMounted(() => {
+  const savedTheme = localStorage.getItem("theme");
+  if (savedTheme) {
+    const theme = themes.find((t) => t.name === savedTheme);
+    if (theme) {
+      currentTheme.value = theme.name;
+      applyTheme(theme.name);
+    }
+  }
 });
 </script>
 
 <style>
-/* 定义CSS变量 */
-:root {
-  --primary-color: #4a9e5c;
-  --secondary-color: #3d8a4e;
-  --background-gradient-start: #f5f7fa;
-  --background-gradient-end: #e4ecf7;
-  --text-color: #2c3e50;
-  --text-color-secondary: #606266;
-  --header-text-color: #2c3e50;
-  --card-background: rgba(255, 255, 255, 0.95);
-  --header-background: linear-gradient(90deg, #ffffff, var(--background-gradient-start));
-  --menu-hover: rgba(0, 0, 0, 0.1);
-  --table-text-color: #2c3e50;
-  --table-header-color: #606266;
-  --table-row-hover: #f5f7fa;
-}
-
-/* 基础布局样式 */
-#base {
+/* Layout chrome only. Palette tokens live in assets/styles/medical-tokens.css. */
+.medical-shell {
+  --medical-sidebar-bg: #fbfdff;
+  box-sizing: border-box;
+  min-width: 0;
   min-height: 100vh;
-  background: linear-gradient(135deg, var(--background-gradient-start) 0%, var(--background-gradient-end) 100%);
-  display: flex;
+  padding-top: var(--medical-header-height);
+  background: var(--medical-canvas);
+  font-family: var(--medical-font-sans);
 }
 
-.header {
+.medical-shell .sidebar {
+  box-sizing: border-box;
   position: fixed;
-  top: 0;
-  left: 80px;
-  right: 0;
-  height: 70px;
-  background: var(--header-background);
-  padding: 0 30px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  z-index: 1000;
-  transition: all 0.3s ease;
+  inset: 0 auto 0 0;
+  z-index: 20;
+  width: var(--medical-sidebar-width);
+  overflow-y: auto;
+  padding-bottom: 16px;
+  background: var(--medical-sidebar-bg);
+  border-right: 1px solid var(--medical-border);
 }
 
-.logo {
+.medical-shell .brand {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 10px;
+  height: var(--medical-header-height);
+  padding: 0 20px;
+  border-bottom: 1px solid var(--medical-border);
+  color: var(--medical-text-strong);
+  text-decoration: none;
 }
 
-.logo img {
-  width: 60px;
-  height: 60px;
-  transition: transform 0.3s ease;
+.medical-shell .brand:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -3px;
 }
 
-.logo img:hover {
-  transform: scale(1.05);
+.medical-shell .brand img {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
 }
 
-.logo h1 {
-  font-size: 30px;
-  font-weight: 700;
-  color: var(--header-text-color);
-  margin: 0;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.1);
-}
-
-.user-info {
-  display: flex;
-  align-items: center;
-  gap: 28px;
-}
-
-.user-info img {
-  width: 26px;
-  height: 26px;
-  cursor: pointer;
-  transition: transform 0.2s ease;
-}
-
-.user-info img:hover {
-  transform: scale(1.1);
-}
-
-.user-info .avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 2px solid var(--primary-color);
-}
-
-.sidebar {
-  position: fixed;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 80px;
-  background: linear-gradient(180deg, var(--primary-color) 0%, var(--secondary-color) 100%);
-  padding-top: 70px;
-  box-shadow: 2px 0 8px rgba(0, 21, 41, 0.15);
-  z-index: 999;
-  transition: all 0.3s ease;
-}
-
-.main-content {
-  margin-left: 80px;
-  margin-top: 70px;
-  padding: 30px;
-  flex: 1;
-  background-color: var(--background-gradient-start);
-  min-height: calc(100vh - 70px);
-}
-
-/* 主题切换相关样式 */
-.theme-button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border-radius: 20px;
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  border: none;
-  color: white;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.theme-button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-}
-
-.theme-dropdown {
-  padding: 16px;
-  border-radius: 12px;
-  min-width: 280px;
-}
-
-.theme-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.theme-item {
-  margin: 0;
-  padding: 12px;
-  border-radius: 8px;
-  transition: all 0.3s ease;
-}
-
-.theme-preview {
+.medical-shell .brand-copy {
   display: flex;
   flex-direction: column;
+  gap: 1px;
+  white-space: nowrap;
+}
+
+.medical-shell .brand-name {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 25px;
+  letter-spacing: 0.02em;
+}
+
+.medical-shell .brand-product {
+  color: var(--medical-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  letter-spacing: 0.09em;
+}
+
+.medical-shell .nav-caption {
+  padding: 22px 26px 8px;
+  color: var(--medical-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: 0.04em;
+}
+
+.medical-shell .header {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0 0 auto var(--medical-sidebar-width);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: var(--medical-header-height);
+  padding: 0 28px;
+  background: var(--medical-surface);
+  border-bottom: 1px solid var(--medical-border);
+}
+
+.medical-shell .header h1 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--medical-text-strong);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.medical-shell .user-info {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 14px;
+}
+
+.medical-shell .user-info .theme-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--medical-border);
+  border-radius: var(--medical-radius-md);
+  background: var(--medical-surface);
+  color: var(--medical-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.medical-shell .user-info .theme-button:hover,
+.medical-shell .user-info .theme-button:focus-visible {
+  border-color: var(--el-color-primary-light-5);
+  background: var(--medical-primary-soft);
+  color: var(--el-color-primary-dark-2);
+}
+
+.medical-shell .user-info .theme-button .el-icon {
+  font-size: 15px;
+}
+
+.medical-shell .user-info .avatar-container {
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: var(--medical-radius-md);
+}
+
+.medical-shell .user-info .avatar-container:hover {
+  background: var(--medical-surface-subtle);
+}
+
+.medical-shell .user-info .avatar {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--medical-border-strong);
+}
+
+.medical-shell .user-info .username {
+  max-width: 140px;
+  overflow: hidden;
+  color: var(--medical-text);
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.medical-shell .main-content {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: calc(100vh - var(--medical-header-height));
+  margin-left: var(--medical-sidebar-width);
+  padding: 24px 28px;
+  background: var(--medical-canvas);
+}
+
+/* Theme picker is teleported to body by Element Plus, so these rules stay global. */
+.theme-dropdown.el-dropdown-menu {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  min-width: 246px;
+  padding: 10px;
+  border-radius: var(--medical-radius-lg);
+}
+
+.theme-dropdown .el-dropdown-menu__item.theme-item {
+  display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 38px;
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: var(--medical-radius-sm);
+  color: var(--medical-text);
+  font-size: 13px;
 }
 
-.color-preview {
-  display: flex;
-  gap: 4px;
+.theme-dropdown .el-dropdown-menu__item.theme-item.is-current {
+  background: var(--medical-primary-soft);
+  color: var(--el-color-primary-dark-2);
+  font-weight: 600;
 }
 
-.color-block {
-  width: 24px;
-  height: 24px;
+.theme-dropdown .theme-swatch {
+  position: relative;
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border: 1px solid rgba(20, 55, 85, 0.1);
   border-radius: 6px;
-  transition: transform 0.3s ease;
 }
 
-.color-block.primary {
-  transform: rotate(-15deg);
+.theme-dropdown .theme-swatch span {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid #ffffff;
+  border-radius: 50%;
 }
 
-.color-block.secondary {
-  transform: rotate(15deg);
-}
-
-.theme-item:hover .color-block.primary {
-  transform: rotate(-5deg) scale(1.1);
-}
-
-.theme-item:hover .color-block.secondary {
-  transform: rotate(5deg) scale(1.1);
-}
-
-.theme-label {
+.theme-dropdown .theme-check {
+  margin-left: auto;
   font-size: 14px;
-  color: var(--text-color);
-  font-weight: 500;
 }
 
-/* 深色主题特殊处理 */
-.dark {
-  --text-color: #ffffff;
-  --text-color-secondary: rgba(255, 255, 255, 0.9);
-  --header-text-color: #ffffff;
-}
+@media (max-width: 960px) {
+  .medical-shell {
+    --medical-sidebar-width: 72px;
+  }
 
-/* 响应式优化 */
-@media (max-width: 768px) {
-  .theme-grid {
+  .medical-shell .brand {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .medical-shell .brand-copy,
+  .medical-shell .nav-caption {
+    display: none;
+  }
+
+  .medical-shell .header {
+    padding: 0 20px;
+  }
+
+  .medical-shell .main-content {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+
+  .theme-dropdown.el-dropdown-menu {
+    min-width: 210px;
     grid-template-columns: 1fr;
   }
+}
 
-  .header {
-    padding: 0 16px;
+@media (max-width: 600px) {
+  .medical-shell .user-info {
+    gap: 8px;
   }
 
-  .logo h1 {
-    font-size: 20px;
+  .medical-shell .user-info .username {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .medical-shell .header {
+    gap: 8px;
+    padding: 0 12px;
+  }
+
+  .medical-shell .header h1 {
+    font-size: 16px;
+  }
+
+  .medical-shell .user-info .theme-button {
+    width: 34px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .medical-shell .user-info .theme-button span {
+    display: none;
   }
 }
 </style>

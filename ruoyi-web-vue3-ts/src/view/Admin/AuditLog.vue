@@ -1,15 +1,15 @@
 <template>
-  <div class="admin-audit">
-    <h2 class="page-title">审计日志</h2>
-    <p class="subtitle">
-      登录、改密、敏感数据查看与管理写操作的结构化审计。记录里的操作者已脱敏（如「王*」）， 资源只含业务 ID ——
-      <b>不含病历正文、明文密码或验证码</b>
-      。
-    </p>
+  <div class="admin-audit medical-page">
+    <MedicalPageHeader title="审计日志">
+      <template #description>
+        登录、改密、敏感数据查看与管理写操作的结构化审计。操作者已脱敏（如「王*」），资源只含业务 ID，<b>不含病历正文、明文密码或验证码</b>。
+      </template>
+    </MedicalPageHeader>
 
     <el-alert v-if="errorText" type="warning" :closable="false" show-icon :title="errorText" class="block-gap" />
 
-    <el-form :inline="true" class="filters" @submit.prevent>
+    <el-card shadow="never" class="medical-panel audit-panel">
+    <el-form :inline="true" class="filters medical-search" label-position="top" @submit.prevent>
       <el-form-item label="动作">
         <el-select v-model="query.action" placeholder="全部动作" clearable class="filter-input">
           <el-option v-for="item in actions" :key="item" :label="item" :value="item" />
@@ -27,7 +27,7 @@
       </el-form-item>
     </el-form>
 
-    <el-table v-loading="loading" :data="rows" border size="small">
+    <el-table v-loading="loading" :data="rows" border class="medical-data">
       <el-table-column prop="createTime" label="时间" width="180">
         <template #default="scope">{{ formatTime(scope.row.createTime) }}</template>
       </el-table-column>
@@ -63,11 +63,13 @@
       @current-change="onPageChange"
       @size-change="onSizeChange"
     />
+    </el-card>
   </div>
 </template>
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from "vue";
+import MedicalPageHeader from "@/components/MedicalPageHeader.vue";
 import { getAuditLogs } from "@/api/medical";
 import type { AuditLogItem, AuditLogQuery } from "@/api/medical";
 import { describeAdminApiError } from "./errorText";
@@ -162,42 +164,43 @@ onMounted(load);
 </script>
 
 <style scoped>
-.admin-audit {
-  padding: 8px 0;
-}
-
-.page-title {
-  margin: 0 0 8px;
-  font-size: 22px;
-  font-weight: 600;
-  color: #2c3e50;
-}
-
-.subtitle {
-  margin: 0 0 16px;
-  color: #606266;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
 .filters {
-  margin-bottom: 8px;
+  margin-bottom: 16px;
+  padding: 16px 20px;
+  box-shadow: none;
+  border-radius: 0;
+  border-color: transparent;
+  border-bottom-color: var(--medical-border);
+}
+
+.filters :deep(.el-form-item__label) {
+  margin-bottom: 4px;
+  line-height: 20px;
+  color: var(--medical-text-secondary);
+  font-size: 13px;
 }
 
 .filter-input {
-  width: 180px;
+  width: 200px;
 }
 
 .range-input {
-  width: 340px;
+  width: 360px;
+  max-width: 100%;
 }
 
 .pager {
-  margin-top: 16px;
+  margin: 0;
+  padding: 14px 20px;
+  border-top: 1px solid var(--medical-border);
   justify-content: flex-end;
 }
 
+.audit-panel :deep(.el-empty) {
+  padding: 28px 16px;
+}
+
 .block-gap {
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 </style>

@@ -1,61 +1,69 @@
 <template>
-  <div class="reserve-info">
-    <h2 class="page-title">挂号预约</h2>
-    <div class="search-section">
-      <div class="search-input">
-        <el-input v-model="searchText" placeholder="请输入挂号预约编号"></el-input>
-        <el-button type="primary" class="search-button" @click="handleSearch">搜索挂号预约</el-button>
-        <el-button type="primary" class="search-button" @click="showRegisterDialog">
-          <i class="el-icon-plus"></i>
-          我要挂号
-        </el-button>
-        <el-button type="danger" class="search-button" :disabled="!selectedRows.length" @click="handleBatchDelete">
-          <i class="el-icon-delete"></i>
-          批量删除
-        </el-button>
+  <div class="reserve-info medical-page">
+    <MedicalPageHeader title="挂号预约" description="查看个人预约记录，选择医院、科室和医生提交新的挂号预约。" />
+    <div class="medical-search appointment-search">
+      <el-input v-model="searchText" placeholder="请输入挂号预约编号" clearable @keyup.enter="handleSearch" />
+      <el-button type="primary" @click="handleSearch">搜索挂号预约</el-button>
+      <el-button type="primary" plain @click="showRegisterDialog">我要挂号</el-button>
+      <el-button type="danger" plain :disabled="!selectedRows.length" @click="handleBatchDelete">批量删除</el-button>
+      <span class="medical-search__summary">共 {{ total }} 条预约</span>
+    </div>
+    <section class="medical-panel medical-panel--table" aria-label="挂号预约列表">
+      <el-table :data="tableData" border class="medical-data" style="width: 100%" @selection-change="handleSelectionChange">
+        <el-table-column type="selection" width="44" />
+        <el-table-column prop="appointmentId" label="预约编号" min-width="96" />
+        <el-table-column prop="patientName" label="患者姓名" min-width="98" />
+        <el-table-column prop="createTime" label="预约时间" min-width="160">
+          <template #default="scope">
+            <span class="medical-cell-date">{{ scope.row.createTime }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="doctorName" label="医生姓名" min-width="96" />
+        <el-table-column label="医院 / 科室" min-width="138">
+          <template #default="scope">
+            <div class="medical-cell-stack">
+              <span class="medical-cell-primary">{{ scope.row.hospitalName }}</span>
+              <span class="medical-cell-secondary">科室：{{ scope.row.department }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="isCompleted" label="预约状态" width="96">
+          <template #default="scope">
+            <el-tag :type="scope.row.isCompleted === '已完成' ? 'success' : 'warning'">
+              {{ scope.row.isCompleted }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="remark" label="病情描述" min-width="148" show-overflow-tooltip />
+        <el-table-column label="操作" fixed="right" width="168">
+          <template #default="scope">
+            <div class="medical-table-actions">
+              <el-button type="primary" link @click="showModalDialog(scope.row)">预约详情</el-button>
+              <el-button type="danger" link :disabled="scope.row.isCompleted === '已完成'" @click="cancelAppointment(scope.row)">取消预约</el-button>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="medical-pagination">
+        <span class="medical-table-scroll-hint">可左右滚动查看全部字段</span>
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 15, 20]"
+          :total="total"
+          layout="total, sizes, prev, pager, next"
+          @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"
+        />
       </div>
-    </div>
-    <el-table :data="tableData" border style="width: 100%" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" />
-      <el-table-column prop="appointmentId" label="挂号预约编号" />
-      <el-table-column prop="patientName" label="患者姓名" />
-      <el-table-column prop="createTime" label="挂号预约时间" />
-      <el-table-column prop="doctorName" label="医生姓名" />
-      <el-table-column prop="hospitalName" label="医院名称" />
-      <el-table-column prop="department" label="挂号预约科室" />
-      <el-table-column prop="isCompleted" label="挂号预约状态">
-        <template #default="scope">
-          <el-tag :type="scope.row.isCompleted === '已完成' ? 'success' : 'warning'">
-            {{ scope.row.isCompleted }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="remark" label="病情描述" />
-      <el-table-column label="操作" fixed="right" width="300">
-        <template #default="scope">
-          <el-button type="primary" size="small" @click="showModalDialog(scope.row)">挂号预约详情</el-button>
-          <el-button type="danger" size="small" :disabled="scope.row.isCompleted === '已完成'" @click="cancelAppointment(scope.row)">取消挂号预约</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+    </section>
 
-    <div class="pagination-container">
-      <el-pagination
-        v-model:current-page="currentPage"
-        v-model:page-size="pageSize"
-        :page-sizes="[10, 15, 20]"
-        :total="total"
-        layout="total, sizes, prev, pager, next"
-        @size-change="handleSizeChange"
-        @current-change="handleCurrentChange"
-      />
-    </div>
-
-    <el-dialog v-model="dialogVisible" title="挂号预约详情" width="50%" :before-close="handleClose">
+    <el-dialog v-model="dialogVisible" title="挂号预约详情" width="min(760px, calc(100vw - 32px))" :before-close="handleClose">
       <div v-loading="loading" class="appointment-details">
         <h2 class="hospital-title">{{ patientInfo.hospitalName }}</h2>
         <h3 class="record-type">挂号预约信息单</h3>
-        <el-descriptions :column="2" border>
+        <el-descriptions :column="compactDialog ? 1 : 2" border class="appointment-descriptions">
           <el-descriptions-item label="编号">{{ patientInfo.appointmentId }}</el-descriptions-item>
           <el-descriptions-item label="患者姓名">{{ patientInfo.patientName }}</el-descriptions-item>
           <el-descriptions-item label="挂号预约医生">{{ patientInfo.doctorName }}</el-descriptions-item>
@@ -66,7 +74,7 @@
           <el-descriptions-item label="挂号预约状态">{{ patientInfo.isCompleted }}</el-descriptions-item>
         </el-descriptions>
 
-        <el-card class="record-content">
+        <el-card class="record-content" shadow="never">
           <el-descriptions direction="vertical" :column="1" border>
             <el-descriptions-item label="病情描述">{{ patientInfo.remark }}</el-descriptions-item>
           </el-descriptions>
@@ -82,9 +90,9 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="registerDialogVisible" title="挂号预约" width="60%">
-      <el-form ref="formRef" :model="formData" :rules="rules" label-width="120px" class="form-container">
-        <el-card class="form-card" shadow="hover">
+    <el-dialog v-model="registerDialogVisible" title="挂号预约" width="min(840px, calc(100vw - 32px))">
+      <el-form ref="formRef" :model="formData" :rules="rules" label-width="120px" class="form-container medical-intake-form">
+        <div class="form-card">
           <div class="form-row">
             <el-form-item label="医院名称：" required prop="hospitalName">
               <el-autocomplete
@@ -141,7 +149,7 @@
               <el-input v-model="formData.remark" type="textarea" placeholder="请输入病情描述（选填）" :rows="3" class="form-textarea"></el-input>
             </el-form-item>
           </div>
-        </el-card>
+        </div>
       </el-form>
       <template #footer>
         <span class="dialog-footer">
@@ -151,8 +159,8 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="confirmDialogVisible" title="挂号预约信息确认" width="50%" :before-close="handleConfirmClose">
-      <el-descriptions :column="1" border>
+    <el-dialog v-model="confirmDialogVisible" title="挂号预约信息确认" width="min(620px, calc(100vw - 32px))" :before-close="handleConfirmClose">
+      <el-descriptions :column="1" border class="confirmation-descriptions">
         <el-descriptions-item label="病人地址">{{ formData.patientName }}</el-descriptions-item>
         <el-descriptions-item label="医院名称">{{ formData.hospitalName }}</el-descriptions-item>
         <el-descriptions-item label="科室">{{ formData.department }}</el-descriptions-item>
@@ -174,6 +182,8 @@
 import { onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { FormInstance } from "element-plus";
+import MedicalPageHeader from "@/components/MedicalPageHeader.vue";
+import { useMediaQuery } from "@/utils/responsive";
 import {
   getSickAppointment,
   getAppointmentsList,
@@ -186,6 +196,7 @@ import {
 
 const searchText = ref("");
 const dialogVisible = ref(false);
+const compactDialog = useMediaQuery("(max-width: 600px)");
 const registerDialogVisible = ref(false);
 const confirmDialogVisible = ref(false);
 const currentPage = ref(1);
@@ -850,423 +861,147 @@ const deleteAppointment = async (row: any) => {
 </script>
 
 <style scoped>
-.reserve-info {
-  padding: 20px;
-  background: linear-gradient(135deg, #ffffff 0%, #f8faff 100%);
-  border-radius: 15px;
-  position: relative;
-  overflow: hidden;
+.appointment-search .el-input {
+  width: 280px;
+  flex: 0 1 280px;
 }
 
-/* 修改装饰性背景元素 */
-.reserve-info::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  border-radius: 3px;
-}
-
-@keyframes gentleFloat {
-  0%,
-  100% {
-    transform: translate(0, 0) rotate(0deg);
-  }
-
-  25% {
-    transform: translate(10px, -10px) rotate(1deg);
-  }
-
-  50% {
-    transform: translate(0, -15px) rotate(0deg);
-  }
-
-  75% {
-    transform: translate(-10px, -5px) rotate(-1deg);
-  }
-}
-
-.page-title {
-  font-size: 24px;
-  color: #2c3e50;
-  margin-bottom: 25px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  position: relative;
-  padding-left: 15px;
-}
-
-.page-title::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 4px;
-  height: 24px;
-  background: linear-gradient(180deg, var(--primary-color), var(--secondary-color));
-  border-radius: 2px;
-}
-
-/* 搜索区域样式优化 */
-.search-section {
-  display: flex;
-  align-items: center;
-  margin-bottom: 25px;
-  padding: 20px;
-  background: rgba(255, 255, 255, 0.9);
-  border-radius: 16px;
-  position: relative;
-  border: 1px solid rgba(33, 150, 243, 0.1);
-  box-shadow: 0 4px 20px rgba(33, 150, 243, 0.05);
-  backdrop-filter: blur(10px);
-}
-
-/* 科技感装饰线条 */
-/* .search-section::before,
-.search-section::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    width: 100%;
-    height: 2px;
-    background: linear-gradient(90deg,
-        transparent,
-        rgba(74, 158, 92, 0.2),
-        rgba(33, 150, 243, 0.2),
-        transparent
-    );
-} */
-
-.search-section::before {
-  top: 0;
-}
-
-.search-section::after {
-  bottom: 0;
-}
-
-.search-label {
-  margin-right: 15px;
-  font-size: 15px;
-  font-weight: 500;
-  color: #2c3e50;
-  position: relative;
-  padding-left: 12px;
-}
-
-.search-label::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 16px;
-  background: linear-gradient(180deg, #4a9e5c, #2196f3);
-  border-radius: 2px;
-}
-
-.search-input {
-  display: flex;
-  gap: 12px;
-  flex: 1;
-}
-
-:deep(.el-input__wrapper) {
-  background: rgba(255, 255, 255, 0.95);
-  border-radius: 10px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.03) !important;
-  transition: all 0.3s ease;
-  border: 1px solid rgba(74, 158, 92, 0.1);
-}
-
-:deep(.el-input__wrapper:hover) {
-  box-shadow: 0 4px 15px rgba(74, 158, 92, 0.08) !important;
-  transform: translateY(-1px);
-}
-
-:deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px rgba(74, 158, 92, 0.3) !important;
-  border-color: rgba(74, 158, 92, 0.5);
-}
-
-/* 按钮样式优化 */
-.el-button {
-  border-radius: 10px;
-  padding: 12px 24px;
-  font-weight: 500;
-  transition: all 0.3s ease;
-  position: relative;
-  overflow: hidden;
-}
-
-.el-button--primary {
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  border: none;
-  color: white;
-}
-
-.el-button--primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(74, 158, 92, 0.2);
-}
-
-.el-button--primary::after {
-  content: "";
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.1), transparent);
-  transform: rotate(45deg);
-  animation: shine 3s infinite;
-}
-
-.search-button {
-  padding: 12px 25px;
-  border-radius: 8px;
-  font-size: 15px;
-  font-weight: 500;
-  transition: all 0.3s ease;
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  border: none;
-  color: white;
-  position: relative;
-  overflow: hidden;
-  /* height: 100%; */
-}
-
-.search-button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(74, 158, 92, 0.3);
-  /* height: 100%; */
-}
-
-.search-button::after {
-  content: "";
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.1), transparent);
-  transform: rotate(45deg);
-  animation: shine 3s infinite;
-}
-
-@keyframes shine {
-  0% {
-    transform: translateX(-100%) rotate(45deg);
-  }
-
-  100% {
-    transform: translateX(100%) rotate(45deg);
-  }
-}
-
-/* 表格样式优化 */
-:deep(.el-table) {
-  background: transparent;
-  border-radius: 16px;
-  overflow: hidden;
-  margin-top: 20px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
-}
-
-:deep(.el-table__header) {
-  background: linear-gradient(90deg, rgba(74, 158, 92, 0.05), rgba(33, 150, 243, 0.05));
-}
-
-:deep(.el-table__header-wrapper th) {
-  background: transparent;
-  color: #2c3e50;
-  font-weight: 600;
-  border-bottom: 2px solid rgba(74, 158, 92, 0.1);
-  padding: 16px 0;
-}
-
-:deep(.el-table__row) {
-  background: rgba(255, 255, 255, 0.8);
-  transition: all 0.3s ease;
-}
-
-:deep(.el-table__row:hover) {
-  background: rgba(255, 255, 255, 0.95);
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.03);
-}
-
-:deep(.el-table__cell) {
-  border-bottom: 1px solid rgba(74, 158, 92, 0.05);
-}
-
-/* 状态标签样式优化 */
-:deep(.el-tag) {
-  border-radius: 6px;
-  padding: 6px 12px;
-  font-weight: 500;
-  border: none;
-}
-
-:deep(.el-tag--success) {
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  color: white;
-}
-
-/* 分页样式优化 */
-.pagination-container {
-  margin-top: 25px;
-  padding: 20px;
-  background: rgba(255, 255, 255, 0.9);
-  border-radius: 16px;
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  border: 1px solid rgba(33, 150, 243, 0.1);
-}
-
-:deep(.el-pagination.is-background .el-pager li:not(.is-disabled).is-active) {
-  background: linear-gradient(135deg, #4a9e5c 0%, #2196f3 100%);
-  color: white;
-  font-weight: 600;
-}
-
-:deep(.el-pagination.is-background .el-pager li:not(.is-disabled):hover) {
-  color: #4a9e5c;
-}
-
-/* 对话框样式优化 */
-:deep(.el-dialog) {
-  border-radius: 20px;
-  overflow: hidden;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.1);
-  background: rgba(255, 255, 255, 0.95);
-}
-
-:deep(.el-dialog__header) {
-  background: linear-gradient(90deg, rgba(74, 158, 92, 0.05), rgba(33, 150, 243, 0.05));
-  padding: 20px;
-  margin: 0;
-  border-bottom: 1px solid rgba(74, 158, 92, 0.1);
-}
-
-:deep(.el-dialog__title) {
-  color: #2c3e50;
-  font-weight: 600;
-  font-size: 18px;
-  background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-:deep(.el-dialog__body) {
-  padding: 30px;
-}
-
-:deep(.el-dialog__footer) {
-  border-top: 1px solid rgba(74, 158, 92, 0.1);
-  padding: 15px 20px;
-  background: rgba(255, 255, 255, 0.9);
-}
-
-/* 挂号预约详情样式优化 */
-.appointment-details {
-  padding: 25px;
-  background: rgba(255, 255, 255, 0.95);
-  border-radius: 16px;
+.appointment-search .medical-search__summary {
+  margin-left: auto;
 }
 
 .hospital-title {
-  text-align: center;
-  font-size: 24px;
-  margin-bottom: 15px;
-  color: #2c3e50;
+  margin: 0;
+  color: var(--medical-text-strong);
+  font-size: 18px;
   font-weight: 600;
-  position: relative;
-  padding-bottom: 15px;
-}
-
-.hospital-title::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 60px;
-  height: 3px;
-  background: linear-gradient(90deg, var(--primary-color), var(--secondary-color));
-  border-radius: 3px;
+  line-height: 28px;
 }
 
 .record-type {
-  text-align: center;
-  font-size: 20px;
-  margin-bottom: 25px;
-  color: #606266;
+  margin: 3px 0 14px;
+  color: var(--medical-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 22px;
 }
 
-.record-content {
-  margin: 25px 0;
-  border-radius: 12px;
-  border: 1px solid rgba(74, 158, 92, 0.1);
+.appointment-details .record-content {
+  margin-top: 14px;
+  border-color: var(--medical-border);
+  border-radius: var(--medical-radius-md);
+  box-shadow: none;
+}
+
+.appointment-details .record-content :deep(.el-card__body) {
+  padding: 0;
+}
+
+.appointment-details .record-content :deep(.el-descriptions__table) {
+  border: 0;
 }
 
 .print-time {
+  margin-top: 12px;
+  color: var(--medical-text-secondary);
+  font-size: 12px;
+  line-height: 20px;
   text-align: right;
-  margin-top: 25px;
-  color: #909399;
-  font-size: 14px;
-}
-
-/* 表单样式优化 */
-.form-container {
-  padding: 20px;
 }
 
 .form-card {
-  background: rgba(255, 255, 255, 0.9);
-  border-radius: 16px;
-  padding: 25px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
-  border: 1px solid rgba(74, 158, 92, 0.1);
+  display: grid;
+  gap: 0;
 }
 
 .form-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 20px;
-  margin-bottom: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
 }
 
-:deep(.el-form-item__label) {
-  font-weight: 500;
-  color: #2c3e50;
+.form-row:first-child .el-form-item:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
-:deep(.el-date-editor.el-input__wrapper) {
+.form-select,
+.form-date-picker,
+.form-textarea {
   width: 100%;
 }
 
-/* 添加区块链地址格式提示样式 */
-.form-tip {
-  font-size: 12px;
-  color: #909399;
-  margin-top: 4px;
-  line-height: 1.2;
+.form-date-picker {
+  max-width: 300px;
 }
 
-/* 表单验证状态样式 */
-:deep(.el-form-item.is-error .el-input__wrapper) {
-  box-shadow: 0 0 0 1px #f56c6c !important;
+.confirmation-descriptions :deep(.el-descriptions__label) {
+  width: 144px;
+  white-space: nowrap;
 }
 
-:deep(.el-form-item.is-success .el-input__wrapper) {
-  box-shadow: 0 0 0 1px #67c23a !important;
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 1000px) {
+  .form-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form-row:first-child .el-form-item:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 720px) {
+  .appointment-search .el-input {
+    width: 100%;
+    flex-basis: 100%;
+  }
+
+  .appointment-search .medical-search__summary {
+    margin-left: 0;
+  }
+
+  .medical-pagination {
+    padding: 10px 8px;
+  }
+
+  .medical-pagination :deep(.el-pagination) {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    width: 100%;
+    gap: 6px 2px;
+  }
+
+  .medical-pagination :deep(.el-pagination__total) {
+    margin-right: auto;
+  }
+
+  .medical-intake-form :deep(.el-form-item) {
+    display: block;
+  }
+
+  .medical-intake-form :deep(.el-form-item__label) {
+    width: auto !important;
+    margin-bottom: 5px;
+    text-align: left;
+  }
+
+  .medical-intake-form :deep(.el-form-item__content) {
+    margin-left: 0 !important;
+  }
+
+  .form-date-picker {
+    max-width: none;
+  }
+
+  .appointment-descriptions :deep(.el-descriptions__label),
+  .confirmation-descriptions :deep(.el-descriptions__label) {
+    width: 116px;
+    white-space: nowrap;
+  }
 }
 </style>

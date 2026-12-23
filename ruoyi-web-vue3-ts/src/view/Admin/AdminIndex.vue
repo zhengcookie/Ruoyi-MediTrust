@@ -1,31 +1,40 @@
 <template>
-  <div class="admin-index">
-    <h2 class="page-title">管理台概览</h2>
+  <div class="admin-index medical-page">
+    <MedicalPageHeader title="管理台概览" description="查看当前管理员账号与可以进入的管理模块。" />
 
     <el-alert v-if="loadError" type="warning" :closable="false" show-icon :title="loadError" class="block-gap" />
 
-    <el-descriptions :column="2" border title="当前登录管理员">
+    <el-card shadow="never" class="medical-panel profile-panel">
+      <template #header>
+        <div class="card-header">当前登录管理员</div>
+      </template>
+      <el-descriptions :column="2" border>
       <el-descriptions-item label="账号名称">{{ profile.name || "—" }}</el-descriptions-item>
       <el-descriptions-item label="医疗角色">{{ profile.medicalRole || "—" }}</el-descriptions-item>
       <el-descriptions-item label="账号类型">{{ userTypeText }}</el-descriptions-item>
       <el-descriptions-item label="会话凭据">
         {{ hasToken ? "已建立（JWT）" : "未建立" }}
       </el-descriptions-item>
-    </el-descriptions>
+      </el-descriptions>
+    </el-card>
 
-    <h3 class="section-title">功能模块</h3>
-    <el-table :data="modules" border>
-      <el-table-column prop="name" label="模块" width="160" />
-      <el-table-column prop="ticket" label="实施票" width="110" />
-      <el-table-column prop="summary" label="说明" />
-    </el-table>
-
-    <p class="footnote">所有模块均已可用；数据均来自后端接口，不使用示例数据。</p>
+    <el-card shadow="never" class="medical-panel medical-panel--table modules-panel">
+      <template #header>
+        <div class="card-header">功能模块</div>
+      </template>
+      <el-table :data="modules" border class="medical-data">
+        <el-table-column prop="name" label="模块" width="160" />
+        <el-table-column prop="ticket" label="实施票" width="110" />
+        <el-table-column prop="summary" label="说明" />
+      </el-table>
+      <p class="footnote">管理模块使用后端接口数据，不使用前端示例数据。</p>
+    </el-card>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import MedicalPageHeader from "@/components/MedicalPageHeader.vue";
 import { getUserDetails } from "@/api/medical";
 import { getToken } from "@/utils/auth";
 
@@ -65,27 +74,27 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.page-title {
-  margin: 0 0 16px;
-  font-size: 22px;
-  font-weight: 600;
-  color: #2c3e50;
-}
-
-.section-title {
-  margin: 28px 0 12px;
-  font-size: 16px;
-  font-weight: 600;
-  color: #2c3e50;
-}
-
 .block-gap {
   margin-bottom: 16px;
 }
 
 .footnote {
-  margin-top: 14px;
+  margin: 0;
+  padding: 14px 20px;
+  border-top: 1px solid var(--medical-border);
+  background: var(--medical-surface);
   font-size: 13px;
-  color: #606266;
+  line-height: 22px;
+  color: var(--medical-text-secondary);
+}
+
+.modules-panel :deep(.card-header) {
+  margin-bottom: 0;
+}
+
+@media (max-width: 720px) {
+  .profile-panel :deep(.el-descriptions__body .el-descriptions__table) {
+    display: block;
+  }
 }
 </style>

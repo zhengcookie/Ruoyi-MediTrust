@@ -1,0 +1,2028 @@
+{
+  "startedAt": "2026-12-23T08:39:06.265Z",
+  "environment": "Vite http://localhost:5173 -> Java http://localhost:18085; real Redis captcha",
+  "checks": [
+    {
+      "id": "doctor.login.landing",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 0,
+      "landedAt": "/doctor/index",
+      "code": 200
+    },
+    {
+      "id": "doctor.dashboard.real-api-values",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 14,
+      "values": {
+        "medical": [
+          "1",
+          "1"
+        ],
+        "chain": [
+          "0",
+          "0"
+        ],
+        "medicalLabels": [
+          "当前预约总数",
+          "当前病历总数"
+        ],
+        "chainLabels": [
+          "区块高度",
+          "交易总数"
+        ],
+        "medicalSectionY": 172,
+        "chainSectionY": 495
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/getAll",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/blockchainInfo",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "businessCode": 200,
+          "msg": "获取数据成功!"
+        }
+      ],
+      "rawPayload": {
+        "getAll": {
+          "medicalRecord": 1,
+          "appointment": 1
+        },
+        "blockchainInfo": {
+          "blockNumber": 0,
+          "available": false,
+          "transactionCount": 0
+        }
+      }
+    },
+    {
+      "id": "doctor.dashboard.menus",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 0,
+      "workspace": "医生工作台",
+      "labels": [
+        "首页",
+        "个人信息",
+        "挂号预约",
+        "病历管理",
+        "健康大屏"
+      ],
+      "active": "首页"
+    },
+    {
+      "id": "doctor.dashboard.chart-render",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 0,
+      "charts": [
+        {
+          "aria": "This is a chart with type Bar chart named 业务数据.The data is as follows: the data for 预约数量 is 0, 1, th",
+          "rect": {
+            "x": 677,
+            "y": 264,
+            "width": 660,
+            "height": 210,
+            "right": 1337,
+            "bottom": 474,
+            "radius": "0px"
+          },
+          "backing": [
+            660,
+            210
+          ],
+          "drawsPixels": 17736
+        },
+        {
+          "aria": "This is a chart with type Pie chart named 区块链数据.The data is as follows: the data for 区块高度 is 0, the ",
+          "rect": {
+            "x": 375,
+            "y": 552,
+            "width": 940,
+            "height": 164,
+            "right": 1315,
+            "bottom": 716,
+            "radius": "0px"
+          },
+          "backing": [
+            940,
+            164
+          ],
+          "drawsPixels": 5900
+        }
+      ]
+    },
+    {
+      "id": "doctor.dashboard.hierarchy",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 0,
+      "medicalLabels": [
+        "当前预约总数",
+        "当前病历总数"
+      ],
+      "chainLabels": [
+        "区块高度",
+        "交易总数"
+      ],
+      "order": [
+        172,
+        495
+      ],
+      "cards": [
+        {
+          "x": 252,
+          "y": 210,
+          "width": 192,
+          "height": 265,
+          "radius": "12px",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px"
+        },
+        {
+          "x": 464,
+          "y": 210,
+          "width": 192,
+          "height": 265,
+          "radius": "12px",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px"
+        },
+        {
+          "x": 676,
+          "y": 210,
+          "width": 662,
+          "height": 265,
+          "radius": "12px",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px"
+        },
+        {
+          "x": 252,
+          "y": 533,
+          "width": 1086,
+          "height": 202,
+          "radius": "12px",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px"
+        }
+      ]
+    },
+    {
+      "id": "doctor.layout.1366x768",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 0,
+      "overflow": {
+        "rootWidth": 1366,
+        "rootClient": 1366,
+        "bodyWidth": 1366,
+        "horizontal": false
+      },
+      "sidebar": {
+        "x": 0,
+        "y": 0,
+        "width": 224,
+        "height": 768,
+        "right": 224,
+        "bottom": 768,
+        "radius": "0px",
+        "background": "rgb(251, 253, 255)"
+      },
+      "header": {
+        "x": 224,
+        "y": 0,
+        "width": 1142,
+        "height": 64,
+        "right": 1366,
+        "bottom": 64,
+        "radius": "0px",
+        "background": "rgb(255, 255, 255)"
+      },
+      "main": {
+        "x": 224,
+        "y": 64,
+        "width": 1142,
+        "height": 704,
+        "right": 1366,
+        "bottom": 768,
+        "radius": "0px"
+      },
+      "theme": {
+        "cls": "medical-shell ocean",
+        "primary": "#0277bd",
+        "canvas": "rgb(243, 246, 250)",
+        "surface": "rgb(255, 255, 255)"
+      },
+      "firstRowCardBottoms": [
+        475,
+        475,
+        475
+      ]
+    },
+    {
+      "id": "doctor.layout.1024x768",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 0,
+      "overflow": {
+        "rootWidth": 1024,
+        "rootClient": 1024,
+        "bodyWidth": 1024,
+        "horizontal": false
+      },
+      "sidebar": 224,
+      "charts": [
+        {
+          "rect": {
+            "x": 597,
+            "y": 264,
+            "width": 398,
+            "height": 210,
+            "right": 995,
+            "bottom": 474,
+            "radius": "0px"
+          },
+          "backing": [
+            398,
+            210
+          ]
+        },
+        {
+          "rect": {
+            "x": 375,
+            "y": 552,
+            "width": 598,
+            "height": 164,
+            "right": 973,
+            "bottom": 716,
+            "radius": "0px"
+          },
+          "backing": [
+            598,
+            164
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doctor.layout.768x1024",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 1,
+      "overflow": {
+        "rootWidth": 768,
+        "rootClient": 768,
+        "bodyWidth": 768,
+        "horizontal": false
+      },
+      "sidebar": 72,
+      "menus": [
+        {
+          "label": "首页",
+          "icon": true,
+          "visible": true,
+          "width": 51
+        },
+        {
+          "label": "个人信息",
+          "icon": true,
+          "visible": true,
+          "width": 51
+        },
+        {
+          "label": "挂号预约",
+          "icon": true,
+          "visible": true,
+          "width": 51
+        },
+        {
+          "label": "病历管理",
+          "icon": true,
+          "visible": true,
+          "width": 51
+        },
+        {
+          "label": "健康大屏",
+          "icon": true,
+          "visible": true,
+          "width": 51
+        }
+      ],
+      "charts": [
+        {
+          "rect": {
+            "x": 93,
+            "y": 462,
+            "width": 654,
+            "height": 210,
+            "right": 747,
+            "bottom": 672,
+            "radius": "0px"
+          },
+          "backing": [
+            654,
+            210
+          ]
+        },
+        {
+          "rect": {
+            "x": 215,
+            "y": 750,
+            "width": 510,
+            "height": 164,
+            "right": 725,
+            "bottom": 914,
+            "radius": "0px"
+          },
+          "backing": [
+            510,
+            164
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doctor.layout.1920x1080",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 1,
+      "overflow": {
+        "rootWidth": 1920,
+        "rootClient": 1920,
+        "bodyWidth": 1920,
+        "horizontal": false
+      },
+      "sidebar": 224,
+      "firstRowCardBottoms": [
+        475,
+        475,
+        475
+      ],
+      "resizeTrace": [
+        [
+          {
+            "rect": 660,
+            "backing": [
+              660,
+              210
+            ]
+          },
+          {
+            "rect": 940,
+            "backing": [
+              940,
+              164
+            ]
+          }
+        ],
+        [
+          {
+            "rect": 398,
+            "backing": [
+              398,
+              210
+            ]
+          },
+          {
+            "rect": 598,
+            "backing": [
+              598,
+              164
+            ]
+          }
+        ],
+        [
+          {
+            "rect": 934.7,
+            "backing": [
+              935,
+              210
+            ]
+          },
+          {
+            "rect": 1374,
+            "backing": [
+              1374,
+              164
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "id": "doctor.theme.dropdown",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 654,
+      "count": 8,
+      "labels": [
+        "清新绿",
+        "暖阳橙",
+        "优雅紫",
+        "海洋蓝",
+        "森林绿",
+        "日落红",
+        "科技蓝",
+        "自然棕"
+      ],
+      "current": "海洋蓝",
+      "x": 1021,
+      "y": 62.60258483886719,
+      "right": 1287,
+      "bottom": 207.2230682373047,
+      "viewport": [
+        1366,
+        768
+      ]
+    },
+    {
+      "id": "doctor.menu.info",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 1147,
+      "path": "/doctor/info",
+      "active": "个人信息",
+      "headings": [
+        "个人信息"
+      ],
+      "text": "个人信息 查看当前医生账号的基本资料。 基本信息 性别 0 姓名 演示医生乙 年龄 40 邮箱 demo_doctor@example.invalid",
+      "tables": []
+    },
+    {
+      "id": "doctor.menu.appointments",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 1164,
+      "path": "/doctor/appointmentManagement",
+      "active": "挂号预约",
+      "headings": [
+        "挂号预约"
+      ],
+      "text": "挂号预约 查看并管理患者的预约记录。已完成预约只读；未完成预约可编辑、完成后支持删除。 搜索挂号预约 批量删除 共 1 条预约 患者姓名 预约编号 医院 / 科室 医生姓名 备注 挂号预约时间 预约状态 操作 演示患者甲 900001 演示总医院 科室：全科医学科 演示医生乙 2026-12-23 09:58:27 已完成 完成 查看 删除 Total 1 ",
+      "tables": [
+        {
+          "rows": 1,
+          "headers": [
+            "患者姓名",
+            "预约编号",
+            "医院 / 科室",
+            "医生姓名",
+            "备注",
+            "挂号预约时间",
+            "预约状态",
+            "操作"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doctor.appointment.dialog",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 2223,
+      "title": "挂号预约详情",
+      "rect": {
+        "x": 343,
+        "y": 16,
+        "width": 680,
+        "height": 417,
+        "right": 1023,
+        "bottom": 433
+      },
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "body": {
+        "clientHeight": 291,
+        "scrollHeight": 291,
+        "overflowY": "auto"
+      },
+      "footer": {
+        "x": 363,
+        "y": 366,
+        "width": 640,
+        "height": 47,
+        "bottom": 413,
+        "buttons": [
+          "关闭"
+        ]
+      },
+      "fits": true,
+      "closed": true
+    },
+    {
+      "id": "doctor.menu.records",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 1205,
+      "path": "/doctor/records",
+      "active": "病历管理",
+      "headings": [
+        "病历管理"
+      ],
+      "text": "病历管理 按病历 ID 查询，查看临床内容与可信状态。仅对后端允许操作的病历展示对应入口。 搜索病历 填写病历 批量删除 共 1 条病历 病历ID 患者 / 医生 医院 / 科室 访问来源 创建时间 病历状态 可信状态 操作 900001 演示患者甲 医生：演示医生乙 演示总医院 科室：全科医学科 主治（只读） 2026-12-23 09:58:27 已完成",
+      "tables": [
+        {
+          "rows": 1,
+          "headers": [
+            "病历ID",
+            "患者 / 医生",
+            "医院 / 科室",
+            "访问来源",
+            "创建时间",
+            "病历状态",
+            "可信状态",
+            "操作"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doctor.records.dialog-diagnosis-layout",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 2672,
+      "title": "填写病历",
+      "rect": {
+        "x": 273,
+        "y": 16,
+        "width": 820,
+        "height": 705,
+        "right": 1093,
+        "bottom": 721
+      },
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "body": {
+        "clientHeight": 579,
+        "scrollHeight": 579,
+        "overflowY": "auto"
+      },
+      "footer": {
+        "x": 293,
+        "y": 654,
+        "width": 780,
+        "height": 47,
+        "bottom": 701,
+        "buttons": [
+          "取消",
+          "保存"
+        ]
+      },
+      "fits": true,
+      "form": {
+        "section": {
+          "x": 293,
+          "y": 327,
+          "width": 780,
+          "height": 199,
+          "right": 1073,
+          "bottom": 526
+        },
+        "table": {
+          "x": 410,
+          "y": 392,
+          "width": 650,
+          "height": 91,
+          "right": 1060,
+          "bottom": 483
+        },
+        "tableWithinSection": true,
+        "headers": [
+          "主要",
+          "诊断名称",
+          "诊断编码(可选)",
+          "操作"
+        ],
+        "controls": [
+          264,
+          264,
+          264,
+          264,
+          264,
+          654
+        ],
+        "labels": [
+          104,
+          104
+        ]
+      },
+      "emptySave": {
+        "messages": [
+          "请先选择要关联的就诊预约"
+        ],
+        "writes": []
+      },
+      "closed": true
+    },
+    {
+      "id": "doctor.dashboard.refresh",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 4114,
+      "before": {
+        "medical": [
+          "1",
+          "1"
+        ],
+        "chain": [
+          "0",
+          "0"
+        ],
+        "medicalLabels": [
+          "当前预约总数",
+          "当前病历总数"
+        ],
+        "chainLabels": [
+          "区块高度",
+          "交易总数"
+        ],
+        "medicalSectionY": 172,
+        "chainSectionY": 495
+      },
+      "after": {
+        "medical": [
+          "1",
+          "1"
+        ],
+        "chain": [
+          "0",
+          "0"
+        ],
+        "medicalLabels": [
+          "当前预约总数",
+          "当前病历总数"
+        ],
+        "chainLabels": [
+          "区块高度",
+          "交易总数"
+        ],
+        "medicalSectionY": 172,
+        "chainSectionY": 495
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/getAll",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/blockchainInfo",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "doctor.logout",
+      "role": "doctor",
+      "status": "PASS",
+      "ms": 2677,
+      "afterLogout": {
+        "url": "/login",
+        "token": false,
+        "keys": []
+      },
+      "logout": {
+        "method": "POST",
+        "path": "/logout",
+        "status": 200,
+        "businessCode": 200,
+        "msg": "退出成功"
+      },
+      "revisit": "/login"
+    },
+    {
+      "id": "patient.login.landing",
+      "role": "patient",
+      "status": "PASS",
+      "ms": 0,
+      "landedAt": "/patient/personalInformation",
+      "code": 200
+    },
+    {
+      "id": "patient.menus",
+      "role": "patient",
+      "status": "PASS",
+      "ms": 2,
+      "workspace": "患者服务台",
+      "active": "个人信息",
+      "menus": [
+        {
+          "label": "个人信息",
+          "icon": true,
+          "visible": true
+        },
+        {
+          "label": "数据管理",
+          "icon": true,
+          "visible": true
+        },
+        {
+          "label": "病历管理",
+          "icon": true,
+          "visible": true
+        }
+      ],
+      "overflow": false
+    },
+    {
+      "id": "patient.header.profile",
+      "role": "patient",
+      "status": "PASS",
+      "ms": 1211,
+      "path": "/patient/personalInformation"
+    },
+    {
+      "id": "patient.menu.appointments",
+      "role": "patient",
+      "status": "PASS",
+      "ms": 1186,
+      "path": "/patient/reserveinfo",
+      "active": "数据管理",
+      "headings": [
+        "挂号预约"
+      ],
+      "text": "挂号预约 查看个人预约记录，选择医院、科室和医生提交新的挂号预约。 搜索挂号预约 我要挂号 批量删除 共 1 条预约 预约编号 患者姓名 预约时间 医生姓名 医院 / 科室 预约状态 病情描述 操作 900001 演示患者甲 2026/12/23 09:58:27 演示医生乙 演示总医院 科室：全科医学科 已完成 预约详情 取消预约 Total 1 10/p",
+      "tables": [
+        {
+          "rows": 1,
+          "headers": [
+            "预约编号",
+            "患者姓名",
+            "预约时间",
+            "医生姓名",
+            "医院 / 科室",
+            "预约状态",
+            "病情描述",
+            "操作"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "patient.appointment.detail",
+      "role": "patient",
+      "status": "PASS",
+      "ms": 1691,
+      "title": "挂号预约详情",
+      "rect": {
+        "x": 303,
+        "y": 16,
+        "width": 760,
+        "height": 452,
+        "right": 1063,
+        "bottom": 468
+      },
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "body": {
+        "clientHeight": 326,
+        "scrollHeight": 326,
+        "overflowY": "auto"
+      },
+      "footer": {
+        "x": 323,
+        "y": 401,
+        "width": 720,
+        "height": 47,
+        "bottom": 448,
+        "buttons": [
+          "关闭",
+          "打印挂号预约单"
+        ]
+      },
+      "fits": true,
+      "closed": true
+    },
+    {
+      "id": "patient.appointment.form-validation",
+      "role": "patient",
+      "status": "PASS",
+      "ms": 2701,
+      "errors": [
+        "请输入医院名称",
+        "请选择科室",
+        "请输入医生姓名",
+        "请选择挂号预约时间",
+        "请输入病情描述"
+      ],
+      "writes": [],
+      "closed": true
+    },
+    {
+      "id": "patient.menu.records",
+      "role": "patient",
+      "status": "PASS",
+      "ms": 1202,
+      "path": "/patient/myMedical",
+      "active": "病历管理",
+      "headings": [
+        "我的病历"
+      ],
+      "text": "我的病历 查看个人病历及可信状态，按病历 ID 检索后将打开对应病历详情。 搜索病历 共 1 份病历 病历列表 病历ID 患者姓名 医院名称 科室 医生姓名 状态 可信状态 创建时间 操作 900001 演示患者甲 演示总医院 全科医学科 演示医生乙 已完成 已存证 已上链存证 2026/12/23 09:58:27 查看 验真 授权管理 Total 1 1",
+      "tables": [
+        {
+          "rows": 1,
+          "headers": [
+            "病历ID",
+            "患者姓名",
+            "医院名称",
+            "科室",
+            "医生姓名",
+            "状态",
+            "可信状态",
+            "创建时间",
+            "操作"
+          ]
+        },
+        {
+          "rows": 5,
+          "headers": [
+            "时间",
+            "动作",
+            "操作者(脱敏)",
+            "角色",
+            "资源",
+            "操作",
+            "结果"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "patient.record.view",
+      "role": "patient",
+      "status": "PASS",
+      "ms": 1726,
+      "title": "病历详情",
+      "rect": {
+        "x": 273,
+        "y": 16,
+        "width": 820,
+        "height": 418,
+        "right": 1093,
+        "bottom": 434
+      },
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "body": {
+        "clientHeight": 292,
+        "scrollHeight": 292,
+        "overflowY": "auto"
+      },
+      "footer": {
+        "x": 293,
+        "y": 367,
+        "width": 780,
+        "height": 47,
+        "bottom": 414,
+        "buttons": [
+          "关闭"
+        ]
+      },
+      "fits": true,
+      "closed": true
+    },
+    {
+      "id": "patient.record.authorization",
+      "role": "patient",
+      "status": "PASS",
+      "ms": 2306,
+      "title": "病历授权管理",
+      "rect": {
+        "x": 158,
+        "y": 16,
+        "width": 1050,
+        "height": 434,
+        "right": 1208,
+        "bottom": 450
+      },
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "body": {
+        "clientHeight": 308,
+        "scrollHeight": 308,
+        "overflowY": "auto"
+      },
+      "footer": {
+        "x": 178,
+        "y": 383,
+        "width": 1010,
+        "height": 47,
+        "bottom": 430,
+        "buttons": [
+          "关闭"
+        ]
+      },
+      "fits": true
+    },
+    {
+      "id": "patient.logout",
+      "role": "patient",
+      "status": "PASS",
+      "ms": 2596,
+      "afterLogout": {
+        "url": "/login",
+        "token": false,
+        "keys": []
+      },
+      "logout": {
+        "method": "POST",
+        "path": "/logout",
+        "status": 200,
+        "businessCode": 200,
+        "msg": "退出成功"
+      },
+      "revisit": "/login"
+    },
+    {
+      "id": "admin.login.menus.pages.logout",
+      "role": "admin",
+      "status": "BLOCKED",
+      "ms": 0,
+      "reason": "真实后端拒绝了现有 demo_admin 测试账号；未修改账号角色、数据库、权限或绕过登录。",
+      "request": {
+        "method": "POST",
+        "path": "/login",
+        "status": 200,
+        "businessCode": 403,
+        "msg": "医疗身份角色与授权角色冲突，请联系管理员"
+      }
+    }
+  ],
+  "layouts": {
+    "doctor1366": {
+      "url": "/doctor/index",
+      "viewport": [
+        1366,
+        768
+      ],
+      "workspace": "医生工作台",
+      "theme": {
+        "cls": "medical-shell ocean",
+        "primary": "#0277bd",
+        "canvas": "rgb(243, 246, 250)",
+        "surface": "rgb(255, 255, 255)"
+      },
+      "overflow": {
+        "rootWidth": 1366,
+        "rootClient": 1366,
+        "bodyWidth": 1366,
+        "horizontal": false
+      },
+      "sidebar": {
+        "x": 0,
+        "y": 0,
+        "width": 224,
+        "height": 768,
+        "right": 224,
+        "bottom": 768,
+        "radius": "0px",
+        "background": "rgb(251, 253, 255)"
+      },
+      "header": {
+        "x": 224,
+        "y": 0,
+        "width": 1142,
+        "height": 64,
+        "right": 1366,
+        "bottom": 64,
+        "radius": "0px",
+        "background": "rgb(255, 255, 255)"
+      },
+      "main": {
+        "x": 224,
+        "y": 64,
+        "width": 1142,
+        "height": 704,
+        "right": 1366,
+        "bottom": 768,
+        "radius": "0px"
+      },
+      "menus": [
+        {
+          "label": "首页",
+          "active": true,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 113,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 157,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "个人信息",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 161,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 205,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "挂号预约",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 209,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 253,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "病历管理",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 257,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 301,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "健康大屏",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 305,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 349,
+            "radius": "8px"
+          },
+          "visible": true
+        }
+      ],
+      "values": {
+        "medical": [
+          "1",
+          "1"
+        ],
+        "chain": [
+          "0",
+          "0"
+        ],
+        "medicalLabels": [
+          "当前预约总数",
+          "当前病历总数"
+        ],
+        "chainLabels": [
+          "区块高度",
+          "交易总数"
+        ],
+        "medicalSectionY": 172,
+        "chainSectionY": 495
+      },
+      "cards": [
+        {
+          "x": 252,
+          "y": 210,
+          "width": 192,
+          "height": 265,
+          "right": 444,
+          "bottom": 475,
+          "radius": "12px",
+          "title": "预约数量",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        },
+        {
+          "x": 464,
+          "y": 210,
+          "width": 192,
+          "height": 265,
+          "right": 656,
+          "bottom": 475,
+          "radius": "12px",
+          "title": "病历数量",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        },
+        {
+          "x": 676,
+          "y": 210,
+          "width": 662,
+          "height": 265,
+          "right": 1338,
+          "bottom": 475,
+          "radius": "12px",
+          "title": "业务数据统计",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        },
+        {
+          "x": 252,
+          "y": 533,
+          "width": 1086,
+          "height": 202,
+          "right": 1338,
+          "bottom": 735,
+          "radius": "12px",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        }
+      ],
+      "charts": [
+        {
+          "role": "img",
+          "aria": "This is a chart with type Bar chart named 业务数据.The data is as follows: the data for 预约数量 is 0, 1, the data for 病历数量 is 1, 1. ",
+          "rect": {
+            "x": 677,
+            "y": 264,
+            "width": 660,
+            "height": 210,
+            "right": 1337,
+            "bottom": 474,
+            "radius": "0px"
+          },
+          "canvas": {
+            "x": 677,
+            "y": 264,
+            "width": 660,
+            "height": 210,
+            "right": 1337,
+            "bottom": 474,
+            "radius": "0px"
+          },
+          "backing": [
+            660,
+            210
+          ],
+          "drawsPixels": 17736,
+          "instance": "ec_1798015149413"
+        },
+        {
+          "role": "img",
+          "aria": "This is a chart with type Pie chart named 区块链数据.The data is as follows: the data for 区块高度 is 0, the data for 交易总数 is 0. ",
+          "rect": {
+            "x": 375,
+            "y": 552,
+            "width": 940,
+            "height": 164,
+            "right": 1315,
+            "bottom": 716,
+            "radius": "0px"
+          },
+          "canvas": {
+            "x": 375,
+            "y": 552,
+            "width": 940,
+            "height": 164,
+            "right": 1315,
+            "bottom": 716,
+            "radius": "0px"
+          },
+          "backing": [
+            940,
+            164
+          ],
+          "drawsPixels": 5900,
+          "instance": "ec_1798015149414"
+        }
+      ]
+    },
+    "doctor1024": {
+      "url": "/doctor/index",
+      "viewport": [
+        1024,
+        768
+      ],
+      "workspace": "医生工作台",
+      "theme": {
+        "cls": "medical-shell ocean",
+        "primary": "#0277bd",
+        "canvas": "rgb(243, 246, 250)",
+        "surface": "rgb(255, 255, 255)"
+      },
+      "overflow": {
+        "rootWidth": 1024,
+        "rootClient": 1024,
+        "bodyWidth": 1024,
+        "horizontal": false
+      },
+      "sidebar": {
+        "x": 0,
+        "y": 0,
+        "width": 224,
+        "height": 768,
+        "right": 224,
+        "bottom": 768,
+        "radius": "0px",
+        "background": "rgb(251, 253, 255)"
+      },
+      "header": {
+        "x": 224,
+        "y": 0,
+        "width": 800,
+        "height": 64,
+        "right": 1024,
+        "bottom": 64,
+        "radius": "0px",
+        "background": "rgb(255, 255, 255)"
+      },
+      "main": {
+        "x": 224,
+        "y": 64,
+        "width": 800,
+        "height": 704,
+        "right": 1024,
+        "bottom": 768,
+        "radius": "0px"
+      },
+      "menus": [
+        {
+          "label": "首页",
+          "active": true,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 113,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 157,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "个人信息",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 161,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 205,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "挂号预约",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 209,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 253,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "病历管理",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 257,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 301,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "健康大屏",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 305,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 349,
+            "radius": "8px"
+          },
+          "visible": true
+        }
+      ],
+      "values": {
+        "medical": [
+          "1",
+          "1"
+        ],
+        "chain": [
+          "0",
+          "0"
+        ],
+        "medicalLabels": [
+          "当前预约总数",
+          "当前病历总数"
+        ],
+        "chainLabels": [
+          "区块高度",
+          "交易总数"
+        ],
+        "medicalSectionY": 172,
+        "chainSectionY": 495
+      },
+      "cards": [
+        {
+          "x": 252,
+          "y": 210,
+          "width": 156,
+          "height": 265,
+          "right": 408,
+          "bottom": 475,
+          "radius": "12px",
+          "title": "预约数量",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        },
+        {
+          "x": 424,
+          "y": 210,
+          "width": 156,
+          "height": 265,
+          "right": 580,
+          "bottom": 475,
+          "radius": "12px",
+          "title": "病历数量",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        },
+        {
+          "x": 596,
+          "y": 210,
+          "width": 400,
+          "height": 265,
+          "right": 996,
+          "bottom": 475,
+          "radius": "12px",
+          "title": "业务数据统计",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        },
+        {
+          "x": 252,
+          "y": 533,
+          "width": 744,
+          "height": 202,
+          "right": 996,
+          "bottom": 735,
+          "radius": "12px",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        }
+      ],
+      "charts": [
+        {
+          "role": "img",
+          "aria": "This is a chart with type Bar chart named 业务数据.The data is as follows: the data for 预约数量 is 0, 1, the data for 病历数量 is 1, 1. ",
+          "rect": {
+            "x": 597,
+            "y": 264,
+            "width": 398,
+            "height": 210,
+            "right": 995,
+            "bottom": 474,
+            "radius": "0px"
+          },
+          "canvas": {
+            "x": 597,
+            "y": 264,
+            "width": 398,
+            "height": 210,
+            "right": 995,
+            "bottom": 474,
+            "radius": "0px"
+          },
+          "backing": [
+            398,
+            210
+          ],
+          "drawsPixels": 17299,
+          "instance": "ec_1798015149413"
+        },
+        {
+          "role": "img",
+          "aria": "This is a chart with type Pie chart named 区块链数据.The data is as follows: the data for 区块高度 is 0, the data for 交易总数 is 0. ",
+          "rect": {
+            "x": 375,
+            "y": 552,
+            "width": 598,
+            "height": 164,
+            "right": 973,
+            "bottom": 716,
+            "radius": "0px"
+          },
+          "canvas": {
+            "x": 375,
+            "y": 552,
+            "width": 598,
+            "height": 164,
+            "right": 973,
+            "bottom": 716,
+            "radius": "0px"
+          },
+          "backing": [
+            598,
+            164
+          ],
+          "drawsPixels": 5900,
+          "instance": "ec_1798015149414"
+        }
+      ]
+    },
+    "doctor768": {
+      "url": "/doctor/index",
+      "viewport": [
+        768,
+        1024
+      ],
+      "workspace": "医生工作台",
+      "theme": {
+        "cls": "medical-shell ocean",
+        "primary": "#0277bd",
+        "canvas": "rgb(243, 246, 250)",
+        "surface": "rgb(255, 255, 255)"
+      },
+      "overflow": {
+        "rootWidth": 768,
+        "rootClient": 768,
+        "bodyWidth": 768,
+        "horizontal": false
+      },
+      "sidebar": {
+        "x": 0,
+        "y": 0,
+        "width": 72,
+        "height": 1024,
+        "right": 72,
+        "bottom": 1024,
+        "radius": "0px",
+        "background": "rgb(251, 253, 255)"
+      },
+      "header": {
+        "x": 72,
+        "y": 0,
+        "width": 696,
+        "height": 64,
+        "right": 768,
+        "bottom": 64,
+        "radius": "0px",
+        "background": "rgb(255, 255, 255)"
+      },
+      "main": {
+        "x": 72,
+        "y": 64,
+        "width": 696,
+        "height": 960,
+        "right": 768,
+        "bottom": 1024,
+        "radius": "0px"
+      },
+      "menus": [
+        {
+          "label": "首页",
+          "active": true,
+          "icon": true,
+          "rect": {
+            "x": 10,
+            "y": 65,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 109,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "个人信息",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 10,
+            "y": 113,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 157,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "挂号预约",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 10,
+            "y": 161,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 205,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "病历管理",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 10,
+            "y": 209,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 253,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "健康大屏",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 10,
+            "y": 257,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 301,
+            "radius": "8px"
+          },
+          "visible": true
+        }
+      ],
+      "values": {
+        "medical": [
+          "1",
+          "1"
+        ],
+        "chain": [
+          "0",
+          "0"
+        ],
+        "medicalLabels": [
+          "当前预约总数",
+          "当前病历总数"
+        ],
+        "chainLabels": [
+          "区块高度",
+          "交易总数"
+        ],
+        "medicalSectionY": 172,
+        "chainSectionY": 693
+      },
+      "cards": [
+        {
+          "x": 92,
+          "y": 210,
+          "width": 320,
+          "height": 182,
+          "right": 412,
+          "bottom": 392,
+          "radius": "12px",
+          "title": "预约数量",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        },
+        {
+          "x": 428,
+          "y": 210,
+          "width": 320,
+          "height": 182,
+          "right": 748,
+          "bottom": 392,
+          "radius": "12px",
+          "title": "病历数量",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        },
+        {
+          "x": 92,
+          "y": 408,
+          "width": 656,
+          "height": 265,
+          "right": 748,
+          "bottom": 673,
+          "radius": "12px",
+          "title": "业务数据统计",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        },
+        {
+          "x": 92,
+          "y": 731,
+          "width": 656,
+          "height": 202,
+          "right": 748,
+          "bottom": 933,
+          "radius": "12px",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        }
+      ],
+      "charts": [
+        {
+          "role": "img",
+          "aria": "This is a chart with type Bar chart named 业务数据.The data is as follows: the data for 预约数量 is 0, 1, the data for 病历数量 is 1, 1. ",
+          "rect": {
+            "x": 93,
+            "y": 462,
+            "width": 654,
+            "height": 210,
+            "right": 747,
+            "bottom": 672,
+            "radius": "0px"
+          },
+          "canvas": {
+            "x": 93,
+            "y": 462,
+            "width": 654,
+            "height": 210,
+            "right": 747,
+            "bottom": 672,
+            "radius": "0px"
+          },
+          "backing": [
+            654,
+            210
+          ],
+          "drawsPixels": 17725,
+          "instance": "ec_1798015149413"
+        },
+        {
+          "role": "img",
+          "aria": "This is a chart with type Pie chart named 区块链数据.The data is as follows: the data for 区块高度 is 0, the data for 交易总数 is 0. ",
+          "rect": {
+            "x": 215,
+            "y": 750,
+            "width": 510,
+            "height": 164,
+            "right": 725,
+            "bottom": 914,
+            "radius": "0px"
+          },
+          "canvas": {
+            "x": 215,
+            "y": 750,
+            "width": 510,
+            "height": 164,
+            "right": 725,
+            "bottom": 914,
+            "radius": "0px"
+          },
+          "backing": [
+            510,
+            164
+          ],
+          "drawsPixels": 5900,
+          "instance": "ec_1798015149414"
+        }
+      ]
+    },
+    "doctor1920": {
+      "url": "/doctor/index",
+      "viewport": [
+        1920,
+        1080
+      ],
+      "workspace": "医生工作台",
+      "theme": {
+        "cls": "medical-shell ocean",
+        "primary": "#0277bd",
+        "canvas": "rgb(243, 246, 250)",
+        "surface": "rgb(255, 255, 255)"
+      },
+      "overflow": {
+        "rootWidth": 1920,
+        "rootClient": 1920,
+        "bodyWidth": 1920,
+        "horizontal": false
+      },
+      "sidebar": {
+        "x": 0,
+        "y": 0,
+        "width": 224,
+        "height": 1080,
+        "right": 224,
+        "bottom": 1080,
+        "radius": "0px",
+        "background": "rgb(251, 253, 255)"
+      },
+      "header": {
+        "x": 224,
+        "y": 0,
+        "width": 1696,
+        "height": 64,
+        "right": 1920,
+        "bottom": 64,
+        "radius": "0px",
+        "background": "rgb(255, 255, 255)"
+      },
+      "main": {
+        "x": 224,
+        "y": 64,
+        "width": 1696,
+        "height": 1016,
+        "right": 1920,
+        "bottom": 1080,
+        "radius": "0px"
+      },
+      "menus": [
+        {
+          "label": "首页",
+          "active": true,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 113,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 157,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "个人信息",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 161,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 205,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "挂号预约",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 209,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 253,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "病历管理",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 257,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 301,
+            "radius": "8px"
+          },
+          "visible": true
+        },
+        {
+          "label": "健康大屏",
+          "active": false,
+          "icon": true,
+          "rect": {
+            "x": 12,
+            "y": 305,
+            "width": 199,
+            "height": 44,
+            "right": 211,
+            "bottom": 349,
+            "radius": "8px"
+          },
+          "visible": true
+        }
+      ],
+      "values": {
+        "medical": [
+          "1",
+          "1"
+        ],
+        "chain": [
+          "0",
+          "0"
+        ],
+        "medicalLabels": [
+          "当前预约总数",
+          "当前病历总数"
+        ],
+        "chainLabels": [
+          "区块高度",
+          "交易总数"
+        ],
+        "medicalSectionY": 172,
+        "chainSectionY": 495
+      },
+      "cards": [
+        {
+          "x": 312,
+          "y": 210,
+          "width": 271.6,
+          "height": 265,
+          "right": 583.6,
+          "bottom": 475,
+          "radius": "12px",
+          "title": "预约数量",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        },
+        {
+          "x": 603.6,
+          "y": 210,
+          "width": 271.6,
+          "height": 265,
+          "right": 875.3,
+          "bottom": 475,
+          "radius": "12px",
+          "title": "病历数量",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        },
+        {
+          "x": 895.3,
+          "y": 210,
+          "width": 936.7,
+          "height": 265,
+          "right": 1832,
+          "bottom": 475,
+          "radius": "12px",
+          "title": "业务数据统计",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        },
+        {
+          "x": 312,
+          "y": 533,
+          "width": 1520,
+          "height": 202,
+          "right": 1832,
+          "bottom": 735,
+          "radius": "12px",
+          "shadow": "rgba(20, 55, 85, 0.03) 0px 1px 2px 0px",
+          "background": "rgb(255, 255, 255)"
+        }
+      ],
+      "charts": [
+        {
+          "role": "img",
+          "aria": "This is a chart with type Bar chart named 业务数据.The data is as follows: the data for 预约数量 is 0, 1, the data for 病历数量 is 1, 1. ",
+          "rect": {
+            "x": 896.3,
+            "y": 264,
+            "width": 934.7,
+            "height": 210,
+            "right": 1831,
+            "bottom": 474,
+            "radius": "0px"
+          },
+          "canvas": {
+            "x": 896.3,
+            "y": 264,
+            "width": 935,
+            "height": 210,
+            "right": 1831.3,
+            "bottom": 474,
+            "radius": "0px"
+          },
+          "backing": [
+            935,
+            210
+          ],
+          "drawsPixels": 18193,
+          "instance": "ec_1798015149413"
+        },
+        {
+          "role": "img",
+          "aria": "This is a chart with type Pie chart named 区块链数据.The data is as follows: the data for 区块高度 is 0, the data for 交易总数 is 0. ",
+          "rect": {
+            "x": 435,
+            "y": 552,
+            "width": 1374,
+            "height": 164,
+            "right": 1809,
+            "bottom": 716,
+            "radius": "0px"
+          },
+          "canvas": {
+            "x": 435,
+            "y": 552,
+            "width": 1374,
+            "height": 164,
+            "right": 1809,
+            "bottom": 716,
+            "radius": "0px"
+          },
+          "backing": [
+            1374,
+            164
+          ],
+          "drawsPixels": 5900,
+          "instance": "ec_1798015149414"
+        }
+      ]
+    }
+  },
+  "doctorRuntime": {
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "warningCount": 2,
+    "warningKinds": [
+      "Canvas2D: Multiple readback operations using getImageData are faster with the willReadFrequently attribute set to true. See: https://html.spec.whatwg.org/multipage/canvas.html#concept-canvas-will-read-frequently"
+    ]
+  },
+  "patientRuntime": {
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "warningCount": 0,
+    "warningKinds": []
+  },
+  "admin": {
+    "login": {
+      "httpStatus": 200,
+      "body": {
+        "code": 403,
+        "msg": "医疗身份角色与授权角色冲突，请联系管理员"
+      }
+    },
+    "menus": null,
+    "runtime": {
+      "consoleErrors": [
+        "登录错误: error"
+      ],
+      "pageErrors": [],
+      "requestFailed": [],
+      "httpErrors": [],
+      "warningCount": 0,
+      "warningKinds": []
+    }
+  },
+  "finishedAt": "2026-12-23T08:40:00.479Z",
+  "counts": {
+    "PASS": 27,
+    "BLOCKED": 1
+  }
+}

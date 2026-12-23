@@ -1,0 +1,362 @@
+[
+  {
+    "group": "doctor",
+    "dialogs": {
+      "title": "填写病历",
+      "dialog": {
+        "x": 16,
+        "y": 16,
+        "w": 358,
+        "h": 812,
+        "right": 374,
+        "bottom": 828
+      },
+      "body": {
+        "x": 36,
+        "y": 75,
+        "w": 318,
+        "h": 686,
+        "right": 354,
+        "bottom": 761
+      },
+      "bodyOverflowY": "auto",
+      "bodyClientHeight": 686,
+      "bodyScrollHeight": 855,
+      "footer": {
+        "x": 36,
+        "y": 761,
+        "w": 318,
+        "h": 47,
+        "right": 354,
+        "bottom": 808
+      },
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "controls": [
+        {
+          "text": "0",
+          "rect": {
+            "x": 151,
+            "y": 83,
+            "w": 192,
+            "h": 32,
+            "right": 343,
+            "bottom": 115
+          },
+          "visibleWidth": 192
+        },
+        {
+          "text": "",
+          "rect": {
+            "x": 151,
+            "y": 131,
+            "w": 192,
+            "h": 32,
+            "right": 343,
+            "bottom": 163
+          },
+          "visibleWidth": 192
+        },
+        {
+          "text": "",
+          "rect": {
+            "x": 151,
+            "y": 179,
+            "w": 192,
+            "h": 32,
+            "right": 343,
+            "bottom": 211
+          },
+          "visibleWidth": 192
+        },
+        {
+          "text": "",
+          "rect": {
+            "x": 151,
+            "y": 227,
+            "w": 192,
+            "h": 32,
+            "right": 343,
+            "bottom": 259
+          },
+          "visibleWidth": 192
+        },
+        {
+          "text": "",
+          "rect": {
+            "x": 151,
+            "y": 275,
+            "w": 192,
+            "h": 32,
+            "right": 343,
+            "bottom": 307
+          },
+          "visibleWidth": 192
+        },
+        {
+          "text": "",
+          "rect": {
+            "x": 151,
+            "y": 323,
+            "w": 192,
+            "h": 52,
+            "right": 343,
+            "bottom": 375
+          },
+          "visibleWidth": 192
+        },
+        {
+          "text": "",
+          "rect": {
+            "x": 151,
+            "y": 391,
+            "w": 192,
+            "h": 73,
+            "right": 343,
+            "bottom": 464
+          },
+          "visibleWidth": 192
+        },
+        {
+          "text": "",
+          "rect": {
+            "x": 151,
+            "y": 771,
+            "w": 192,
+            "h": 73,
+            "right": 343,
+            "bottom": 844
+          },
+          "visibleWidth": 192
+        }
+      ],
+      "horizontalOverflow": false,
+      "buttons": [
+        {
+          "text": "取消",
+          "rect": {
+            "x": 214,
+            "y": 776,
+            "w": 60,
+            "h": 32,
+            "right": 274,
+            "bottom": 808
+          }
+        },
+        {
+          "text": "保存",
+          "rect": {
+            "x": 294,
+            "y": 776,
+            "w": 60,
+            "h": 32,
+            "right": 354,
+            "bottom": 808
+          }
+        }
+      ],
+      "validationText": "关联预约\t\n0\n\n患者姓名\t\n\n医院名称\t\n\n科室\t\n\n医生姓名\t\n\n挂号信息\t\n\n既往病史\t\n诊断列表\n门诊模板 outpatient-v1；最多 10 条；完成/签署前至少 1 条且恰好 1 条主要诊断（草稿可暂存空/不完整）。\n新增诊断\n主要\n\t\n诊断名称\n\t\n诊断编码(可选)\n\t\n操作\nNo Data\n尚未填写诊断\n现病史\t\n\n状态\t未完成\n创建日期\t2026-12-23 17:05:07"
+    },
+    "errors": {
+      "console": [],
+      "page": [],
+      "http": []
+    },
+    "requests": [
+      "GET /getAppointmentsList 200 undefined"
+    ]
+  },
+  {
+    "group": "patient",
+    "dialogs": {
+      "title": "挂号预约",
+      "dialog": {
+        "x": 16,
+        "y": 16,
+        "w": 358,
+        "h": 606.5,
+        "right": 374,
+        "bottom": 622.5
+      },
+      "body": {
+        "x": 36,
+        "y": 75,
+        "w": 318,
+        "h": 480.5,
+        "right": 354,
+        "bottom": 555.5
+      },
+      "bodyOverflowY": "auto",
+      "bodyClientHeight": 481,
+      "bodyScrollHeight": 481,
+      "footer": {
+        "x": 36,
+        "y": 555.5,
+        "w": 318,
+        "h": 47,
+        "right": 354,
+        "bottom": 602.5
+      },
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "controls": [
+        {
+          "text": "医院名称：",
+          "rect": {
+            "x": 36,
+            "y": 75,
+            "w": 92,
+            "h": 32,
+            "right": 128,
+            "bottom": 107
+          },
+          "visibleWidth": 92
+        },
+        {
+          "text": "",
+          "rect": {
+            "x": 36,
+            "y": 113.5,
+            "w": 318,
+            "h": 32,
+            "right": 354,
+            "bottom": 145.5
+          },
+          "visibleWidth": 318
+        },
+        {
+          "text": "挂号科室：",
+          "rect": {
+            "x": 36,
+            "y": 163.5,
+            "w": 92,
+            "h": 32,
+            "right": 128,
+            "bottom": 195.5
+          },
+          "visibleWidth": 92
+        },
+        {
+          "text": "",
+          "rect": {
+            "x": 36,
+            "y": 202,
+            "w": 318,
+            "h": 32,
+            "right": 354,
+            "bottom": 234
+          },
+          "visibleWidth": 318
+        },
+        {
+          "text": "医生姓名：",
+          "rect": {
+            "x": 36,
+            "y": 252,
+            "w": 92,
+            "h": 32,
+            "right": 128,
+            "bottom": 284
+          },
+          "visibleWidth": 92
+        },
+        {
+          "text": "",
+          "rect": {
+            "x": 36,
+            "y": 290.5,
+            "w": 318,
+            "h": 32,
+            "right": 354,
+            "bottom": 322.5
+          },
+          "visibleWidth": 318
+        },
+        {
+          "text": "挂号时间：",
+          "rect": {
+            "x": 36,
+            "y": 340.5,
+            "w": 92,
+            "h": 32,
+            "right": 128,
+            "bottom": 372.5
+          },
+          "visibleWidth": 92
+        },
+        {
+          "text": "",
+          "rect": {
+            "x": 36,
+            "y": 377.5,
+            "w": 220,
+            "h": 32,
+            "right": 256,
+            "bottom": 409.5
+          },
+          "visibleWidth": 220
+        },
+        {
+          "text": "病情描述：",
+          "rect": {
+            "x": 36,
+            "y": 427.5,
+            "w": 92,
+            "h": 32,
+            "right": 128,
+            "bottom": 459.5
+          },
+          "visibleWidth": 92
+        },
+        {
+          "text": "",
+          "rect": {
+            "x": 36,
+            "y": 464.5,
+            "w": 318,
+            "h": 73,
+            "right": 354,
+            "bottom": 537.5
+          },
+          "visibleWidth": 318
+        }
+      ],
+      "horizontalOverflow": false,
+      "buttons": [
+        {
+          "text": "取消",
+          "rect": {
+            "x": 186,
+            "y": 570.5,
+            "w": 60,
+            "h": 32,
+            "right": 246,
+            "bottom": 602.5
+          }
+        },
+        {
+          "text": "确认挂号",
+          "rect": {
+            "x": 266,
+            "y": 570.5,
+            "w": 88,
+            "h": 32,
+            "right": 354,
+            "bottom": 602.5
+          }
+        }
+      ],
+      "validationText": "医院名称：\n挂号科室：\n医生姓名：\n挂号时间：\n病情描述："
+    },
+    "errors": {
+      "console": [],
+      "page": [],
+      "http": []
+    },
+    "requests": []
+  }
+]

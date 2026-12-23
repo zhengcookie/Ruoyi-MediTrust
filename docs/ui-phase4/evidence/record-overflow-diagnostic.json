@@ -1,0 +1,237 @@
+{
+  "dialog": {
+    "tag": "DIV",
+    "cls": "el-dialog record-dialog",
+    "x": 273,
+    "width": 820,
+    "right": 1093,
+    "client": 820,
+    "scroll": 820,
+    "display": "flex",
+    "padding": "20px",
+    "margin": "16px 273px",
+    "boxSizing": "border-box"
+  },
+  "header": {
+    "tag": "HEADER",
+    "cls": "el-dialog__header show-close",
+    "x": 293,
+    "width": 780,
+    "right": 1073,
+    "client": 780,
+    "scroll": 780,
+    "display": "block",
+    "padding": "0px 36px 14px 0px",
+    "margin": "0px",
+    "boxSizing": "content-box"
+  },
+  "body": {
+    "tag": "DIV",
+    "cls": "el-dialog__body",
+    "x": 293,
+    "width": 780,
+    "right": 1073,
+    "client": 780,
+    "scroll": 780,
+    "display": "block",
+    "padding": "0px",
+    "margin": "0px",
+    "boxSizing": "content-box"
+  },
+  "bodyOverflow": {
+    "x": "auto",
+    "y": "auto"
+  },
+  "top": [
+    {
+      "tag": "FORM",
+      "cls": "el-form el-form--default el-form--label-right",
+      "x": 293,
+      "width": 780,
+      "right": 1073,
+      "client": 780,
+      "scroll": 780,
+      "display": "block",
+      "padding": "0px",
+      "margin": "0px",
+      "boxSizing": "content-box"
+    }
+  ],
+  "descriptions": [
+    {
+      "tag": "DIV",
+      "cls": "el-descriptions",
+      "x": 293,
+      "width": 780,
+      "right": 1073,
+      "client": 780,
+      "scroll": 780,
+      "display": "block",
+      "padding": "0px",
+      "margin": "0px",
+      "boxSizing": "border-box"
+    },
+    {
+      "tag": "DIV",
+      "cls": "el-descriptions",
+      "x": 293,
+      "width": 780,
+      "right": 1073,
+      "client": 780,
+      "scroll": 780,
+      "display": "block",
+      "padding": "0px",
+      "margin": "0px",
+      "boxSizing": "border-box"
+    }
+  ],
+  "tables": [
+    {
+      "tag": "TABLE",
+      "cls": "el-descriptions__table is-bordered",
+      "x": 293,
+      "width": 780,
+      "right": 1073,
+      "client": 780,
+      "scroll": 780,
+      "display": "table",
+      "padding": "0px",
+      "margin": "0px",
+      "boxSizing": "border-box"
+    },
+    {
+      "tag": "TABLE",
+      "cls": "el-descriptions__table is-bordered",
+      "x": 293,
+      "width": 780,
+      "right": 1073,
+      "client": 780,
+      "scroll": 780,
+      "display": "table",
+      "padding": "0px",
+      "margin": "0px",
+      "boxSizing": "border-box"
+    }
+  ],
+  "diagnoses": [
+    {
+      "tag": "SECTION",
+      "cls": "diagnosis-field",
+      "x": 293,
+      "width": 780,
+      "right": 1073,
+      "client": 778,
+      "scroll": 778,
+      "display": "grid",
+      "padding": "0px",
+      "margin": "-1px 0px 0px",
+      "boxSizing": "border-box"
+    },
+    {
+      "tag": "DIV",
+      "cls": "diagnosis-field-label",
+      "x": 294,
+      "width": 104,
+      "right": 398,
+      "client": 103,
+      "scroll": 103,
+      "display": "block",
+      "padding": "12px",
+      "margin": "0px",
+      "boxSizing": "content-box"
+    },
+    {
+      "tag": "DIV",
+      "cls": "diagnosis-panel",
+      "x": 398,
+      "width": 674,
+      "right": 1072,
+      "client": 674,
+      "scroll": 674,
+      "display": "block",
+      "padding": "12px",
+      "margin": "0px",
+      "boxSizing": "content-box"
+    },
+    {
+      "tag": "DIV",
+      "cls": "diagnosis-head",
+      "x": 410,
+      "width": 650,
+      "right": 1060,
+      "client": 650,
+      "scroll": 650,
+      "display": "flex",
+      "padding": "0px",
+      "margin": "0px 0px 8px",
+      "boxSizing": "content-box"
+    }
+  ],
+  "outside": [
+    {
+      "tag": "DIV",
+      "cls": "el-scrollbar__bar is-horizontal",
+      "x": 0,
+      "width": 0,
+      "right": 0,
+      "client": 0,
+      "scroll": 0,
+      "display": "none",
+      "padding": "0px",
+      "margin": "0px",
+      "boxSizing": "content-box"
+    },
+    {
+      "tag": "DIV",
+      "cls": "el-scrollbar__thumb",
+      "x": 0,
+      "width": 0,
+      "right": 0,
+      "client": 0,
+      "scroll": 0,
+      "display": "block",
+      "padding": "0px",
+      "margin": "0px",
+      "boxSizing": "content-box"
+    },
+    {
+      "tag": "DIV",
+      "cls": "el-scrollbar__bar is-vertical",
+      "x": 0,
+      "width": 0,
+      "right": 0,
+      "client": 0,
+      "scroll": 0,
+      "display": "none",
+      "padding": "0px",
+      "margin": "0px",
+      "boxSizing": "content-box"
+    },
+    {
+      "tag": "DIV",
+      "cls": "el-scrollbar__thumb",
+      "x": 0,
+      "width": 0,
+      "right": 0,
+      "client": 0,
+      "scroll": 0,
+      "display": "block",
+      "padding": "0px",
+      "margin": "0px",
+      "boxSizing": "content-box"
+    },
+    {
+      "tag": "DIV",
+      "cls": "el-table__column-resize-proxy",
+      "x": 0,
+      "width": 0,
+      "right": 0,
+      "client": 0,
+      "scroll": 0,
+      "display": "none",
+      "padding": "0px",
+      "margin": "0px",
+      "boxSizing": "content-box"
+    }
+  ]
+}

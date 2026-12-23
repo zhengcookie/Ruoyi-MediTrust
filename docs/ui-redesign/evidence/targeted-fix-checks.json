@@ -1,0 +1,373 @@
+{
+  "dialogs": {
+    "doctorRecord": [
+      {
+        "rect": {
+          "x": 273,
+          "y": 16,
+          "width": 820,
+          "height": 736,
+          "right": 1093,
+          "bottom": 752
+        },
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "body": {
+          "clientHeight": 580,
+          "scrollHeight": 608,
+          "overflowY": "auto"
+        },
+        "footer": {
+          "rect": {
+            "x": 293,
+            "y": 680,
+            "width": 780,
+            "height": 52,
+            "top": 680,
+            "right": 1073,
+            "bottom": 732,
+            "left": 293
+          },
+          "text": "取消\n保存"
+        },
+        "labels": [
+          [
+            104,
+            59,
+            "nowrap"
+          ],
+          [
+            104,
+            59,
+            "nowrap"
+          ]
+        ],
+        "controls": [
+          [
+            263,
+            799,
+            1061
+          ],
+          [
+            263,
+            409,
+            672
+          ],
+          [
+            263,
+            799,
+            1061
+          ],
+          [
+            263,
+            409,
+            672
+          ],
+          [
+            263,
+            799,
+            1061
+          ],
+          [
+            652,
+            409,
+            1061
+          ]
+        ],
+        "title": "填写病历"
+      }
+    ],
+    "settings": {
+      "rect": {
+        "x": 433,
+        "y": 16,
+        "width": 500,
+        "height": 456,
+        "right": 933,
+        "bottom": 472
+      },
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "body": {
+        "clientHeight": 320,
+        "scrollHeight": 320,
+        "overflowY": "auto"
+      },
+      "footer": {
+        "rect": {
+          "x": 453,
+          "y": 400,
+          "width": 460,
+          "height": 52,
+          "top": 400,
+          "right": 913,
+          "bottom": 452,
+          "left": 453
+        },
+        "text": "取消\n保存"
+      },
+      "labels": [],
+      "controls": [
+        [
+          360,
+          553,
+          913
+        ],
+        [
+          360,
+          553,
+          913
+        ],
+        [
+          360,
+          553,
+          913
+        ]
+      ],
+      "title": "设置"
+    },
+    "patient": [
+      {
+        "rect": {
+          "x": 341.5,
+          "y": 16,
+          "width": 683,
+          "height": 736,
+          "right": 1024.5,
+          "bottom": 752
+        },
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "body": {
+          "clientHeight": 568,
+          "scrollHeight": 582,
+          "overflowY": "auto"
+        },
+        "footer": {
+          "rect": {
+            "x": 361.5,
+            "y": 669,
+            "width": 643,
+            "height": 63,
+            "top": 669,
+            "right": 1004.5,
+            "bottom": 732,
+            "left": 361.5
+          },
+          "text": "关闭\n打印挂号预约单"
+        },
+        "labels": [
+          [
+            123,
+            40,
+            "normal"
+          ],
+          [
+            123,
+            40,
+            "normal"
+          ]
+        ],
+        "controls": [],
+        "title": "挂号预约详情"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "id": "doctor.records.layout.1366",
+      "status": "PASS",
+      "rect": {
+        "x": 273,
+        "y": 16,
+        "width": 820,
+        "height": 736,
+        "right": 1093,
+        "bottom": 752
+      },
+      "body": {
+        "clientHeight": 580,
+        "scrollHeight": 608,
+        "overflowY": "auto"
+      },
+      "controls": [
+        [
+          263,
+          799,
+          1061
+        ],
+        [
+          263,
+          409,
+          672
+        ],
+        [
+          263,
+          799,
+          1061
+        ],
+        [
+          263,
+          409,
+          672
+        ],
+        [
+          263,
+          799,
+          1061
+        ],
+        [
+          652,
+          409,
+          1061
+        ]
+      ]
+    },
+    {
+      "id": "doctor.records.empty-submit-guard",
+      "status": "PASS",
+      "errors": [],
+      "messages": [
+        "请先选择要关联的就诊预约"
+      ],
+      "writes": [],
+      "note": "诊疗输入区在关联预约前禁用，Element Plus 不校验禁用字段；保存函数在请求前给出提示。"
+    },
+    {
+      "id": "doctor.settings.fit-and-open",
+      "status": "PASS",
+      "title": "设置",
+      "rect": {
+        "x": 433,
+        "y": 16,
+        "width": 500,
+        "height": 456,
+        "right": 933,
+        "bottom": 472
+      },
+      "inputs": [
+        {
+          "hasValue": false,
+          "disabled": false
+        },
+        {
+          "hasValue": true,
+          "disabled": false
+        },
+        {
+          "hasValue": false,
+          "disabled": false
+        },
+        {
+          "hasValue": true,
+          "disabled": false
+        },
+        {
+          "hasValue": true,
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "id": "doctor.settings.cancel-closes",
+      "status": "PASS"
+    },
+    {
+      "id": "doctor.theme-switch-and-reload",
+      "status": "PASS",
+      "originalTheme": "海洋蓝",
+      "selected": "清新绿",
+      "themeBeforeReload": {
+        "cls": "medical-shell default",
+        "primary": "#4a9e5c",
+        "stored": "default"
+      },
+      "themeAfterReload": {
+        "cls": "medical-shell default",
+        "primary": "#4a9e5c",
+        "stored": "default"
+      },
+      "themeRestored": {
+        "cls": "medical-shell ocean",
+        "primary": "#0277bd",
+        "stored": "ocean"
+      }
+    },
+    {
+      "id": "doctor.logout-and-revisit",
+      "status": "PASS",
+      "afterLogout": {
+        "url": "/login",
+        "token": false,
+        "keys": [],
+        "theme": "ocean"
+      },
+      "logoutRequests": [
+        {
+          "method": "POST",
+          "path": "/logout",
+          "status": 200,
+          "businessCode": 200,
+          "msg": "退出成功"
+        }
+      ],
+      "revisit": "/login"
+    },
+    {
+      "id": "patient.header.profile-role-route",
+      "status": "PASS",
+      "url": "/patient/personalInformation"
+    },
+    {
+      "id": "patient.appointment-detail.fits-with-footer",
+      "status": "PASS",
+      "title": "挂号预约详情",
+      "rect": {
+        "x": 341.5,
+        "y": 16,
+        "width": 683,
+        "height": 736,
+        "right": 1024.5,
+        "bottom": 752
+      },
+      "body": {
+        "clientHeight": 568,
+        "scrollHeight": 582,
+        "overflowY": "auto"
+      },
+      "footer": {
+        "rect": {
+          "x": 361.5,
+          "y": 669,
+          "width": 643,
+          "height": 63,
+          "top": 669,
+          "right": 1004.5,
+          "bottom": 732,
+          "left": 361.5
+        },
+        "text": "关闭\n打印挂号预约单"
+      },
+      "footerButton": 2
+    },
+    {
+      "id": "patient.appointment-detail.close",
+      "status": "PASS"
+    }
+  ],
+  "runtime": {
+    "doctorErrors": [],
+    "doctorPageErrors": [],
+    "doctorHttpErrors": [],
+    "patientErrors": [],
+    "patientPageErrors": [],
+    "patientHttpErrors": [],
+    "failed": []
+  }
+}

@@ -1,0 +1,604 @@
+{
+  "observedAt": "2026-12-23T11:24:19.209Z",
+  "account": "admin",
+  "base": "http://localhost:5173",
+  "results": [
+    {
+      "name": "theme-dropdown-lists-presets",
+      "status": "PASS",
+      "detail": {
+        "labels": [
+          "清新绿",
+          "暖阳橙",
+          "优雅紫",
+          "海洋蓝",
+          "森林绿",
+          "日落红",
+          "科技蓝",
+          "自然棕"
+        ],
+        "current": "海洋蓝",
+        "primary": "#0277bd",
+        "optionCount": 8
+      },
+      "api": [],
+      "errors": {
+        "console": [],
+        "page": []
+      }
+    },
+    {
+      "name": "theme-switch-and-reload",
+      "status": "PASS",
+      "detail": {
+        "selectedWarm": {
+          "stored": "warm",
+          "primary": "#f4511e",
+          "classes": "medical-shell warm"
+        },
+        "restored": {
+          "stored": "ocean",
+          "primary": "#0277bd",
+          "classes": "medical-shell ocean"
+        }
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        }
+      ],
+      "errors": {
+        "console": [],
+        "page": []
+      }
+    },
+    {
+      "name": "account-menu-and-settings-dialog",
+      "status": "PASS",
+      "detail": {
+        "labels": [
+          "个人主页",
+          "设置",
+          "退出登录"
+        ],
+        "title": "设置",
+        "box": {
+          "x": 433,
+          "y": 16,
+          "w": 500,
+          "h": 446,
+          "right": 933,
+          "bottom": 462
+        },
+        "inputCount": 5,
+        "closedByCancel": true
+      },
+      "api": [],
+      "errors": {
+        "console": [],
+        "page": []
+      }
+    },
+    {
+      "name": "admin-sidebar-menu-all-routes",
+      "status": "PASS",
+      "detail": [
+        {
+          "url": "/admin/index",
+          "active": "概览",
+          "pageHeading": "管理台概览",
+          "header": "管理控制台"
+        },
+        {
+          "url": "/admin/users",
+          "active": "用户角色",
+          "pageHeading": "用户与角色管理",
+          "header": "管理控制台"
+        },
+        {
+          "url": "/admin/hospital",
+          "active": "机构字典",
+          "pageHeading": "机构字典",
+          "header": "管理控制台"
+        },
+        {
+          "url": "/admin/record-meta",
+          "active": "病历元数据",
+          "pageHeading": "病历元数据",
+          "header": "管理控制台"
+        },
+        {
+          "url": "/admin/audit",
+          "active": "审计日志",
+          "pageHeading": "审计日志",
+          "header": "管理控制台"
+        },
+        {
+          "url": "/admin/summary",
+          "active": "运营汇总",
+          "pageHeading": "运营汇总",
+          "header": "管理控制台"
+        }
+      ],
+      "api": [
+        {
+          "method": "GET",
+          "path": "/system/role/list",
+          "status": 200,
+          "code": 200,
+          "msg": "查询成功"
+        },
+        {
+          "method": "GET",
+          "path": "/system/user/list",
+          "status": 200,
+          "code": 200,
+          "msg": "查询成功"
+        },
+        {
+          "method": "GET",
+          "path": "/hospitalsForAdmin",
+          "status": 200,
+          "code": null,
+          "msg": ""
+        },
+        {
+          "method": "GET",
+          "path": "/departmentsForAdmin",
+          "status": 200,
+          "code": null,
+          "msg": ""
+        },
+        {
+          "method": "GET",
+          "path": "/admin/medicalRecordMetadata",
+          "status": 200,
+          "code": null,
+          "msg": ""
+        },
+        {
+          "method": "GET",
+          "path": "/admin/auditLogs",
+          "status": 200,
+          "code": 200,
+          "msg": ""
+        },
+        {
+          "method": "GET",
+          "path": "/admin/evidenceSummary",
+          "status": 200,
+          "code": 200,
+          "msg": ""
+        }
+      ],
+      "errors": {
+        "console": [],
+        "page": []
+      }
+    },
+    {
+      "name": "users-filter-reset-and-role-tabs",
+      "status": "PASS",
+      "detail": {
+        "initialRows": 7,
+        "filteredRows": 1,
+        "totalText": "Total 1",
+        "resetRows": 7,
+        "active": "角色",
+        "roleRows": 4,
+        "rolesPreview": "1 超级管理员 admin 1 正常 2026-12-07 23:14:10 超级管理员 2 普通角色 common 2 正常 2026-12-07 23:14:10 普通角色 100 患者 patient 3 正常 2026-12-11 17:26:20 医疗角色：患者 101 医生 doctor 4 正常 2026-12-11 17:26:20 医疗角色：医生"
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "GET",
+          "path": "/system/role/list",
+          "status": 200,
+          "code": 200,
+          "msg": "查询成功"
+        },
+        {
+          "method": "GET",
+          "path": "/system/user/list",
+          "status": 200,
+          "code": 200,
+          "msg": "查询成功"
+        },
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "GET",
+          "path": "/system/user/list",
+          "status": 200,
+          "code": 200,
+          "msg": "查询成功"
+        },
+        {
+          "method": "GET",
+          "path": "/system/user/list",
+          "status": 200,
+          "code": 200,
+          "msg": "查询成功"
+        }
+      ],
+      "errors": {
+        "console": [],
+        "page": []
+      }
+    },
+    {
+      "name": "hospital-create-validation-edit-and-cancel",
+      "status": "PASS",
+      "detail": {
+        "box": {
+          "x": 463,
+          "y": 16,
+          "w": 440,
+          "h": 276,
+          "right": 903,
+          "bottom": 292
+        },
+        "warning": "名称不能为空",
+        "createFields": [
+          {
+            "value": "",
+            "disabled": false
+          },
+          {
+            "value": "",
+            "disabled": false
+          },
+          {
+            "value": "0",
+            "disabled": false
+          }
+        ],
+        "editTitle": "编辑医院",
+        "prefilledName": "MediTrust 测试医院",
+        "cancelBoth": true
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "GET",
+          "path": "/hospitalsForAdmin",
+          "status": 200,
+          "code": null,
+          "msg": ""
+        },
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "GET",
+          "path": "/departmentsForAdmin",
+          "status": 200,
+          "code": null,
+          "msg": ""
+        }
+      ],
+      "errors": {
+        "console": [],
+        "page": []
+      }
+    },
+    {
+      "name": "record-meta-filter-and-refresh",
+      "status": "PASS",
+      "detail": {
+        "before": {
+          "rows": 17,
+          "label": "共 17 条"
+        },
+        "empty": {
+          "rows": 0,
+          "label": "共 0 条",
+          "emptyText": "暂无病历元数据"
+        },
+        "restored": {
+          "rows": 17,
+          "label": "共 17 条"
+        },
+        "both": {
+          "rows": 17,
+          "label": "共 17 条"
+        },
+        "afterRefresh": 17
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "GET",
+          "path": "/admin/medicalRecordMetadata",
+          "status": 200,
+          "code": null,
+          "msg": ""
+        },
+        {
+          "method": "GET",
+          "path": "/admin/medicalRecordMetadata",
+          "status": 200,
+          "code": null,
+          "msg": ""
+        }
+      ],
+      "errors": {
+        "console": [],
+        "page": []
+      }
+    },
+    {
+      "name": "audit-filter-reset-and-pagination",
+      "status": "PASS",
+      "detail": {
+        "initial": {
+          "rows": 20,
+          "total": "Total 334"
+        },
+        "filtered": {
+          "rows": 20,
+          "total": "Total 204",
+          "hasOnlyLogin": true,
+          "requestRows": 20
+        },
+        "reset": {
+          "rows": 20,
+          "total": "Total 334"
+        },
+        "page2": {
+          "rows": 20,
+          "activePage": "2",
+          "firstRowId": null,
+          "requestCount": 20
+        }
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "GET",
+          "path": "/admin/auditLogs",
+          "status": 200,
+          "code": 200,
+          "msg": ""
+        },
+        {
+          "method": "GET",
+          "path": "/admin/auditLogs",
+          "status": 200,
+          "code": 200,
+          "msg": ""
+        },
+        {
+          "method": "GET",
+          "path": "/admin/auditLogs",
+          "status": 200,
+          "code": 200,
+          "msg": ""
+        },
+        {
+          "method": "GET",
+          "path": "/admin/auditLogs",
+          "status": 200,
+          "code": 200,
+          "msg": ""
+        }
+      ],
+      "errors": {
+        "console": [],
+        "page": []
+      }
+    },
+    {
+      "name": "operation-summary-matches-live-response",
+      "status": "PASS",
+      "detail": {
+        "cardValues": [
+          "0",
+          "17",
+          "0",
+          "100%"
+        ],
+        "expected": [
+          "0",
+          "17",
+          "0",
+          "100%"
+        ],
+        "alert": [
+          "链上服务当前不可用：已展示本地聚合数据，存证回执可能延迟"
+        ],
+        "chain": [
+          "存证总数",
+          "17",
+          "最近存证时间",
+          "2026/12/23 09:59:00",
+          "链服务",
+          "不可用（降级）"
+        ],
+        "tableRows": [
+          "患者 4",
+          "医生 1",
+          "管理员 1",
+          "CANCELLED 1",
+          "COMPLETED 2",
+          "SCHEDULED 14",
+          "COMPLETED 0",
+          "SIGNED 0",
+          "DRAFT 0",
+          "EVIDENCED 17",
+          "VOID 0"
+        ],
+        "available": false
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "GET",
+          "path": "/admin/evidenceSummary",
+          "status": 200,
+          "code": 200,
+          "msg": ""
+        }
+      ],
+      "errors": {
+        "console": [],
+        "page": []
+      }
+    },
+    {
+      "name": "logout-and-guard",
+      "status": "PASS",
+      "detail": {
+        "logoutResponse": {
+          "httpStatus": 200,
+          "code": 200,
+          "msg": "退出成功"
+        },
+        "after": {
+          "url": "/login",
+          "token": "",
+          "localKeys": [],
+          "headerRole": null,
+          "loginVisible": true
+        },
+        "guard": {
+          "url": "/login",
+          "adminApisAfterLogout": []
+        }
+      },
+      "api": [
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "GET",
+          "path": "/getInfo",
+          "status": 200,
+          "code": 200,
+          "msg": "获取数据成功!"
+        },
+        {
+          "method": "POST",
+          "path": "/logout",
+          "status": 200,
+          "code": 200,
+          "msg": "退出成功"
+        }
+      ],
+      "errors": {
+        "console": [],
+        "page": []
+      }
+    }
+  ],
+  "errors": {
+    "console": [],
+    "page": [],
+    "http": [],
+    "failed": [],
+    "warnings": []
+  },
+  "writesUsed": [
+    {
+      "method": "POST",
+      "path": "/login",
+      "status": 200,
+      "code": 200
+    },
+    {
+      "method": "POST",
+      "path": "/logout",
+      "status": 200,
+      "code": 200
+    }
+  ]
+}

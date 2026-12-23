@@ -1,0 +1,400 @@
+{
+  "executedAt": "2026-12-23T12:14:33.955Z",
+  "mode": "existing authenticated patient session; read-only checks; no login/logout; no response stubbing",
+  "initialViewport": {
+    "width": 864,
+    "height": 842
+  },
+  "initialThemeStored": null,
+  "restoredViewport": {
+    "width": 864,
+    "height": 842
+  },
+  "results": [
+    {
+      "name": "patient menu labels",
+      "status": "PASS",
+      "detail": "个人信息 / 数据管理 / 病历管理"
+    },
+    {
+      "name": "real menu switch to appointments",
+      "status": "PASS",
+      "detail": "/patient/reserveinfo; active=数据管理"
+    },
+    {
+      "name": "real appointments list",
+      "status": "PASS",
+      "detail": "rows=17; summary=共 17 条预约"
+    },
+    {
+      "name": "appointment detail real content and viewport fit",
+      "status": "PASS",
+      "detail": {
+        "rect": {
+          "x": 303,
+          "y": 16,
+          "width": 760,
+          "height": 475,
+          "withinWidth": true,
+          "body": {
+            "clientHeight": 349,
+            "scrollHeight": 349,
+            "overflowY": "auto"
+          }
+        },
+        "labels": [
+          "编号",
+          "患者姓名",
+          "挂号预约医生",
+          "医院名称",
+          "挂号预约科室",
+          "挂号预约时间",
+          "挂号预约状态",
+          "病情描述"
+        ],
+        "textLength": 183
+      }
+    },
+    {
+      "name": "appointment detail closes without write",
+      "status": "PASS",
+      "detail": "closed via visible 关闭 button"
+    },
+    {
+      "name": "original booking validation rejects empty submit",
+      "status": "PASS",
+      "detail": {
+        "errors": [
+          "请输入医院名称",
+          "请选择科室",
+          "请输入医生姓名",
+          "请选择挂号预约时间",
+          "请输入病情描述"
+        ],
+        "requestsWritten": 0,
+        "rect": {
+          "x": 263,
+          "y": 16,
+          "width": 840,
+          "height": 370,
+          "withinWidth": true,
+          "body": {
+            "clientHeight": 244,
+            "scrollHeight": 244,
+            "overflowY": "auto"
+          }
+        }
+      }
+    },
+    {
+      "name": "booking form cancels without creating appointment",
+      "status": "PASS",
+      "detail": "closed via visible 取消; mutations=0"
+    },
+    {
+      "name": "theme switch in shared top bar",
+      "status": "PASS",
+      "detail": {
+        "before": "#0277bd",
+        "after": "#4a9e5c",
+        "stored": "default"
+      }
+    },
+    {
+      "name": "theme persists after real reload; patient page stays usable",
+      "status": "PASS",
+      "detail": {
+        "beforeReload": "#4a9e5c",
+        "afterReload": "#4a9e5c",
+        "route": "/patient/reserveinfo",
+        "shell": "medical-shell default"
+      }
+    },
+    {
+      "name": "original default preference restored after theme check",
+      "status": "PASS",
+      "detail": {
+        "stored": null,
+        "primary": "#0277bd"
+      }
+    },
+    {
+      "name": "settings opens with real prefilled profile",
+      "status": "PASS",
+      "detail": {
+        "labels": [
+          "头像",
+          "姓名",
+          "性别",
+          "年龄",
+          "邮箱"
+        ],
+        "prefilled": [
+          "姓名",
+          "年龄",
+          "邮箱"
+        ],
+        "avatarPreviewSaved": false,
+        "rect": {
+          "x": 433,
+          "y": 16,
+          "width": 500,
+          "height": 446,
+          "withinWidth": true,
+          "body": {
+            "clientHeight": 320,
+            "scrollHeight": 320,
+            "overflowY": "auto"
+          }
+        }
+      }
+    },
+    {
+      "name": "settings closes with cancel and no save request",
+      "status": "PASS",
+      "detail": "mutations=0"
+    },
+    {
+      "name": "real records list and audit list after SPA navigation",
+      "status": "PASS",
+      "detail": {
+        "recordRows": 17,
+        "summary": "共 17 份病历",
+        "auditRows": 10,
+        "active": "病历管理"
+      }
+    },
+    {
+      "name": "patient record detail shows real clinical fields read-only",
+      "status": "PASS",
+      "detail": {
+        "rect": {
+          "x": 273,
+          "y": 16,
+          "width": 820,
+          "height": 418,
+          "withinWidth": true,
+          "body": {
+            "clientHeight": 292,
+            "scrollHeight": 292,
+            "overflowY": "auto"
+          }
+        },
+        "labels": [
+          "病历编号",
+          "患者姓名",
+          "医院名称",
+          "科室",
+          "医生姓名",
+          "挂号信息",
+          "既往病史",
+          "现病史",
+          "状态"
+        ],
+        "disabledInputs": 8,
+        "totalInputs": 8,
+        "actionButtons": []
+      }
+    },
+    {
+      "name": "record detail closes via 关闭",
+      "status": "PASS"
+    },
+    {
+      "name": "authorization dialog shows real current state and form",
+      "status": "PASS",
+      "detail": {
+        "rect": {
+          "x": 158,
+          "y": 16,
+          "width": 1050,
+          "height": 422,
+          "withinWidth": true,
+          "body": {
+            "clientHeight": 296,
+            "scrollHeight": 296,
+            "overflowY": "auto"
+          }
+        },
+        "rows": 1,
+        "tags": [
+          "生效中"
+        ],
+        "actions": [
+          "",
+          "撤销",
+          "授权",
+          "关闭"
+        ],
+        "placeholders": [
+          null,
+          "留空=长期",
+          "如：复诊查阅"
+        ]
+      }
+    },
+    {
+      "name": "authorization dialog closes without changing authorization",
+      "status": "PASS",
+      "detail": "closed via visible 关闭; mutations=0"
+    },
+    {
+      "name": "real API responses observed for patient read operations",
+      "status": "PASS",
+      "detail": "GET /getAppointmentsList 200 array 17 | GET /hospitals 200 array 2 | GET /getAppointmentsList 200 array 17 | GET /hospitals 200 array 2 | GET /getInfo 200 200  | GET /getAppointmentsList 200 array 17 | GET /hospitals 200 array 2 | GET /getInfo 200 200  | GET /getMedicalRecordList 200 array 17 | GET /my/auditLogs 200 200 10 | GET /getMedicalRecordAuthorizations 200 array 1 | GET /getAllDoctorsName 200 array 1"
+    },
+    {
+      "name": "only read requests sent during readonly patient check",
+      "status": "PASS",
+      "detail": {
+        "calls": 12,
+        "mutations": []
+      }
+    },
+    {
+      "name": "no browser console errors, page errors, failed local requests or HTTP >= 400",
+      "status": "PASS",
+      "detail": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "requestFailed": [],
+        "httpErrors": []
+      }
+    }
+  ],
+  "summary": {
+    "PASS": 20,
+    "FAIL": 0,
+    "BLOCKED": 0
+  },
+  "runtime": {
+    "api": [
+      {
+        "method": "GET",
+        "path": "/getAppointmentsList",
+        "at": 1,
+        "received": true,
+        "httpStatus": 200,
+        "responseArray": true,
+        "businessSuccess": true,
+        "entries": 17
+      },
+      {
+        "method": "GET",
+        "path": "/hospitals",
+        "at": 1,
+        "received": true,
+        "httpStatus": 200,
+        "responseArray": true,
+        "businessSuccess": true,
+        "entries": 2
+      },
+      {
+        "method": "GET",
+        "path": "/getAppointmentsList",
+        "at": 8,
+        "received": true,
+        "httpStatus": 200,
+        "responseArray": true,
+        "businessSuccess": true,
+        "entries": 17
+      },
+      {
+        "method": "GET",
+        "path": "/hospitals",
+        "at": 8,
+        "received": true,
+        "httpStatus": 200,
+        "responseArray": true,
+        "businessSuccess": true,
+        "entries": 2
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "at": 8,
+        "received": true,
+        "httpStatus": 200,
+        "responseArray": false,
+        "businessSuccess": true,
+        "businessCode": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getAppointmentsList",
+        "at": 9,
+        "received": true,
+        "httpStatus": 200,
+        "responseArray": true,
+        "businessSuccess": true,
+        "entries": 17
+      },
+      {
+        "method": "GET",
+        "path": "/hospitals",
+        "at": 9,
+        "received": true,
+        "httpStatus": 200,
+        "responseArray": true,
+        "businessSuccess": true,
+        "entries": 2
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "at": 9,
+        "received": true,
+        "httpStatus": 200,
+        "responseArray": false,
+        "businessSuccess": true,
+        "businessCode": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getMedicalRecordList",
+        "at": 12,
+        "received": true,
+        "httpStatus": 200,
+        "responseArray": true,
+        "businessSuccess": true,
+        "entries": 17
+      },
+      {
+        "method": "GET",
+        "path": "/my/auditLogs",
+        "at": 12,
+        "received": true,
+        "httpStatus": 200,
+        "responseArray": false,
+        "businessSuccess": true,
+        "businessCode": 200,
+        "rows": 10
+      },
+      {
+        "method": "GET",
+        "path": "/getMedicalRecordAuthorizations",
+        "at": 15,
+        "received": true,
+        "httpStatus": 200,
+        "responseArray": true,
+        "businessSuccess": true,
+        "entries": 1
+      },
+      {
+        "method": "GET",
+        "path": "/getAllDoctorsName",
+        "at": 15,
+        "received": true,
+        "httpStatus": 200,
+        "responseArray": true,
+        "businessSuccess": true,
+        "entries": 1
+      }
+    ],
+    "mutations": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "warnings": []
+  }
+}

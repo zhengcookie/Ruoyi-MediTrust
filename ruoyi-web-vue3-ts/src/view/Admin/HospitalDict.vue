@@ -1,21 +1,17 @@
 <template>
-  <div class="admin-hospital">
-    <h2 class="page-title">机构字典</h2>
-    <p class="subtitle">
-      维护医院与科室字典：新增、编辑（名称/编码/排序）、启用与停用。 停用只影响患者挂号下拉（后端
-      <code>/hospitals</code>
-      、
-      <code>/departments</code>
-      只返回
-      <code>status=0</code>
-      ），历史挂号与病历里的名称快照和 ID 不受影响。
-    </p>
+  <div class="admin-hospital medical-page">
+    <MedicalPageHeader title="机构字典">
+      <template #description>
+        维护医院与科室字典：新增、编辑（名称/编码/排序）、启用与停用。停用只影响患者挂号下拉（仅返回启用项），历史挂号与病历里的名称快照和 ID 不受影响。
+      </template>
+    </MedicalPageHeader>
 
     <el-alert v-if="errorText" type="warning" :closable="false" show-icon :title="errorText" class="block-gap" />
 
-    <el-row :gutter="16">
-      <el-col :span="12">
-        <el-card shadow="never">
+    <el-row :gutter="16" class="directory-grid">
+      <!-- 两张表各自保留完整操作列；只有宽屏才并排，常规桌面纵向排列。 -->
+      <el-col :xs="24" :xl="12">
+        <el-card shadow="never" class="medical-panel">
           <template #header>
             <div class="card-header">
               <span>医院</span>
@@ -23,7 +19,7 @@
             </div>
           </template>
 
-          <el-table v-loading="hospitalLoading" :data="hospitals" border size="small">
+          <el-table v-loading="hospitalLoading" :data="hospitals" border class="medical-data">
             <el-table-column prop="hospitalName" label="医院名称" min-width="160" />
             <el-table-column prop="hospitalCode" label="编码" width="120" />
             <el-table-column prop="sortNo" label="排序" width="80" />
@@ -48,22 +44,22 @@
         </el-card>
       </el-col>
 
-      <el-col :span="12">
-        <el-card shadow="never">
+      <el-col :xs="24" :xl="12">
+        <el-card shadow="never" class="medical-panel department-panel">
           <template #header>
             <div class="card-header">
-              <span>科室{{ currentHospitalName ? "：" + currentHospitalName : "" }}</span>
+              <span class="department-title">科室<span v-if="currentHospitalName" class="department-name">{{ currentHospitalName }}</span></span>
               <span class="header-actions">
-                <el-select v-model="selectedHospitalId" placeholder="选择医院" size="small" class="hospital-select" @change="loadDepartments">
+                <el-select v-model="selectedHospitalId" placeholder="选择医院" class="hospital-select" aria-label="选择科室所属医院" @change="loadDepartments">
                   <el-option v-for="item in hospitals" :key="item.hospitalId" :label="item.hospitalName" :value="item.hospitalId" />
                 </el-select>
-                <el-button type="primary" size="small" :disabled="!selectedHospitalId" @click="openDepartmentCreate">新增科室</el-button>
+                <el-button type="primary" :disabled="!selectedHospitalId" @click="openDepartmentCreate">新增科室</el-button>
               </span>
             </div>
           </template>
 
           <el-empty v-if="!selectedHospitalId" description="先在左侧或上方选择一家医院" />
-          <el-table v-else v-loading="departmentLoading" :data="departments" border size="small">
+          <el-table v-else v-loading="departmentLoading" :data="departments" border class="medical-data">
             <el-table-column prop="departmentName" label="科室名称" min-width="140" />
             <el-table-column prop="departmentCode" label="编码" width="120" />
             <el-table-column prop="sortNo" label="排序" width="80" />
@@ -90,7 +86,7 @@
     </el-row>
 
     <!-- 新增/编辑共用对话框：只提交名称、编码、排序，启停单独走开关 -->
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="420px">
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="min(440px, calc(100vw - 32px))">
       <el-form :model="form" label-width="80px">
         <el-form-item :label="dialogKind === 'hospital' ? '医院名称' : '科室名称'" required>
           <el-input v-model.trim="form.name" placeholder="请输入名称" />
@@ -113,6 +109,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
+import MedicalPageHeader from "@/components/MedicalPageHeader.vue";
 import {
   changeDepartmentStatus,
   changeHospitalStatus,
@@ -320,38 +317,63 @@ onMounted(loadHospitals);
 </script>
 
 <style scoped>
-.page-title {
-  margin: 0 0 8px;
-  font-size: 22px;
-  font-weight: 600;
-  color: #2c3e50;
-}
-
-.subtitle {
-  margin: 0 0 16px;
-  font-size: 13px;
-  color: #606266;
-  line-height: 1.7;
-}
-
 .block-gap {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
 .header-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .hospital-select {
-  width: 160px;
+  width: 180px;
+}
+
+.department-title {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.department-name {
+  color: var(--medical-text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.directory-grid {
+  align-items: stretch;
+  row-gap: 16px;
+}
+
+.directory-grid > .el-col {
+  display: flex;
+  margin-bottom: 0;
+}
+
+.directory-grid > .el-col > .medical-panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 310px;
+}
+
+.department-panel :deep(.el-empty) {
+  padding: 28px 16px;
+}
+
+.department-panel :deep(.el-card__header) {
+  min-height: 63px;
 }
 </style>

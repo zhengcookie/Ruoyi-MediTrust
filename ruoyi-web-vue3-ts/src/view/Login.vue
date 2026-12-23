@@ -1,6 +1,6 @@
 <template>
-  <animated-background v-slot="{ themeColors }">
-    <div class="is-login">
+  <animated-background>
+    <div class="is-login auth-card medical-auth">
       <h3 class="title">云链·医问</h3>
       <p v-if="demoMode" class="demo-hint">在线演示环境 · 仅开放预置演示账号，已关闭自助注册</p>
       <div v-if="demoMode" class="demo-accounts">
@@ -9,16 +9,15 @@
         <span><b>管理员</b> demo_admin / DemoAdmin@2026</span>
       </div>
       <!-- 使用 ref 获取表单实例 -->
-      <el-form ref="formRef" :model="loginItem" :rules="rules" style="max-width: 400px" label-width="auto" class="login-form" @submit.prevent="onLogin">
+      <el-form ref="formRef" :model="loginItem" :rules="rules" label-position="top" class="login-form" @submit.prevent="onLogin">
         <el-form-item label="用户名称" prop="name">
-          <el-input id="name" v-model.trim="loginItem.name" style="width: 300px" type="text" class="form-control" placeholder="请输入用户名称" autocomplete="off"></el-input>
+          <el-input id="name" v-model.trim="loginItem.name" type="text" placeholder="请输入用户名称" autocomplete="off"></el-input>
         </el-form-item>
 
         <el-form-item label="登录密码" prop="password">
           <el-input
             id="password"
             v-model.trim="loginItem.password"
-            style="width: 300px"
             type="password"
             class="form-control"
             placeholder="请输入登录密码"
@@ -27,26 +26,25 @@
         </el-form-item>
 
         <el-form-item v-if="captchaEnabled" label="验证码" prop="code">
-          <div style="display: flex; align-items: center; gap: 10px;">
+          <div class="captcha-row">
             <el-input
               id="code"
               v-model.trim="loginItem.code"
-              style="width: 180px"
               type="text"
               class="form-control"
               placeholder="请输入验证码"
               autocomplete="off"
               @keyup.enter="onLogin"
             ></el-input>
-            <img :src="codeUrl" alt="验证码" title="点击刷新验证码" style="height: 38px; cursor: pointer; border-radius: 6px" @click="refreshCaptcha" />
+            <img :src="codeUrl" alt="验证码" title="点击刷新验证码" class="captcha-image" @click="refreshCaptcha" />
           </div>
         </el-form-item>
 
         <el-form-item label="用户类型" prop="userType">
           <el-radio-group v-model="loginItem.userType">
-            <el-radio label="1">病人</el-radio>
-            <el-radio label="2">医生</el-radio>
-            <el-radio label="3">管理员</el-radio>
+            <el-radio value="1">病人</el-radio>
+            <el-radio value="2">医生</el-radio>
+            <el-radio value="3">管理员</el-radio>
           </el-radio-group>
         </el-form-item>
       </el-form>
@@ -57,19 +55,13 @@
           type="primary"
           class="login-btn"
           :loading="loading"
-          :style="{
-            background: `linear-gradient(135deg, ${themeColors.buttonGradientStart} 0%, ${themeColors.buttonGradientEnd} 100%)`,
-          }"
           @click.stop="onLogin"
         >
           登录
         </el-button>
         <el-button
           class="reset-btn"
-          :style="{
-            borderColor: themeColors.buttonGradientStart,
-            color: themeColors.buttonGradientStart,
-          }"
+          plain
           @click.stop="clearLogin"
         >
           重置
@@ -77,7 +69,7 @@
       </div>
       <div class="check">
         <template v-if="!demoMode">
-          <p><router-link :style="{ color: themeColors.buttonGradientStart }" to="/register" class="register-link">立即注册</router-link></p>
+          <p><router-link to="/register" class="register-link">立即注册</router-link></p>
           <p><router-link to="/forgot-password" class="forgot-password">忘记密码？</router-link></p>
         </template>
       </div>
@@ -223,183 +215,5 @@ const clearLogin = () => {
 </script>
 
 <style scoped>
-.is-login {
-  position: relative;
-  box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.9);
-  width: 550px;
-  min-height: 400px;
-  display: flex;
-  flex-flow: column;
-  justify-content: space-around;
-  align-items: center;
-  padding: 40px;
-  border-radius: 20px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  animation: slideUp 0.6s ease-out;
-  z-index: 2;
-}
-
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.title {
-  color: #2c3e50;
-  font-size: 28px;
-  margin-bottom: 30px;
-  font-weight: 600;
-  text-align: center;
-  position: relative;
-  padding-bottom: 15px;
-}
-
-.demo-hint {
-  margin: -12px 0 12px;
-  font-size: 13px;
-  color: #2c3e50;
-  text-align: center;
-}
-
-.demo-accounts {
-  width: 100%;
-  max-width: 400px;
-  margin-bottom: 16px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.75);
-  border: 1px solid rgba(44, 62, 80, 0.12);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 13px;
-  color: #2c3e50;
-  position: relative;
-  z-index: 3;
-  word-break: break-all;
-}
-
-.title::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 60px;
-  height: 3px;
-  background: linear-gradient(90deg, var(--theme-button-start), var(--theme-button-end));
-  border-radius: 3px;
-}
-
-.login-form {
-  width: 100%;
-  margin: 20px 0;
-  position: relative;
-  z-index: 3;
-}
-
-:deep(.el-form-item__label) {
-  font-weight: 500;
-  color: #2c3e50;
-}
-
-:deep(.el-input__wrapper) {
-  background: rgba(255, 255, 255, 0.8);
-  border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
-  transition: all 0.3s ease;
-}
-
-:deep(.el-input__wrapper:hover) {
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
-}
-
-:deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px var(--theme-button-start);
-  transform: translateY(-1px);
-}
-
-:deep(.el-radio__input.is-checked .el-radio__inner) {
-  background: var(--theme-button-start);
-  border-color: var(--theme-button-start);
-}
-
-:deep(.el-radio__label) {
-  color: #2c3e50;
-}
-
-.form-group {
-  margin: 25px 0;
-  display: flex;
-  justify-content: center;
-  gap: 15px;
-  position: relative;
-  z-index: 3;
-}
-
-.login-btn,
-.reset-btn {
-  position: relative;
-  z-index: 3;
-  min-width: 120px;
-  height: 40px;
-  font-size: 16px;
-  border-radius: 8px;
-  transition: all 0.3s ease;
-}
-
-.login-btn {
-  border: none;
-  color: white;
-}
-
-.login-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-}
-
-.login-btn:active {
-  transform: translateY(0);
-}
-
-.reset-btn {
-  background: white;
-}
-
-.reset-btn:hover {
-  transform: translateY(-2px);
-}
-
-.check {
-  width: 300px;
-  display: flex;
-  justify-content: space-between;
-  font-size: 14px;
-  margin-top: 20px;
-  position: relative;
-  z-index: 3;
-}
-
-.register-link,
-.forgot-password {
-  text-decoration: none;
-  font-weight: 500;
-  transition: all 0.3s ease;
-  position: relative;
-}
-
-.register-link:hover,
-.forgot-password:hover {
-  opacity: 0.8;
-}
+/* Auth surface styles are shared in assets/styles/medical-tokens.css. */
 </style>
