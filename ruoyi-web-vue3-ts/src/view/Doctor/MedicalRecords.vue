@@ -122,40 +122,48 @@
             <el-input v-model="recordForm.recordId" :disabled="true" />
           </el-descriptions-item>
           <el-descriptions-item label="患者姓名">
-            <el-autocomplete
-              v-model="recordForm.patientName"
-              :fetch-suggestions="queryPatientNames"
-              placeholder="请输入患者姓名"
-              :trigger-on-focus="true"
-              clearable
-              :disabled="viewOnly || dialogTitle === '填写病历'"
-              @select="handlePatientSelect"
-              @focus="onPatientInputFocus"
-            ></el-autocomplete>
+            <el-form-item prop="patientName" label-width="0">
+              <el-autocomplete
+                v-model="recordForm.patientName"
+                :fetch-suggestions="queryPatientNames"
+                placeholder="请输入患者姓名"
+                :trigger-on-focus="true"
+                clearable
+                :disabled="viewOnly || dialogTitle === '填写病历'"
+                @select="handlePatientSelect"
+                @focus="onPatientInputFocus"
+              ></el-autocomplete>
+            </el-form-item>
           </el-descriptions-item>
 
           <el-descriptions-item label="医院名称">
-            <el-autocomplete
-              v-model="recordForm.hospitalName"
-              :fetch-suggestions="queryHospitals"
-              placeholder="请输入或选择医院"
-              clearable
-              :disabled="viewOnly || dialogTitle === '填写病历'"
-              @select="handleHospitalSelect"
-            ></el-autocomplete>
+            <el-form-item prop="hospitalName" label-width="0">
+              <el-autocomplete
+                v-model="recordForm.hospitalName"
+                :fetch-suggestions="queryHospitals"
+                placeholder="请输入或选择医院"
+                clearable
+                :disabled="viewOnly || dialogTitle === '填写病历'"
+                @select="handleHospitalSelect"
+              ></el-autocomplete>
+            </el-form-item>
           </el-descriptions-item>
           <el-descriptions-item label="科室">
-            <el-autocomplete
-              v-model="recordForm.department"
-              :fetch-suggestions="queryDepartments"
-              placeholder="请输入或选择科室"
-              clearable
-              :disabled="viewOnly || dialogTitle === '填写病历'"
-              @select="handleDepartmentSelect"
-            ></el-autocomplete>
+            <el-form-item prop="department" label-width="0">
+              <el-autocomplete
+                v-model="recordForm.department"
+                :fetch-suggestions="queryDepartments"
+                placeholder="请输入或选择科室"
+                clearable
+                :disabled="viewOnly || dialogTitle === '填写病历'"
+                @select="handleDepartmentSelect"
+              ></el-autocomplete>
+            </el-form-item>
           </el-descriptions-item>
           <el-descriptions-item label="医生姓名">
-            <el-input v-model="recordForm.doctorName" :disabled="viewOnly || dialogTitle === '填写病历'" />
+            <el-form-item prop="doctorName" label-width="0">
+              <el-input v-model="recordForm.doctorName" :disabled="viewOnly || dialogTitle === '填写病历'" />
+            </el-form-item>
           </el-descriptions-item>
 
           <el-descriptions-item label="挂号信息">
@@ -820,81 +828,82 @@ const rules = {
 const saveRecord = async () => {
   if (!recordFormRef.value) return;
 
+  // 校验失败时 Element Plus 会拒绝 Promise，且不会执行后续请求。
+  const valid = await recordFormRef.value.validate().catch(() => false);
+  if (!valid) {
+    ElMessage.warning("请填写完整病历信息并确保格式正确");
+    return;
+  }
+
   try {
-    await recordFormRef.value.validate(async (valid) => {
-      if (valid) {
-        // 确保patientName是字符串类型
-        if (typeof recordForm.patientName !== "string") {
-          recordForm.patientName = String(recordForm.patientName);
-        }
+    // 确保patientName是字符串类型
+    if (typeof recordForm.patientName !== "string") {
+      recordForm.patientName = String(recordForm.patientName);
+    }
 
-        // 确保doctorName是字符串类型
-        if (typeof recordForm.doctorName !== "string") {
-          recordForm.doctorName = String(recordForm.doctorName);
-        }
+    // 确保doctorName是字符串类型
+    if (typeof recordForm.doctorName !== "string") {
+      recordForm.doctorName = String(recordForm.doctorName);
+    }
 
-        // 获取当前时间戳，用于发送到后端
-        const currentTimestamp = Date.now();
+    // 获取当前时间戳，用于发送到后端
+    const currentTimestamp = Date.now();
 
-        if (dialogTitle.value === "填写病历") {
-          if (!recordForm.appointmentId) {
-            ElMessage.warning("请先选择要关联的就诊预约");
-            return;
-          }
-          // 归属与机构快照由后端从预约读取，这里只提交预约 ID 与临床内容
-          normalizeDiagnosisDraft();
-          const response = await createMedicalRecord(
-            recordForm.appointmentId,
-            recordForm.registrationInfo,
-            recordForm.pastMedicalHistory,
-            recordForm.currentMedicalHistory,
-            recordForm.diagnoses
-          );
-          console.log("创建病历响应:", response); // 查看响应结构
-
-          if (response && response.code === 200) {
-            ElMessage.success("病历填写成功");
-            dialogVisible.value = false;
-            getMedicalRecord();
-            resetRecordForm();
-          } else {
-            ElMessage.error((response && response.msg) || "病历填写失败");
-          }
-        } else {
-          // 更新现有病历，使用当前时间戳
-          recordForm.createdAt = currentTimestamp;
-          normalizeDiagnosisDraft();
-          const response = await updateMedicalRecord(
-            recordForm.recordId,
-            recordForm.hospitalName,
-            recordForm.department,
-            recordForm.registrationInfo,
-            recordForm.pastMedicalHistory,
-            recordForm.currentMedicalHistory,
-            currentTimestamp, // 发送时间戳到后端
-            recordForm.diagnoses
-          );
-          console.log("更新病历响应:", response); // 查看响应结构
-
-          if (response && response.code === 200) {
-            ElMessage.success("病历详情保存成功");
-            dialogVisible.value = false;
-            getMedicalRecord();
-            resetRecordForm();
-          } else {
-            ElMessage.error("病历详情保存失败");
-          }
-        }
-
-        // 对话框关闭时清除定时器
-        if (timeInterval) {
-          clearInterval(timeInterval);
-          timeInterval = null;
-        }
-      } else {
-        ElMessage.warning("请填写完整病历信息并确保格式正确");
+    if (dialogTitle.value === "填写病历") {
+      if (!recordForm.appointmentId) {
+        ElMessage.warning("请先选择要关联的就诊预约");
+        return;
       }
-    });
+      // 归属与机构快照由后端从预约读取，这里只提交预约 ID 与临床内容
+      normalizeDiagnosisDraft();
+      const response = await createMedicalRecord(
+        recordForm.appointmentId,
+        recordForm.registrationInfo,
+        recordForm.pastMedicalHistory,
+        recordForm.currentMedicalHistory,
+        recordForm.diagnoses
+      );
+      console.log("创建病历响应:", response); // 查看响应结构
+
+      if (response && response.code === 200) {
+        ElMessage.success("病历填写成功");
+        dialogVisible.value = false;
+        getMedicalRecord();
+        resetRecordForm();
+      } else {
+        ElMessage.error((response && response.msg) || "病历填写失败");
+      }
+    } else {
+      // 更新现有病历，使用当前时间戳
+      recordForm.createdAt = currentTimestamp;
+      normalizeDiagnosisDraft();
+      const response = await updateMedicalRecord(
+        recordForm.recordId,
+        recordForm.hospitalName,
+        recordForm.department,
+        recordForm.registrationInfo,
+        recordForm.pastMedicalHistory,
+        recordForm.currentMedicalHistory,
+        currentTimestamp, // 发送时间戳到后端
+        recordForm.diagnoses
+      );
+      console.log("更新病历响应:", response); // 查看响应结构
+
+      if (response && response.code === 200) {
+        ElMessage.success("病历详情保存成功");
+        dialogVisible.value = false;
+        getMedicalRecord();
+        resetRecordForm();
+      } else {
+        ElMessage.error("病历详情保存失败");
+      }
+    }
+
+    // 对话框关闭时清除定时器
+    if (timeInterval) {
+      clearInterval(timeInterval);
+      timeInterval = null;
+    }
   } catch (error) {
     ElMessage.error("填写病历失败");
   }
