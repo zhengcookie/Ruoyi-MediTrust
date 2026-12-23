@@ -24,11 +24,11 @@
 </template>
 
 <script setup lang="ts">
-// import { ref } from 'vue';
 import router from "@/router";
+import { logout as requestLogout } from "@/api/login";
+import { removeToken } from "@/utils/auth";
 import { User, Setting, SwitchButton } from "@element-plus/icons-vue";
 
-const route = router.currentRoute.value;
 const username = localStorage.getItem("name") || "";
 const savedPreview = localStorage.getItem("avatarPreview") || "";
 
@@ -37,7 +37,14 @@ const emit = defineEmits(["settings"]);
 const handleCommand = (command: string) => {
   switch (command) {
     case "profile":
-      router.push("/doctor/info");
+      // 仅决定账号菜单的展示去向，不改变路由守卫或身份判定。
+      if (router.currentRoute.value.path.startsWith("/patient/")) {
+        router.push("/patient/personalInformation");
+      } else if (router.currentRoute.value.path.startsWith("/admin/")) {
+        router.push("/admin/index");
+      } else {
+        router.push("/doctor/info");
+      }
       break;
     case "settings":
       emit("settings");
@@ -48,14 +55,25 @@ const handleCommand = (command: string) => {
   }
 };
 
-const logout = () => {
-  localStorage.removeItem("accountAddress");
-  localStorage.removeItem("name");
-
-  // localStorage.removeItem("avatarPreview");
-  localStorage.removeItem("userId");
-
-  router.push("/login");
+let logoutPending = false;
+const logout = async () => {
+  if (logoutPending) return;
+  logoutPending = true;
+  try {
+    try {
+      // 沿用现有退出请求，避免服务端会话仍然有效。
+      await requestLogout();
+    } catch {
+      console.warn("退出登录请求失败，已清理本地会话");
+    }
+  } finally {
+    removeToken();
+    ["accountAddress", "name", "userId", "medicalRole", "sysUserId", "userType", "avatarPreview", "avatar"].forEach((key) =>
+      localStorage.removeItem(key)
+    );
+    logoutPending = false;
+    await router.replace("/login");
+  }
 };
 
 defineExpose({
