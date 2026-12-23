@@ -142,7 +142,9 @@
 - Maven 3.x（仓库未附带 wrapper）
 - Node.js `^20.19.0 || >=22.12.0`（Vite 8 的要求）
 - MySQL 8.0、Redis（默认 `127.0.0.1:6379`）
-- FISCO-BCOS 2.x 节点，默认 `127.0.0.1:20200`、群组 `1`（一键启动预检对节点不可达只告警，后端仍可启动，但真实上链存证不可用）
+- FISCO-BCOS 2.x 节点，默认 `127.0.0.1:20200`、群组 `1`（开发链；一键启动预检对节点不可达只告警，后端仍可启动，但真实上链存证不可用）
+  - 根目录 `local.env.bat` 只服务开发/本地联调：固定连 20200，并设置 `FISCO_CERT_PATH` 指向与 20200 匹配的 SDK 证书（`ca.crt`/`sdk.crt`/`sdk.key`，本地放置、勿提交）以及部署在 20200 的 `FISCO_EVIDENCE_ADDRESS`。`ruoyi-admin/src/main/resources/conf` 默认证书已换成当前 20200 开发链 SDK 证书；换链/重建节点后必须同步换证书，否则会报 PKIX `Path does not chain with any of the trust anchors` / `certificate verify failed`。
+  - 20210 演示链只给 `deploy/online-demo` 用，不写进根目录 `local.env.bat`；演示用自己的 env（参考 `deploy/online-demo/env/online-demo.env.example`）并覆盖 `FISCO_NODES`/`FISCO_CERT_PATH`/`FISCO_EVIDENCE_ADDRESS`。
 
 ### 1. 克隆与配置
 
