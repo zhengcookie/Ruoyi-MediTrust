@@ -75,9 +75,9 @@ describe("病历表单必填校验", () => {
     vi.stubGlobal(
       "ResizeObserver",
       class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
       }
     );
     for (const fn of Object.values(api)) fn.mockReset();

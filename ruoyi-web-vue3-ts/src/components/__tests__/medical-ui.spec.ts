@@ -59,7 +59,14 @@ describe("MediTrust shared workspace navigation", () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.removeAttribute("style");
-    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      }
+    );
     vi.clearAllMocks();
   });
   afterEach(() => {
@@ -140,7 +147,7 @@ describe("doctor overview", () => {
   it("shows availability and error states without charting failed responses", async () => {
     api.getUserStatistics.mockRejectedValueOnce(new Error("offline"));
     api.getBlockchainInfo.mockResolvedValueOnce(undefined);
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { app, host } = await mountComponent(DoctorOverview);
     try {
       expect(host.querySelectorAll('[role="alert"]')).toHaveLength(2);
