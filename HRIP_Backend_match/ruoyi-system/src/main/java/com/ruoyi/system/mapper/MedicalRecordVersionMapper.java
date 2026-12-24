@@ -20,4 +20,9 @@ public interface MedicalRecordVersionMapper {
     int updateCanonicalVersion(@Param("recordId") Long recordId,
                                @Param("versionNo") Integer versionNo,
                                @Param("canonicalVersion") Integer canonicalVersion);
+
+    /** #122：固化（或回填）该版本签署时的医生签名公钥快照。 */
+    int updateSignerPubKey(@Param("recordId") Long recordId,
+                           @Param("versionNo") Integer versionNo,
+                           @Param("signerPubKey") String signerPubKey);
 }

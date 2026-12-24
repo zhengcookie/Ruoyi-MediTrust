@@ -13,6 +13,7 @@ run_sql() {
         --default-character-set=utf8mb4 meditrust < "$f" 2>&1 | grep -v '^mysql: \[Warning\]'
 }
 run_sql "${SEED}/upgrade_t13_contract_registry.sql"
+run_sql "${SEED}/upgrade_t14_record_pubkey_snapshot.sql"
 run_sql "${SEED}/upgrade_t99_schema_drift.sql"
 run_sql "${SEED}/upgrade_t98_demo_accounts.sql"
 echo "=== 复查 ==="

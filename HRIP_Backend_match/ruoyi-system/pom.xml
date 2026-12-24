@@ -66,6 +66,13 @@
             <artifactId>byte-buddy-agent</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- 测试：用内存 H2（MySQL 模式）真实执行 T04 历史回填 SQL -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.3.232</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
 </project>

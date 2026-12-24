@@ -30,6 +30,8 @@ public class MedicalRecordVersion implements Serializable {
     private String snapshot;
     private String contentHash;
     private String doctorSignature;
+    /** #122：签署时固化的医生签名公钥快照；历史无法可靠确定的版本保持 null（未固化，绝不回退到最新档案公钥）。 */
+    private String signerPubKey;
     /** 规范化哈希/快照算法版本：null/1=v1（旧），2=v2。 */
     private Integer canonicalVersion;
     /** #85：该版本快照的模板版本（v2 固定 outpatient-v1；旧 v1 版本为 null）。 */

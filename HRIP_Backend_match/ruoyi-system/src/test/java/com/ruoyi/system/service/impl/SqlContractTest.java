@@ -196,6 +196,47 @@ class SqlContractTest {
         assertTrue(applySeeds.contains("upgrade_t13_contract_registry.sql"), "apply-new-seeds.sh 必须登记 t13");
     }
 
+    @Test
+    @DisplayName("#122: t14 版本签署公钥快照列幂等增量升级、只增可空列、附幂等回滚并登记在升级链")
+    void upgradeT14RecordPubkeySnapshotIsIdempotentAndRegistered() throws Exception {
+        String t14 = sql("upgrade_t14_record_pubkey_snapshot.sql");
+        String upper = t14.toUpperCase();
+        assertTrue(t14.contains("SET NAMES utf8mb4"));
+        assertTrue(t14.contains("information_schema.COLUMNS"), "缺列守卫");
+        assertTrue(t14.contains("TABLE_NAME = 'medical_record_version'") && t14.contains("COLUMN_NAME = 'signer_pub_key'"));
+        assertTrue(t14.contains("ADD COLUMN `signer_pub_key` TEXT NULL"), "只新增可空列，历史版本保持 NULL 未固化");
+        assertTrue(t14.contains("'DO 0'"), "列已存在时退化为 DO 0，可重复执行");
+        assertTrue(t14.contains("PREPARE stmt FROM @ddl") && t14.contains("EXECUTE stmt") && t14.contains("DEALLOCATE PREPARE stmt"));
+        assertFalse(upper.contains("DROP ") || upper.contains("TRUNCATE") || upper.contains("DELETE ") || upper.contains("UPDATE "),
+                "升级脚本不得删改历史版本/签名/存证数据");
+        assertFalse(upper.contains("medical_user_profile"), "升级脚本不得读取医生档案最新公钥");
+
+        String rb = sql("rollback_t14_record_pubkey_snapshot.sql");
+        assertTrue(rb.contains("information_schema.COLUMNS") && rb.contains("'DO 0'"));
+        assertTrue(rb.contains("DROP COLUMN `signer_pub_key`"));
+        assertFalse(rb.toUpperCase().contains("DROP COLUMN `CONTENT_HASH`") || rb.toUpperCase().contains("DROP COLUMN `DOCTOR_SIGNATURE`"),
+                "回滚只撤增量列，绝不碰历史原列");
+
+        String backfill = sql("backfill_t14_record_pubkey_snapshot.sql");
+        assertTrue(backfill.contains("medical_record_evidence"), "回填只从本版本存证取公钥");
+        assertTrue(backfill.contains("status = 'EVIDENCED'"), "只认已确认存证");
+        assertTrue(backfill.contains("demo-local-seed-not-onchain") && backfill.contains("demo-local-seed"), "演示占位回执不算已确认存证");
+        assertTrue(backfill.contains("backfilled_this_run") && backfill.contains("fixed_versions") && backfill.contains("unfixed_versions"),
+                "回填后必须输出可确定/未确定统计");
+        assertFalse(backfill.toUpperCase().contains("MEDICAL_USER_PROFILE"), "回填绝不拿医生档案最新公钥冒充");
+        assertFalse(backfill.toUpperCase().contains("UPDATE MEDICAL_RECORD_EVIDENCE") || backfill.toUpperCase().contains("UPDATE MEDICAL_USER_PROFILE"),
+                "回填只写版本快照列，不改存证或医生档案");
+
+        java.nio.file.Path root = findRepoRoot();
+        String initDb = java.nio.file.Files.readString(root.resolve("packaging/desktop/scripts/init-db.sh"));
+        String applySeeds = java.nio.file.Files.readString(root.resolve("packaging/desktop/apply-new-seeds.sh"));
+        assertTrue(initDb.contains("upgrade_t14_record_pubkey_snapshot.sql"), "init-db.sh 必须登记 t14");
+        assertTrue(applySeeds.contains("upgrade_t14_record_pubkey_snapshot.sql"), "apply-new-seeds.sh 必须登记 t14");
+        String runbook = java.nio.file.Files.readString(root.resolve("deploy/local-demo/RUNBOOK.md"));
+        assertTrue(runbook.contains("upgrade_t14_record_pubkey_snapshot.sql") && runbook.contains("backfill_t14_record_pubkey_snapshot.sql"),
+                "RUNBOOK 必须说明 t14 升级与回填脚本");
+    }
+
     private static java.nio.file.Path findRepoRoot() {
         java.nio.file.Path dir = java.nio.file.Paths.get(System.getProperty("user.dir")).toAbsolutePath();
         for (int i = 0; i < 6 && dir != null; i++, dir = dir.getParent()) {

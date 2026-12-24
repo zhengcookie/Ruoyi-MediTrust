@@ -165,6 +165,7 @@ class T02ContractRegistryTest {
         version.setCanonicalVersion(MedicalRecordVersion.CANONICAL_V1);
         version.setContentHash(hash);
         version.setDoctorSignature("sig");
+        version.setSignerPubKey("pubkey");
         lenient().when(versionMapper.selectByRecordAndVersion(100L, 1)).thenReturn(version);
         record.setStatus(MedicalRecord.STATUS_SIGNED);
     }
@@ -223,6 +224,7 @@ class T02ContractRegistryTest {
         nv.setVersionNo(1);
         nv.setCanonicalVersion(MedicalRecordVersion.CANONICAL_V1);
         nv.setDoctorSignature("sig");
+        nv.setSignerPubKey("pubkey");
         when(versionMapper.selectByRecordAndVersion(eq(101L), eq(1))).thenAnswer(inv -> {
             if (nv.getContentHash() == null) nv.setContentHash(evidenceService.computeRecordHash(newRec));
             return nv;

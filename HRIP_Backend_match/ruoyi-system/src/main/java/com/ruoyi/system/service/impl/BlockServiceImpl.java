@@ -2054,6 +2054,9 @@ public class BlockServiceImpl implements IBlockService {
             json.put("changeType", row.getChangeType());
             json.put("contentHash", row.getContentHash());
             json.put("doctorSignature", row.getDoctorSignature());
+            // #122：医生端版本数据带出该版本签署时固化的公钥快照，供展示核对；未固化时为 null/false。
+            json.put("signerPubKey", row.getSignerPubKey());
+            json.put("signerPubKeyFixed", row.getSignerPubKey() != null && !row.getSignerPubKey().trim().isEmpty());
             json.put("canonicalVersion", row.getCanonicalVersion() == null
                     ? MedicalRecordVersion.CANONICAL_V1 : row.getCanonicalVersion());
             json.put("templateVersion", row.getTemplateVersion());
