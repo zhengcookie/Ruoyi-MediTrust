@@ -16,6 +16,8 @@ import java.lang.reflect.Field;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -90,6 +92,52 @@ class FiscoEvidenceTimestampTest {
         assertEquals("EVIDENCED", out.getStatus());
         assertEquals("0x1111111111111111111111111111111111111111111111111111111111111111", out.getTxHash());
         verify(client, never()).getBlockByNumber(any(), any(boolean.class));
+    }
+
+    @Test
+    @DisplayName("回执 status 为 null 时网关拒绝把交易当成存证成功")
+    void nullReceiptStatusIsRejected() {
+        TransactionReceipt receipt = receipt("0x64");
+        receipt.setStatus(null);
+
+        IllegalStateException error = assertThrows(IllegalStateException.class, () -> store(receipt));
+        assertTrue(error.getMessage().contains("receipt status"));
+        verify(client, never()).getBlockByNumber(any(), any(boolean.class));
+    }
+
+    @Test
+    @DisplayName("回执 status 为空白时网关拒绝把交易当成存证成功")
+    void blankReceiptStatusIsRejected() {
+        TransactionReceipt receipt = receipt("0x64");
+        receipt.setStatus("  ");
+
+        IllegalStateException error = assertThrows(IllegalStateException.class, () -> store(receipt));
+        assertTrue(error.getMessage().contains("receipt status"));
+        verify(client, never()).getBlockByNumber(any(), any(boolean.class));
+    }
+
+    @Test
+    @DisplayName("回执 status 非 0 是交易回滚，不返回成功回执也不查区块时间")
+    void nonZeroReceiptStatusIsRejected() {
+        TransactionReceipt receipt = receipt("0x64");
+        receipt.setStatus("0x1");
+
+        IllegalStateException error = assertThrows(IllegalStateException.class, () -> store(receipt));
+        assertTrue(error.getMessage().contains("status=0x1"));
+        verify(client, never()).getBlockByNumber(any(), any(boolean.class));
+    }
+
+    @Test
+    @DisplayName("回执 status 为 0 时成功状态统一归一化为 EVIDENCED")
+    void numericZeroStatusIsNormalized() throws Exception {
+        TransactionReceipt receipt = receipt("0x64");
+        receipt.setStatus("0");
+        when(client.getBlockByNumber(any(), any(Boolean.class))).thenReturn(null);
+
+        EvidenceOnChainReceipt out = store(receipt);
+
+        assertEquals("EVIDENCED", out.getStatus());
+        assertEquals("0x64", out.getBlockNumber());
     }
 
     @Test

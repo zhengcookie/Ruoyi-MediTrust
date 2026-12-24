@@ -283,27 +283,61 @@ public class MedicalRecordEvidenceService {
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
             out.put("code", CODE_BAD_REQUEST);
             out.put("msg", "该版本已存在内容不同的存证（版本号已占用），拒绝重复上链");
+            out.put("failCode", "VERSION_HASH_CONFLICT");
+            out.put("retryable", false);
             return out;
         }
 
+        // #124：写前自检只信任本次版本行签署时固化的三要素。旧存证行可能来自上一次尝试，
+        // 绝不能拿它的签名/公钥替本次空签名或空快照「补位」后发上链。
         String signature = version != null ? version.getDoctorSignature() : null;
-        if (isEmpty(signature) && existing != null) {
-            signature = existing.getDoctorSignature();
-        }
         if (isEmpty(signature)) {
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
-            out.put("code", CODE_BAD_REQUEST);
-            out.put("msg", "缺少医生签名，请先签署");
+            rejectLocal(out, "缺少医生签名，请先签署", "LOCAL_SIGNATURE_MISSING");
             return out;
         }
         // #122：存证只读取该版本签署时固化的公钥快照，绝不回退到医生档案里的最新公钥（换钥后那会冒充旧签名）。
         String signerPubKey = version != null ? version.getSignerPubKey() : null;
         if (isEmpty(signerPubKey)) {
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
-            out.put("code", CODE_BAD_REQUEST);
-            out.put("msg", "该版本未固化签署公钥快照，无法存证（历史版本请先回填签名公钥快照）");
+            rejectLocal(out, "该版本未固化签署公钥快照，无法存证（历史版本请先回填签名公钥快照）", "LOCAL_PUBLIC_KEY_MISSING");
             return out;
         }
+
+        // 先核对固化快照/哈希/live 病历/签名四者一致，任何一项不过都不接触网关。
+        String frozenHash = version.getContentHash();
+        if (isEmpty(frozenHash)) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
+            rejectLocal(out, "该版本未固化内容哈希，无法自检", "LOCAL_HASH_MISSING");
+            return out;
+        }
+        if (isEmpty(version.getSnapshot())) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
+            rejectLocal(out, "该版本未固化内容快照，无法自检（历史版本请先回填签署快照）", "LOCAL_SNAPSHOT_MISSING");
+            return out;
+        }
+        int canonicalVersion = version.getCanonicalVersion() == null ? 1 : version.getCanonicalVersion().intValue();
+        String snapshotHash;
+        String liveHash;
+        try {
+            snapshotHash = MedicalRecordHasher.hashSnapshot(version.getSnapshot(), canonicalVersion);
+            liveHash = MedicalRecordHasher.hash(record, canonicalVersion);
+        } catch (Exception e) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
+            rejectLocal(out, "该版本内容快照无法自检：" + safeMsg(e), "LOCAL_HASH_MISMATCH");
+            return out;
+        }
+        if (!frozenHash.equals(snapshotHash) || !frozenHash.equals(liveHash)) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
+            rejectLocal(out, "本地内容自检失败：病历正文或固化快照与签署哈希不一致，请重新签署", "LOCAL_HASH_MISMATCH");
+            return out;
+        }
+        if (!signatureService.verify(frozenHash, signature, signerPubKey)) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
+            rejectLocal(out, "本地签名自检失败：签名与固化公钥/内容哈希不匹配，请重新签署", "LOCAL_SIGNATURE_INVALID");
+            return out;
+        }
+        hash = frozenHash;
 
         // 本地已有同一版本的真实链上存证：直接幂等返回，不再问链
         if (existing != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(existing.getStatus())
@@ -319,57 +353,68 @@ public class MedicalRecordEvidenceService {
 
         // 本地没有但链上有（例如本地库被回滚/重建）：以链为准，补写本地记录，不重复上链
         String existingAnchor = ContractRegistryService.anchorAddressOf(existing);
+        // 只对「恢复查询」做降级；一致性判断、冲突落库和补登本身抛出的异常不能被吞掉后继续发交易。
+        EvidenceOnChainReceipt onChain = null;
         try {
             // 恢复路径：只有这里需要找回原始交易回执，所以用 queryEvidenceWithTx（验真走 queryEvidence，不扫区块）
             // 已有锚定地址的证据只向自身锚定合约找回；无锚定的历史行回退默认地址。
-            EvidenceOnChainReceipt onChain = existingAnchor != null
+            onChain = existingAnchor != null
                     ? gateway.queryEvidenceWithTxAt(ContractRegistryService.groupIdOf(existing, defaultGroupId()),
                             existingAnchor, recordId, versionNo, hash)
                     : gateway.queryEvidenceWithTx(recordId, versionNo, hash);
-            if (onChain != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(onChain.getStatus())
-                    && (isEmpty(onChain.getTxHash()) || isEmpty(onChain.getBlockNumber()))) {
-                // 链上确有这笔存证，但没能在回扫窗口内定位原始交易：不能退而写一条没有 txHash 的 EVIDENCED，
-                // 也不能用 storeEvidence 的幂等交易回执冒充原始存证回执；明确失败，留给运维调大回扫窗口后重试。
-                auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
-                out.put("code", CODE_BAD_REQUEST);
-                out.put("msg", "链上已存在该版本存证，但未能在回扫窗口内找回原始交易回执，未写入本地回执（可调大 fisco.tx-recovery.max-blocks 后重试）");
-                return out;
-            }
-            if (onChain != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(onChain.getStatus())) {
-                // #122：补登只接受「与本地版本快照自洽」的链上回执：
-                // 链上签名非空且等于版本签名、用该版本固化的公钥验签通过、链上公钥等于固化公钥、链上哈希等于本地哈希。
-                // 任何一项不一致都是冲突（本地版本与链上不是同一份签署），绝不能拿链上值覆盖本地快照。
-                String versionSignature = version.getDoctorSignature();
-                String chainSignature = onChain.getDoctorSignature();
-                String chainPubKey = onChain.getSignerPubKey();
-                boolean chainConsistent = !isEmpty(onChain.getContentHash()) && hash.equals(onChain.getContentHash())
-                        && !isEmpty(versionSignature) && versionSignature.equals(chainSignature)
-                        && !isEmpty(chainPubKey) && chainPubKey.equals(signerPubKey)
-                        && signatureService.verify(hash, chainSignature, signerPubKey);
-                if (!chainConsistent) {
-                    auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
-                    out.put("code", CODE_BAD_REQUEST);
-                    out.put("msg", "链上存证与本地版本快照冲突（哈希、签名或公钥不一致），拒绝补登本地回执");
-                    return out;
-                }
-                MedicalRecordEvidence ev = existing != null ? existing : new MedicalRecordEvidence();
-                // 冲突校验已通过：链上签名、公钥与版本快照逐字一致，回执按版本快照的签名与公钥补登。
-                fillFromReceipt(ev, recordId, versionNo, hash, versionSignature, signerPubKey, onChain, actor.getInfoId());
-                applyAnchorAfterFill(ev, existingAnchor, existing != null ? existing.getAnchorContractId() : null, existing, onChain);
-                persistEvidence(ev, existing == null);
-                recordAnchorTrail(ev, "RECOVERY");
-                versionMapper.updateContentHashAndSignature(recordId, versionNo, hash, chainSignature);
-                medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_EVIDENCED, versionNo, hash,
-                        String.valueOf(actor.getInfoId()));
-                auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, true);
-                out.put("code", CODE_OK);
-                out.put("msg", "链上已存在该版本存证（幂等返回）");
-                fillEvidenceOut(out, ev, MedicalRecord.STATUS_EVIDENCED);
-                out.put("idempotent", true);
-                return out;
-            }
         } catch (Exception ignored) {
-            // 查询失败不影响提交：真正的判据是 storeEvidence 的回执
+            // 查询失败不影响提交：真正的判据是 storeEvidence 的回执 + 写后目标合约回读
+        }
+        if (onChain != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(onChain.getStatus())
+                && (isEmpty(onChain.getTxHash()) || isEmpty(onChain.getBlockNumber()))) {
+            // 链上确有这笔存证，但没能在回扫窗口内定位原始交易：不能退而写一条没有 txHash 的 EVIDENCED，
+            // 也不能用 storeEvidence 的幂等交易回执冒充原始存证回执；明确失败，留给运维调大回扫窗口后重试。
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
+            out.put("code", CODE_BAD_REQUEST);
+            out.put("msg", "链上已存在该版本存证，但未能在回扫窗口内找回原始交易回执，未写入本地回执（可调大 fisco.tx-recovery.max-blocks 后重试）");
+            out.put("failCode", "MISSING_RECEIPT_ONLY");
+            out.put("retryable", false);
+            return out;
+        }
+        if (onChain != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(onChain.getStatus())) {
+            // #122：补登只接受「与本地版本快照自洽」的链上回执：
+            // 链上签名非空且等于版本签名、用该版本固化的公钥验签通过、链上公钥等于固化公钥、链上哈希等于本地哈希。
+            // 任何一项不一致都是冲突（本地版本与链上不是同一份签署），绝不能拿链上值覆盖本地快照。
+            String versionSignature = version.getDoctorSignature();
+            String chainSignature = onChain.getDoctorSignature();
+            boolean chainConsistent = chainRecordMatchesLocal(onChain, hash, versionSignature, signerPubKey);
+            if (!chainConsistent) {
+                auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
+                String message = "链上存证与本地版本快照冲突（哈希、签名或公钥不一致），拒绝补登本地回执";
+                if (existing != null) {
+                    existing.setStatus(MedicalRecordEvidence.STATUS_FAILED);
+                    existing.setFailCode("CHAIN_STATE_CONFLICT");
+                    existing.setFailReason(message);
+                    existing.clearReceipt();
+                    existing.setOperatorId(actor.getInfoId());
+                    persistEvidence(existing, false);
+                }
+                out.put("code", CODE_BAD_REQUEST);
+                out.put("msg", message);
+                out.put("failCode", "CHAIN_STATE_CONFLICT");
+                out.put("retryable", false);
+                return out;
+            }
+            MedicalRecordEvidence ev = existing != null ? existing : new MedicalRecordEvidence();
+            // 冲突校验已通过：链上签名、公钥与版本快照逐字一致，回执按版本快照的签名与公钥补登。
+            fillFromReceipt(ev, recordId, versionNo, hash, versionSignature, signerPubKey, onChain, actor.getInfoId());
+            applyAnchorAfterFill(ev, existingAnchor, existing != null ? existing.getAnchorContractId() : null, existing, onChain);
+            persistEvidence(ev, existing == null);
+            recordAnchorTrail(ev, "RECOVERY");
+            versionMapper.updateContentHashAndSignature(recordId, versionNo, hash, chainSignature);
+            medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_EVIDENCED, versionNo, hash,
+                    String.valueOf(actor.getInfoId()));
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, true);
+            out.put("code", CODE_OK);
+            out.put("msg", "链上已存在该版本存证（幂等返回）");
+            fillEvidenceOut(out, ev, MedicalRecord.STATUS_EVIDENCED);
+            out.put("idempotent", true);
+            return out;
         }
 
         try {
@@ -392,15 +437,41 @@ public class MedicalRecordEvidenceService {
                 receipt = gateway.storeEvidence(cmd);
             }
 
+            // #124：交易回执只是写了什么的自述。先严格验回执状态，再按本次真实目标合约回读链上三要素；
+            // 回读不一致时绝不能用链上被篡改的值覆盖本地原签名/原公钥，也不能置 EVIDENCED。
+            requireSuccessfulReceipt(receipt);
+            boolean registryBacked = target != null && target.isRegistryBacked();
+            String targetAddress = registryBacked ? target.getAddress()
+                    : (!isEmpty(receipt.getContractAddress()) ? receipt.getContractAddress().trim()
+                    : ContractRegistryService.anchorAddressOf(existing));
+            if (isEmpty(targetAddress)) {
+                throw new EvidenceWriteFailure("MISSING_TARGET_ADDRESS", "链上未返回写入的目标合约地址，无法回读核对", false);
+            }
+            if (registryBacked && !isEmpty(receipt.getContractAddress())
+                    && !targetAddress.equalsIgnoreCase(receipt.getContractAddress().trim())) {
+                throw new EvidenceWriteFailure("CHAIN_STATE_CONFLICT", "存证冲突：返回的合约地址不是本次写入的目标合约", false);
+            }
+            Integer targetGroup = registryBacked ? target.getGroupId() : defaultGroupId();
+            EvidenceOnChainReceipt readback = gateway.queryEvidenceAt(targetGroup, targetAddress,
+                    recordId, versionNo, frozenHash);
+            boolean readbackConsistent = readback != null
+                    && MedicalRecordEvidence.STATUS_EVIDENCED.equals(readback.getStatus())
+                    && chainRecordMatchesLocal(readback, frozenHash, signature, signerPubKey);
+            if (!readbackConsistent) {
+                throw new EvidenceWriteFailure("CHAIN_STATE_CONFLICT",
+                        "链上回读与本地版本快照冲突（哈希、签名或公钥不一致），存证未生效", false);
+            }
+
             fillFromReceipt(ev, recordId, versionNo, hash, signature, signerPubKey, receipt, actor.getInfoId());
-            if (target != null && target.isRegistryBacked()) {
+            ev.setContractAddress(targetAddress);
+            ev.setFailCode(null);
+            if (registryBacked) {
                 ev.setAnchorContractId(target.getId());
-                ev.setAnchorContractAddress(!isEmpty(receipt.getContractAddress()) ? receipt.getContractAddress() : target.getAddress());
+                ev.setAnchorContractAddress(targetAddress);
                 ev.setGroupId(target.getGroupId());
             } else {
                 ev.setAnchorContractId(null);
-                ev.setAnchorContractAddress(!isEmpty(receipt.getContractAddress())
-                        ? receipt.getContractAddress() : ContractRegistryService.anchorAddressOf(existing));
+                ev.setAnchorContractAddress(targetAddress);
                 ev.setGroupId(defaultGroupId());
             }
             persistEvidence(ev, existing == null);
@@ -415,6 +486,8 @@ public class MedicalRecordEvidenceService {
             out.put("idempotent", false);
             return out;
         } catch (Exception e) {
+            EvidenceWriteFailure failure = e instanceof EvidenceWriteFailure
+                    ? (EvidenceWriteFailure) e : classifyEvidenceWriteFailure(e);
             MedicalRecordEvidence ev = existing != null ? existing : new MedicalRecordEvidence();
             ev.setRecordId(recordId);
             ev.setVersionNo(versionNo);
@@ -422,15 +495,18 @@ public class MedicalRecordEvidenceService {
             ev.setDoctorSignature(signature);
             ev.setSignerPubKey(signerPubKey);
             ev.setStatus(MedicalRecordEvidence.STATUS_FAILED);
-            ev.setFailReason(safeMsg(e));
+            ev.setFailCode(failure.failCode);
+            ev.setFailReason(failure.detail == null ? safeMsg(e) : failure.getMessage());
             // 失败不能保留上一次的回执：否则页面会继续展示旧 tx 或 seed marker 作为当前存证
             ev.clearReceipt();
             ev.setOperatorId(actor.getInfoId());
             persistEvidence(ev, existing == null);
             auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), "EVIDENCE", resource, false);
             out.put("code", CODE_BAD_REQUEST);
-            out.put("msg", "存证失败，可重试：" + safeMsg(e));
+            out.put("msg", (failure.retryable ? "存证失败，可重试：" : "存证失败：") + failure.getMessage());
             out.put("status", MedicalRecordEvidence.STATUS_FAILED);
+            out.put("failCode", failure.failCode);
+            out.put("retryable", failure.retryable);
             return out;
         }
     }
@@ -550,9 +626,90 @@ public class MedicalRecordEvidenceService {
         ev.setBlockNumber(receipt.getBlockNumber());
         ev.setContractAddress(receipt.getContractAddress());
         ev.setEvidenceTime(receipt.getEvidenceTime());
-        ev.setStatus(isEmpty(receipt.getStatus()) ? MedicalRecordEvidence.STATUS_EVIDENCED : receipt.getStatus());
+        // 调用方已严格验过回执/回读；这里只登记归一化后的成功状态。
+        ev.setStatus(MedicalRecordEvidence.STATUS_EVIDENCED);
+        ev.setFailCode(null);
         ev.setFailReason(null);
         ev.setOperatorId(operatorId);
+    }
+
+    /** 写前自检拒绝：稳定失败码 + 明确不可重试，记录本身仍是未存证的签署态。 */
+    private void rejectLocal(JSONObject out, String message, String failCode) {
+        out.put("code", CODE_BAD_REQUEST);
+        out.put("msg", message);
+        out.put("failCode", failCode);
+        out.put("retryable", false);
+    }
+
+    /** 链上三要素必须逐字等于本地版本快照，并且能用本地固化公钥验通，绝不以链上外来值替换本地值。 */
+    private boolean chainRecordMatchesLocal(EvidenceOnChainReceipt onChain, String localHash,
+                                            String localSignature, String localSignerPubKey) {
+        return onChain != null
+                && !isEmpty(onChain.getContentHash()) && localHash.equals(onChain.getContentHash())
+                && !isEmpty(onChain.getDoctorSignature()) && localSignature.equals(onChain.getDoctorSignature())
+                && !isEmpty(onChain.getSignerPubKey()) && localSignerPubKey.equals(onChain.getSignerPubKey())
+                && signatureService.verify(localHash, localSignature, localSignerPubKey);
+    }
+
+    /** 回执 status 必须非空且明确成功；成功只认原始链 0/0x0 或网关归一化 EVIDENCED。 */
+    private void requireSuccessfulReceipt(EvidenceOnChainReceipt receipt) {
+        if (receipt == null) {
+            throw new EvidenceWriteFailure("RECEIPT_STATUS_MISSING", "链上未返回交易回执，无法确认存证结果", true);
+        }
+        String status = receipt.getStatus();
+        if (isEmpty(status)) {
+            throw new EvidenceWriteFailure("RECEIPT_STATUS_MISSING", "交易回执缺少状态字段，无法确认存证结果", true);
+        }
+        String normalized = status.trim();
+        boolean success = "EVIDENCED".equalsIgnoreCase(normalized) || "0x0".equalsIgnoreCase(normalized) || "0".equals(normalized);
+        if (!success) {
+            throw new EvidenceWriteFailure("RECEIPT_REVERT", "链上交易已回滚（receipt status=" + normalized + "），存证未生效", false);
+        }
+        String txHash = receipt.getTxHash();
+        if (isEmpty(txHash) || !txHash.trim().matches("^0x[0-9a-fA-F]{64}$")) {
+            throw new EvidenceWriteFailure("INVALID_TX_HASH", "交易回执缺少合法的交易哈希，无法确认原始存证交易", false);
+        }
+        if (isEmpty(receipt.getBlockNumber())) {
+            throw new EvidenceWriteFailure("RECEIPT_BLOCK_MISSING", "交易回执缺少区块高度，无法确认存证已落块", true);
+        }
+    }
+
+    /** 网关抛出的异常也映射为稳定失败码，避免把链回滚/合约拒绝误报成可重试。 */
+    private EvidenceWriteFailure classifyEvidenceWriteFailure(Exception e) {
+        String detail = safeMsg(e);
+        String msg = detail == null ? "" : detail.toLowerCase();
+        if (msg.contains("timeout") || msg.contains("timed out") || msg.contains("超时")) {
+            return new EvidenceWriteFailure("CHAIN_TIMEOUT", "链上请求超时，结果未知，请先核对链上状态后重试", true, detail);
+        }
+        if (msg.contains("chain tx failed") || msg.contains("revert") || msg.contains("回滚")) {
+            return new EvidenceWriteFailure("RECEIPT_REVERT", "链上交易已回滚，存证未生效", false, detail);
+        }
+        if (msg.contains("contract rejected") || msg.contains("contract_rejected") || msg.contains("合约拒绝")) {
+            return new EvidenceWriteFailure("CONTRACT_REJECTED", "存证合约拒绝了本次写入", false, detail);
+        }
+        if (msg.contains("empty transaction receipt") || msg.contains("receipt status") || msg.contains("empty receipt status")
+                || msg.contains("缺少状态") || msg.contains("空回执")) {
+            return new EvidenceWriteFailure("RECEIPT_STATUS_MISSING", "交易回执缺少状态字段，无法确认存证结果", true, detail);
+        }
+        return new EvidenceWriteFailure("CHAIN_WRITE_FAILED", "链上存证调用失败，结果未知，请先核对链上状态后重试", true, detail);
+    }
+
+    /** 业务失败：响应与失败证据行使用同一个稳定失败码和重试语义。 */
+    private static class EvidenceWriteFailure extends RuntimeException {
+        private final String failCode;
+        private final boolean retryable;
+        private final String detail;
+
+        EvidenceWriteFailure(String failCode, String message, boolean retryable) {
+            this(failCode, message, retryable, null);
+        }
+
+        EvidenceWriteFailure(String failCode, String message, boolean retryable, String detail) {
+            super(message);
+            this.failCode = failCode;
+            this.retryable = retryable;
+            this.detail = detail;
+        }
     }
 
     private void fillEvidenceOut(JSONObject out, MedicalRecordEvidence ev, String recordStatus) {

@@ -252,7 +252,11 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
         if (receipt == null) {
             throw new IllegalStateException("empty transaction receipt");
         }
-        if (receipt.getStatus() != null && !"0x0".equalsIgnoreCase(receipt.getStatus()) && !"0".equals(receipt.getStatus())) {
+        // #124：拿不到回执状态不能当成成功；只有明确 0x0/0 才是执行成功，成功后再归一化为 EVIDENCED。
+        if (receipt.getStatus() == null || receipt.getStatus().trim().isEmpty()) {
+            throw new IllegalStateException("empty receipt status: cannot confirm on-chain storeEvidence");
+        }
+        if (!isSuccessfulReceiptStatus(receipt.getStatus())) {
             String msg = receipt.getMessage();
             throw new IllegalStateException("chain tx failed status=" + receipt.getStatus() + (msg == null ? "" : (":" + msg)));
         }
@@ -423,7 +427,7 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
                         continue;
                     }
                     String status = receipt.getStatus();
-                    if (status != null && !"0x0".equalsIgnoreCase(status) && !"0".equals(status)) {
+                    if (!isSuccessfulReceiptStatus(status)) {
                         continue;
                     }
                     List<TransactionReceipt.Logs> logs = receipt.getLogs();
@@ -564,6 +568,14 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
             return;
         }
         fillTxFromEventWithClient(out, targetClient, addr, recordId, versionNo, contentHash);
+    }
+
+    private static boolean isSuccessfulReceiptStatus(String status) {
+        if (status == null) {
+            return false;
+        }
+        String normalized = status.trim();
+        return "0x0".equalsIgnoreCase(normalized) || "0".equals(normalized);
     }
 
     private String nvl(String s) {
