@@ -1,8 +1,11 @@
 package com.ruoyi.system.service;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.system.domain.MedicalRecord;
 import com.ruoyi.system.domain.MedicalRecordDiagnosis;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -134,5 +137,91 @@ public final class MedicalRecordHasher {
     /** 按指定 canonical 版本计算哈希（验真/版本行权威）。 */
     public static String hash(MedicalRecord record, int canonicalVersion) {
         return MedicalRecordCanonicalizer.sha256Hex(canonicalFieldsForVersion(record, canonicalVersion));
+    }
+
+    /**
+     * 从版本快照 JSON 重算内容哈希：只取当前 canonical 版本参与哈希的字段，
+     * 忽略 status 等流程元数据；versionNo 为 null 时按签署口径回退为 1。
+     */
+    public static String hashSnapshot(String snapshotJson, int canonicalVersion) {
+        if (snapshotJson == null || snapshotJson.trim().isEmpty()) {
+            throw new IllegalArgumentException("版本快照为空，无法重算哈希");
+        }
+        JSONObject obj = JSON.parseObject(snapshotJson);
+        return hashFields(obj, canonicalVersion);
+    }
+
+    /** 从快照字段 Map 重算内容哈希（键集合与值规范化规则同 {@link #canonicalFieldsForVersion}）。 */
+    public static String hashFields(Map<String, Object> snapshotFields, int canonicalVersion) {
+        if (snapshotFields == null) {
+            throw new IllegalArgumentException("版本快照字段为空，无法重算哈希");
+        }
+        return MedicalRecordCanonicalizer.sha256Hex(canonicalFieldsFromMap(snapshotFields, canonicalVersion));
+    }
+
+    private static Map<String, Object> canonicalFieldsFromMap(Map<String, Object> source, int canonicalVersion) {
+        // 直接复用 canonicalFieldsV1 的键集合，杜绝两份字段清单漂移
+        Map<String, Object> template = canonicalFieldsForVersion(new MedicalRecord(), canonicalVersion);
+        Map<String, Object> canonical = new LinkedHashMap<String, Object>();
+        for (String key : template.keySet()) {
+            Object value = source.get(key);
+            if ("versionNo".equals(key)) {
+                value = normalizeVersionNo(value);
+            } else if ("templateVersion".equals(key)) {
+                value = normalizeTemplateVersion(value == null ? null : String.valueOf(value));
+            } else if ("diagnoses".equals(key)) {
+                value = normalizeSnapshotDiagnoses(value);
+            }
+            canonical.put(key, value);
+        }
+        return canonical;
+    }
+
+    private static Object normalizeVersionNo(Object value) {
+        if (value == null) {
+            return 1;
+        }
+        if (value instanceof Number) {
+            long n = ((Number) value).longValue();
+            return n >= Integer.MIN_VALUE && n <= Integer.MAX_VALUE ? (Object) Integer.valueOf((int) n) : (Object) Long.valueOf(n);
+        }
+        String s = String.valueOf(value).trim();
+        if (s.isEmpty()) {
+            return 1;
+        }
+        try {
+            return Integer.valueOf(new BigDecimal(s).intValueExact());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("版本快照 versionNo 非法: " + value);
+        }
+    }
+
+    private static List<Map<String, Object>> normalizeSnapshotDiagnoses(Object raw) {
+        if (raw == null) {
+            return Collections.emptyList();
+        }
+        List<?> list;
+        if (raw instanceof List) {
+            list = (List<?>) raw;
+        } else {
+            list = JSON.parseArray(JSON.toJSONString(raw));
+        }
+        List<MedicalRecordDiagnosis> diagnoses = new ArrayList<MedicalRecordDiagnosis>(list.size());
+        for (Object item : list) {
+            if (item == null) {
+                throw new IllegalArgumentException("诊断项不能为 null");
+            }
+            Map<?, ?> m = item instanceof Map ? (Map<?, ?>) item : JSON.parseObject(JSON.toJSONString(item));
+            MedicalRecordDiagnosis d = new MedicalRecordDiagnosis();
+            Object name = m.get("diagnosisName");
+            Object code = m.get("diagnosisCode");
+            Object primary = m.get("primary");
+            d.setDiagnosisName(name == null ? null : String.valueOf(name));
+            d.setDiagnosisCode(code == null ? null : String.valueOf(code));
+            d.setPrimary(primary instanceof Boolean ? (Boolean) primary
+                    : (primary == null ? null : Boolean.valueOf(String.valueOf(primary))));
+            diagnoses.add(d);
+        }
+        return normalizeDiagnoses(diagnoses);
     }
 }

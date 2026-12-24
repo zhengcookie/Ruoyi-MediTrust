@@ -2,6 +2,7 @@ package com.ruoyi.system.service.impl;
 
 import com.ruoyi.system.contract.MedicalEvidence;
 import com.ruoyi.system.service.blockchain.BlockchainEvidenceGateway;
+import com.ruoyi.system.service.blockchain.ChainTransactionReceipt;
 import com.ruoyi.system.service.blockchain.EvidenceOnChainReceipt;
 import com.ruoyi.system.service.blockchain.EvidenceStoreCommand;
 import org.fisco.bcos.sdk.BcosSDK;
@@ -143,9 +144,18 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
     @Override
     public EvidenceOnChainReceipt queryEvidence(Long recordId, Integer versionNo, String contentHash) throws Exception {
         try {
-            return doQueryEvidence(recordId, versionNo, contentHash);
+            return doQueryEvidence(requireAddress(), recordId, versionNo, contentHash);
         } finally {
             com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("queryEvidence");
+        }
+    }
+
+    @Override
+    public EvidenceOnChainReceipt queryEvidenceAt(String contractAddress, Long recordId, Integer versionNo, String contentHash) throws Exception {
+        try {
+            return doQueryEvidence(requireAddress(contractAddress), recordId, versionNo, contentHash);
+        } finally {
+            com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("queryEvidenceAt");
         }
     }
 
@@ -156,7 +166,7 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
     @Override
     public EvidenceOnChainReceipt queryEvidenceWithTx(Long recordId, Integer versionNo, String contentHash) throws Exception {
         try {
-            EvidenceOnChainReceipt out = doQueryEvidence(recordId, versionNo, contentHash);
+            EvidenceOnChainReceipt out = doQueryEvidence(requireAddress(), recordId, versionNo, contentHash);
             if (out != null && "EVIDENCED".equals(out.getStatus())) {
                 fillTxFromEvent(out, requireAddress(), recordId, versionNo == null ? 1 : versionNo, nvl(contentHash));
             }
@@ -166,8 +176,36 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
         }
     }
 
-    private EvidenceOnChainReceipt doQueryEvidence(Long recordId, Integer versionNo, String contentHash) throws Exception {
-        String addr = requireAddress();
+    /**
+     * 按交易哈希读取链上原始回执：不吞掉节点异常（供上层区分链不可用），也不归一化 status（null 原样返回）。
+     */
+    @Override
+    public ChainTransactionReceipt queryTransactionReceipt(String txHash) throws Exception {
+        if (txHash == null || txHash.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            ensureChainClient();
+            BcosTransactionReceipt response = client.getTransactionReceipt(txHash.trim());
+            TransactionReceipt receipt = response == null || response.getTransactionReceipt() == null
+                    ? null : response.getTransactionReceipt().orElse(null);
+            if (receipt == null) {
+                return null;
+            }
+            ChainTransactionReceipt out = new ChainTransactionReceipt();
+            out.setTxHash(receipt.getTransactionHash() != null ? receipt.getTransactionHash() : txHash.trim());
+            out.setStatus(receipt.getStatus());
+            out.setTo(receipt.getTo());
+            out.setFrom(receipt.getFrom());
+            out.setBlockNumber(receipt.getBlockNumber());
+            return out;
+        } finally {
+            com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("queryTransactionReceipt");
+        }
+    }
+
+    private EvidenceOnChainReceipt doQueryEvidence(String contractAddress, Long recordId, Integer versionNo, String contentHash) throws Exception {
+        String addr = requireAddress(contractAddress);
         ensureChainClient();
         MedicalEvidence contract = MedicalEvidence.load(addr, client, cryptoKeyPair);
         Tuple8<BigInteger, BigInteger, String, String, String, String, BigInteger, Boolean> t =
@@ -197,7 +235,7 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
      * 由上层决定不能冒充真实回执。
      */
     private void fillTxFromEvent(EvidenceOnChainReceipt out, String addr, Long recordId, int versionNo, String contentHash) {
-        String cacheKey = recordId + "|" + versionNo + "|" + contentHash;
+        String cacheKey = normalizeHex(addr) + "|" + recordId + "|" + versionNo + "|" + contentHash;
         try {
             if (txLocationCache.containsKey(cacheKey)) {
                 Optional<TxLocation> cached = txLocationCache.get(cacheKey);
@@ -296,10 +334,14 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
     }
 
     private String requireAddress() {
-        if (evidenceContractAddress == null || evidenceContractAddress.trim().isEmpty()) {
+        return requireAddress(evidenceContractAddress);
+    }
+
+    private String requireAddress(String address) {
+        if (address == null || address.trim().isEmpty()) {
             throw new IllegalStateException("fisco.contractAddress.evidence 未配置，请先部署 Evidence 合约并配置地址");
         }
-        return evidenceContractAddress.trim();
+        return address.trim();
     }
 
     private Long resolveBlockTimestamp(String blockNumber) {

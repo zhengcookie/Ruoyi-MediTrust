@@ -186,7 +186,7 @@ class T3EvidenceFlowTest {
 
         JSONObject ev = svc.evidenceRecord(100L);
         assertEquals(200, ev.getIntValue("code"), "evidence: " + ev);
-        assertEquals("0xtx1", ev.getString("txHash"));
+        assertTrue(ev.getString("txHash") != null && ev.getString("txHash").matches("^0x[0-9a-fA-F]{64}$"), "模拟交易哈希须为合法 0x+64hex: " + ev.getString("txHash"));
         assertEquals(MedicalRecord.STATUS_EVIDENCED, storedRecord.getStatus());
         assertEquals(1, gateway.storeCalls(), "一个版本只能上链一次");
 
@@ -204,7 +204,7 @@ class T3EvidenceFlowTest {
         assertTrue(verify.getBooleanValue("signatureValid"));
         assertTrue(verify.getBooleanValue("chainReceipt"));
         assertTrue(verify.getBooleanValue("trusted"));
-        assertEquals("0xtx1", verify.getString("txHash"));
+        assertEquals(ev.getString("txHash"), verify.getString("txHash"));
     }
 
     @Test
@@ -467,7 +467,7 @@ class T3EvidenceFlowTest {
         JSONObject ev = svc.evidenceRecord(100L);
         assertEquals(200, ev.getIntValue("code"), "chain-hit: " + ev);
         assertTrue(ev.getBooleanValue("idempotent"));
-        assertEquals("0xtx1", stored.getTxHash(), "必须补回链上原始 txHash，而不是保留 marker");
+        assertTrue(stored.getTxHash() != null && stored.getTxHash().matches("^0x[0-9a-fA-F]{64}$"), "必须补回链上原始合法 txHash，而不是保留 marker: " + stored.getTxHash());
         assertEquals("1", stored.getBlockNumber());
         assertTrue(stored.isRealChainReceipt());
         assertEquals(1, gateway.storeCalls(), "链上已存在时不能再发一笔交易");
@@ -478,7 +478,7 @@ class T3EvidenceFlowTest {
         assertTrue(verify.getBooleanValue("signatureValid"));
         assertTrue(verify.getBooleanValue("chainReceipt"));
         assertTrue(verify.getBooleanValue("trusted"));
-        assertEquals("0xtx1", verify.getString("txHash"));
+        assertEquals(stored.getTxHash(), verify.getString("txHash"));
     }
 
     @Test

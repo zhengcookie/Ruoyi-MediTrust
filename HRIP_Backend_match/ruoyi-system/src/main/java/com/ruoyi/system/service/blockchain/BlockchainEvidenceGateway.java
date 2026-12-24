@@ -23,4 +23,23 @@ public interface BlockchainEvidenceGateway {
     default EvidenceOnChainReceipt queryEvidenceWithTx(Long recordId, Integer versionNo, String contentHash) throws Exception {
         return queryEvidence(recordId, versionNo, contentHash);
     }
+
+    /**
+     * 按指定合约地址读取链上存证（多合约并存时按证据锚定地址查询，不依赖当前默认合约配置）。
+     *
+     * <p>默认抛出 UnsupportedOperationException：旧实现若未覆写，绝不静默退回默认地址造成错地址误判。
+     */
+    default EvidenceOnChainReceipt queryEvidenceAt(String contractAddress, Long recordId, Integer versionNo, String contentHash) throws Exception {
+        throw new UnsupportedOperationException("当前链网关未实现按指定合约地址读取存证: queryEvidenceAt");
+    }
+
+    /**
+     * 按交易哈希查询链上原始交易回执。
+     *
+     * <p>返回的 {@link ChainTransactionReceipt#getStatus()} 为链上原始状态（含 null），不做归一化；
+     * 链上不存在该回执时返回 null；节点不可达时抛出异常由上层区分「不可用」与「不一致」。
+     */
+    default ChainTransactionReceipt queryTransactionReceipt(String txHash) throws Exception {
+        throw new UnsupportedOperationException("当前链网关未实现按交易哈希查询回执: queryTransactionReceipt");
+    }
 }
