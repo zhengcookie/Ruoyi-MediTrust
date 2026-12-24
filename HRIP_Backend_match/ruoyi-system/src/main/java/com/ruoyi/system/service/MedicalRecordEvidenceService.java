@@ -14,6 +14,7 @@ import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.blockchain.BlockchainEvidenceGateway;
+import com.ruoyi.system.service.blockchain.ContractRegistryService;
 import com.ruoyi.system.service.blockchain.EvidenceOnChainReceipt;
 import com.ruoyi.system.service.blockchain.EvidenceReceiptProjection;
 import com.ruoyi.system.service.blockchain.EvidenceStoreCommand;
@@ -76,6 +77,13 @@ public class MedicalRecordEvidenceService {
 
     @Value("${meditrust.evidence.sign-master-key:}")
     private String signMasterKey;
+
+    /** T02 合约台账与锚定路由（ADR-0005）：可选注入，未注入时保持旧网关默认地址行为（兼容纯单测）。 */
+    @Autowired(required = false)
+    private ContractRegistryService contractRegistryService;
+
+    @Value("${fisco.groupId:1}")
+    private Integer evidenceDefaultGroupId = 1;
 
     // ------------------------------------------------------------------
     // 签署
@@ -164,6 +172,8 @@ public class MedicalRecordEvidenceService {
             ev.setFailReason(null);
             // 重新签署后旧回执（含 seed marker / 上一次失败留下的 tx）已不再属于当前签名，必须清空
             ev.clearReceipt();
+            ev.setAnchorContractId(null);
+            ev.setAnchorContractAddress(null);
             ev.setOperatorId(actor.getInfoId());
             persistEvidence(ev, existing == null);
 
@@ -266,9 +276,14 @@ public class MedicalRecordEvidenceService {
         }
 
         // 本地没有但链上有（例如本地库被回滚/重建）：以链为准，补写本地记录，不重复上链
+        String existingAnchor = ContractRegistryService.anchorAddressOf(existing);
         try {
             // 恢复路径：只有这里需要找回原始交易回执，所以用 queryEvidenceWithTx（验真走 queryEvidence，不扫区块）
-            EvidenceOnChainReceipt onChain = gateway.queryEvidenceWithTx(recordId, versionNo, hash);
+            // 已有锚定地址的证据只向自身锚定合约找回；无锚定的历史行回退默认地址。
+            EvidenceOnChainReceipt onChain = existingAnchor != null
+                    ? gateway.queryEvidenceWithTxAt(ContractRegistryService.groupIdOf(existing, defaultGroupId()),
+                            existingAnchor, recordId, versionNo, hash)
+                    : gateway.queryEvidenceWithTx(recordId, versionNo, hash);
             if (onChain != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(onChain.getStatus())
                     && (isEmpty(onChain.getTxHash()) || isEmpty(onChain.getBlockNumber()))) {
                 // 链上确有这笔存证，但没能在回扫窗口内定位原始交易：不能退而写一条没有 txHash 的 EVIDENCED，
@@ -285,7 +300,9 @@ public class MedicalRecordEvidenceService {
                 String chainSignature = !isEmpty(onChain.getDoctorSignature()) ? onChain.getDoctorSignature() : signature;
                 String chainPubKey = !isEmpty(onChain.getSignerPubKey()) ? onChain.getSignerPubKey() : signerPubKey;
                 fillFromReceipt(ev, recordId, versionNo, hash, chainSignature, chainPubKey, onChain, actor.getInfoId());
+                applyAnchorAfterFill(ev, existingAnchor, existing != null ? existing.getAnchorContractId() : null, existing, onChain);
                 persistEvidence(ev, existing == null);
+                recordAnchorTrail(ev, "RECOVERY");
                 versionMapper.updateContentHashAndSignature(recordId, versionNo, hash, chainSignature);
                 medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_EVIDENCED, versionNo, hash,
                         String.valueOf(actor.getInfoId()));
@@ -308,11 +325,31 @@ public class MedicalRecordEvidenceService {
             cmd.setDoctorSignature(signature);
             cmd.setSignerPubKey(signerPubKey);
             cmd.setOperatorId(actor.getInfoId());
-            EvidenceOnChainReceipt receipt = gateway.storeEvidence(cmd);
 
             MedicalRecordEvidence ev = existing != null ? existing : new MedicalRecordEvidence();
+            ContractRegistryService.WriteTarget target = contractRegistryService != null
+                    ? contractRegistryService.resolveWriteTarget() : null;
+            EvidenceOnChainReceipt receipt;
+            if (target != null && target.isRegistryBacked()) {
+                // 新存证只向当前 ACTIVE_WRITE 合约发 storeEvidence，并锁定其地址与群组到本证据行
+                receipt = gateway.storeEvidenceAt(target.getGroupId(), target.getAddress(), cmd);
+            } else {
+                receipt = gateway.storeEvidence(cmd);
+            }
+
             fillFromReceipt(ev, recordId, versionNo, hash, signature, signerPubKey, receipt, actor.getInfoId());
+            if (target != null && target.isRegistryBacked()) {
+                ev.setAnchorContractId(target.getId());
+                ev.setAnchorContractAddress(!isEmpty(receipt.getContractAddress()) ? receipt.getContractAddress() : target.getAddress());
+                ev.setGroupId(target.getGroupId());
+            } else {
+                ev.setAnchorContractId(null);
+                ev.setAnchorContractAddress(!isEmpty(receipt.getContractAddress())
+                        ? receipt.getContractAddress() : ContractRegistryService.anchorAddressOf(existing));
+                ev.setGroupId(defaultGroupId());
+            }
             persistEvidence(ev, existing == null);
+            recordAnchorTrail(ev, "EVIDENCE");
             medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_EVIDENCED, versionNo, hash,
                     String.valueOf(actor.getInfoId()));
 
@@ -411,7 +448,11 @@ public class MedicalRecordEvidenceService {
         EvidenceOnChainReceipt onChain = null;
         if (!isEmpty(storedHash)) {
             try {
-                onChain = gateway.queryEvidence(recordId, versionNo, storedHash);
+                String anchorAddress = ContractRegistryService.anchorAddressOf(ev);
+                onChain = anchorAddress != null
+                        ? gateway.queryEvidenceAt(ContractRegistryService.groupIdOf(ev, defaultGroupId()),
+                                anchorAddress, recordId, versionNo, storedHash)
+                        : gateway.queryEvidence(recordId, versionNo, storedHash);
                 chainReceipt = onChain != null
                         && MedicalRecordEvidence.STATUS_EVIDENCED.equals(onChain.getStatus())
                         && (isEmpty(onChain.getContentHash()) || storedHash.equals(onChain.getContentHash()));
@@ -442,6 +483,11 @@ public class MedicalRecordEvidenceService {
             out.put("chainEvidenceTime", onChain.getEvidenceTime());
             out.put("chainContractAddress", onChain.getContractAddress());
             out.put("chainStatus", onChain.getStatus());
+        }
+        String anchorForOut = ContractRegistryService.anchorAddressOf(ev);
+        if (anchorForOut != null) {
+            out.put("anchorContractAddress", anchorForOut);
+            out.put("groupId", ContractRegistryService.groupIdOf(ev, defaultGroupId()));
         }
         if (chainError != null) {
             out.put("chainError", chainError);
@@ -531,6 +577,32 @@ public class MedicalRecordEvidenceService {
         out.put("evidenceTime", ev.getEvidenceTime());
         out.put("evidenceStatus", ev.getStatus());
         out.put("status", recordStatus);
+        if (ContractRegistryService.anchorAddressOf(ev) != null) {
+            out.put("anchorContractAddress", ContractRegistryService.anchorAddressOf(ev));
+            out.put("groupId", ev.getGroupId() != null ? ev.getGroupId() : defaultGroupId());
+        }
+    }
+
+    private Integer defaultGroupId() {
+        return evidenceDefaultGroupId == null ? 1 : evidenceDefaultGroupId;
+    }
+
+    private void applyAnchorAfterFill(MedicalRecordEvidence ev, String existingAnchor, Long anchorContractId,
+                                      MedicalRecordEvidence previous, EvidenceOnChainReceipt receipt) {
+        ev.setAnchorContractId(anchorContractId);
+        String receiptAddr = receipt != null ? receipt.getContractAddress() : null;
+        if (!isEmpty(receiptAddr)) {
+            ev.setAnchorContractAddress(receiptAddr.trim());
+        } else if (existingAnchor != null) {
+            ev.setAnchorContractAddress(existingAnchor);
+        }
+        ev.setGroupId(ContractRegistryService.groupIdOf(previous, defaultGroupId()));
+    }
+
+    private void recordAnchorTrail(MedicalRecordEvidence ev, String source) {
+        if (contractRegistryService != null) {
+            contractRegistryService.recordAnchorHistory(ev, source);
+        }
     }
 
     private boolean isEmpty(String s) {

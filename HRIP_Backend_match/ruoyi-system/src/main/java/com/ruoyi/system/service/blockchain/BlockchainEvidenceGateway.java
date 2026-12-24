@@ -42,4 +42,28 @@ public interface BlockchainEvidenceGateway {
     default ChainTransactionReceipt queryTransactionReceipt(String txHash) throws Exception {
         throw new UnsupportedOperationException("当前链网关未实现按交易哈希查询回执: queryTransactionReceipt");
     }
+
+    /**
+     * 按指定合约地址写入存证（T02：新存证写入当前 ACTIVE_WRITE 合约）。
+     *
+     * <p>默认抛出 UnsupportedOperationException：旧实现若未覆写，绝不静默写入默认合约造成锚定地址错误。
+     */
+    default EvidenceOnChainReceipt storeEvidenceAt(String contractAddress, EvidenceStoreCommand command) throws Exception {
+        throw new UnsupportedOperationException("当前链网关未实现按指定合约地址写入存证: storeEvidenceAt");
+    }
+
+    /** 按群组 + 合约地址写入存证（默认沿用单群组 storeEvidenceAt 实现）。 */
+    default EvidenceOnChainReceipt storeEvidenceAt(Integer groupId, String contractAddress, EvidenceStoreCommand command) throws Exception {
+        return storeEvidenceAt(contractAddress, command);
+    }
+
+    /** 按群组 + 合约地址查询存证（默认委托 {@link #queryEvidenceAt(String, Long, Integer, String)}，保持失败关闭语义）。 */
+    default EvidenceOnChainReceipt queryEvidenceAt(Integer groupId, String contractAddress, Long recordId, Integer versionNo, String contentHash) throws Exception {
+        return queryEvidenceAt(contractAddress, recordId, versionNo, contentHash);
+    }
+
+    /** 恢复路径专用：按证据自身锚定地址 + 群组查询并补回原始交易哈希。 */
+    default EvidenceOnChainReceipt queryEvidenceWithTxAt(Integer groupId, String contractAddress, Long recordId, Integer versionNo, String contentHash) throws Exception {
+        return queryEvidenceAt(groupId, contractAddress, recordId, versionNo, contentHash);
+    }
 }

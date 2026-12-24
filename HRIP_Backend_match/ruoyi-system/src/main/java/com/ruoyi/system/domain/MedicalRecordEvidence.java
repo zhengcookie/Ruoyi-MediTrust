@@ -32,6 +32,17 @@ public class MedicalRecordEvidence implements Serializable {
     private String status;
     private String failReason;
     private Long operatorId;
+
+    // ---- T02 合约登记表锚定留痕增量字段（均可空或有安全默认值）----
+    private Long anchorContractId;
+    private String anchorContractAddress;
+    private Integer groupId;
+    private String chainTxStatus;
+    private String pendingTxHash;
+    private Integer retryCount;
+    private Date nextRetryAt;
+    private String failCode;
+
     private Date createdAt;
     private Date updatedAt;
 

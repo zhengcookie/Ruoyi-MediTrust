@@ -162,6 +162,50 @@ class SqlContractTest {
         assertTrue(create.contains("email             varchar(50)"), "email 列保持 50");
     }
 
+    @Test
+    @DisplayName("#120: t13 合约登记表/留痕表幂等增量升级，无破坏旧列、不加 UNIQUE(record_id,version_no)，登记在升级链并附幂等回滚")
+    void upgradeT13ContractRegistryIsIdempotentAndRegistered() throws Exception {
+        String t13 = sql("upgrade_t13_contract_registry.sql");
+        String upper = t13.toUpperCase();
+        assertTrue(t13.contains("SET NAMES utf8mb4"));
+        assertTrue(t13.contains("CREATE TABLE IF NOT EXISTS medical_contract_registry"));
+        assertTrue(t13.contains("CREATE TABLE IF NOT EXISTS medical_record_anchor_history"));
+        assertTrue(t13.contains("uk_contract_active_write_group"), "DB 层兜底同群组最多一条 ACTIVE_WRITE");
+        assertTrue(t13.contains("information_schema.COLUMNS") && t13.contains("information_schema.STATISTICS"));
+        for (String col : new String[]{"anchor_contract_id", "anchor_contract_address", "group_id", "chain_tx_status",
+                "pending_tx_hash", "retry_count", "next_retry_at", "fail_code"}) {
+            assertTrue(t13.contains("COLUMN_NAME = '" + col + "'"), "缺列守卫 " + col);
+        }
+        assertFalse(upper.contains("DROP ") || upper.contains("TRUNCATE") || upper.contains("DELETE "), "升级脚本不得删表/删列/删行");
+        assertFalse(upper.contains("ADD UNIQUE") || upper.contains("ADD CONSTRAINT"), "T02 阶段 evidence 表不加新的 UNIQUE 约束");
+
+        String rb = sql("rollback_t13_contract_registry.sql");
+        String rbUpper = rb.toUpperCase();
+        assertTrue(rb.contains("information_schema.COLUMNS") && rb.contains("'DO 0'"));
+        for (String col : new String[]{"anchor_contract_id", "anchor_contract_address", "group_id", "chain_tx_status",
+                "pending_tx_hash", "retry_count", "next_retry_at", "fail_code"}) {
+            assertTrue(rb.contains("DROP COLUMN `" + col + "`"), "回滚脚本缺列 " + col);
+        }
+        assertFalse(rbUpper.contains("DROP COLUMN `CONTRACT_ADDRESS`") || rbUpper.contains("DROP COLUMN `TX_HASH`"),
+                "回滚只撤增量列，绝不碰历史原列");
+
+        java.nio.file.Path root = findRepoRoot();
+        String initDb = java.nio.file.Files.readString(root.resolve("packaging/desktop/scripts/init-db.sh"));
+        String applySeeds = java.nio.file.Files.readString(root.resolve("packaging/desktop/apply-new-seeds.sh"));
+        assertTrue(initDb.contains("upgrade_t13_contract_registry.sql"), "init-db.sh 必须登记 t13");
+        assertTrue(applySeeds.contains("upgrade_t13_contract_registry.sql"), "apply-new-seeds.sh 必须登记 t13");
+    }
+
+    private static java.nio.file.Path findRepoRoot() {
+        java.nio.file.Path dir = java.nio.file.Paths.get(System.getProperty("user.dir")).toAbsolutePath();
+        for (int i = 0; i < 6 && dir != null; i++, dir = dir.getParent()) {
+            if (java.nio.file.Files.exists(dir.resolve("packaging/desktop/scripts/init-db.sh"))) {
+                return dir;
+            }
+        }
+        throw new IllegalStateException("找不到仓库根目录");
+    }
+
     private static int count(String haystack, String needle) {
         int n = 0, idx = 0;
         while ((idx = haystack.indexOf(needle, idx)) >= 0) {

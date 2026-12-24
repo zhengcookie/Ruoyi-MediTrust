@@ -41,6 +41,7 @@ import com.ruoyi.system.service.MedicalRecordDiagnosisRules;
 import com.ruoyi.system.service.MedicalRecordHasher;
 import com.ruoyi.system.service.VerificationCodeService;
 import com.ruoyi.system.service.blockchain.EvidenceReceiptProjection;
+import com.ruoyi.system.service.blockchain.ContractRegistryService;
 import com.ruoyi.system.service.blockchain.OnlineDemoAccessGate;
 
 import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.*;
@@ -118,6 +119,8 @@ public class BlockServiceImpl implements IBlockService {
     private MedicalRecordVersionMapper versionMapper;
     @Resource
     private MedicalRecordEvidenceService evidenceService;
+    @Resource
+    private ContractRegistryService contractRegistryService;
     @Resource
     private MedicalRecordEvidenceMapper evidenceMapper;
     /** 在线演示入口守门与回执投影都在 service/blockchain 缝（ADR-0001），这里只薄调用。 */
@@ -2021,6 +2024,16 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public JSONObject verifyMedicalRecord(Long recordId) {
         return evidenceService.verifyRecord(recordId);
+    }
+
+    @Override
+    public JSONObject listContractRegistry() {
+        return contractRegistryService.listContractsForAdmin();
+    }
+
+    @Override
+    public JSONObject getActiveWriteContract() {
+        return contractRegistryService.currentWriteContractForAdmin();
     }
 
     @Override

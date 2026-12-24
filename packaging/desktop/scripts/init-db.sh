@@ -125,7 +125,9 @@ if [[ ! -f "${PREFIX}/data/.seeded" ]]; then
     for f in upgrade_t0_legacy_schema.sql ry_20231130.sql quartz.sql \
              upgrade_t1_identity.sql upgrade_t2_medical_model.sql upgrade_t3_record_evidence.sql \
              upgrade_t4_admin_menu.sql upgrade_t5_diagnosis_v2.sql upgrade_t8_audit_log.sql \
-             upgrade_t10_identity_seam.sql upgrade_t99_schema_drift.sql upgrade_t98_demo_accounts.sql; do
+             upgrade_t10_identity_seam.sql upgrade_t11_authorization_identity.sql \
+             upgrade_t12_register_login_email.sql upgrade_t13_contract_registry.sql \
+             upgrade_t99_schema_drift.sql upgrade_t98_demo_accounts.sql; do
         if [[ -f "${SEED_DIR}/${f}" ]]; then
             echo "   -> ${f}"
             "$MYSQL" --socket="$SOCKET" -u root -p"${DB_PASSWORD}" meditrust < "${SEED_DIR}/${f}"

@@ -15,6 +15,14 @@
         <result property="status" column="status"/>
         <result property="failReason" column="fail_reason"/>
         <result property="operatorId" column="operator_id"/>
+        <result property="anchorContractId" column="anchor_contract_id"/>
+        <result property="anchorContractAddress" column="anchor_contract_address"/>
+        <result property="groupId" column="group_id"/>
+        <result property="chainTxStatus" column="chain_tx_status"/>
+        <result property="pendingTxHash" column="pending_tx_hash"/>
+        <result property="retryCount" column="retry_count"/>
+        <result property="nextRetryAt" column="next_retry_at"/>
+        <result property="failCode" column="fail_code"/>
         <result property="createdAt" column="created_at"/>
         <result property="updatedAt" column="updated_at"/>
     </resultMap>
@@ -22,7 +30,10 @@
     <sql id="selectVo">
         select id, record_id, version_no, content_hash, doctor_signature, signer_pub_key,
                tx_hash, block_number, contract_address, evidence_time,
-               status, fail_reason, operator_id, created_at, updated_at
+               status, fail_reason, operator_id,
+               anchor_contract_id, anchor_contract_address, group_id, chain_tx_status,
+               pending_tx_hash, retry_count, next_retry_at, fail_code,
+               created_at, updated_at
         from medical_record_evidence
     </sql>
 
@@ -36,11 +47,17 @@
         insert into medical_record_evidence (
             record_id, version_no, content_hash, doctor_signature, signer_pub_key,
             tx_hash, block_number, contract_address, evidence_time,
-            status, fail_reason, operator_id, created_at, updated_at
+            status, fail_reason, operator_id,
+            anchor_contract_id, anchor_contract_address, group_id, chain_tx_status,
+            pending_tx_hash, retry_count, next_retry_at, fail_code,
+            created_at, updated_at
         ) values (
             #{recordId}, #{versionNo}, #{contentHash}, #{doctorSignature}, #{signerPubKey},
             #{txHash}, #{blockNumber}, #{contractAddress}, #{evidenceTime},
-            #{status}, #{failReason}, #{operatorId}, sysdate(), sysdate()
+            #{status}, #{failReason}, #{operatorId},
+            #{anchorContractId}, #{anchorContractAddress}, COALESCE(#{groupId}, 1), #{chainTxStatus},
+            #{pendingTxHash}, COALESCE(#{retryCount}, 0), #{nextRetryAt}, #{failCode},
+            sysdate(), sysdate()
         )
     </insert>
 
@@ -58,6 +75,14 @@
             <if test="status != null">status = #{status},</if>
             fail_reason = #{failReason},
             <if test="operatorId != null">operator_id = #{operatorId},</if>
+            anchor_contract_id = #{anchorContractId},
+            anchor_contract_address = #{anchorContractAddress},
+            <if test="groupId != null">group_id = #{groupId},</if>
+            chain_tx_status = #{chainTxStatus},
+            pending_tx_hash = #{pendingTxHash},
+            <if test="retryCount != null">retry_count = #{retryCount},</if>
+            next_retry_at = #{nextRetryAt},
+            fail_code = #{failCode},
             updated_at = sysdate()
         </set>
         where id = #{id}

@@ -62,6 +62,38 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
     private volatile Client client;
     private volatile CryptoKeyPair cryptoKeyPair;
 
+    /** 非默认群组的链上 Client 缓存（群组号 -> Client），按需懒加载。 */
+    private final Map<Integer, Client> groupClients = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private Client clientForGroup(Integer targetGroupId) throws ConfigException {
+        int gid = targetGroupId == null ? (groupId == null ? 1 : groupId) : targetGroupId;
+        if (groupId == null || groupId.equals(gid)) {
+            ensureChainClient();
+            return client;
+        }
+        Client cached = groupClients.get(gid);
+        if (cached != null) {
+            return cached;
+        }
+        ConfigOption option = configOption;
+        if (option == null) {
+            if (configProperty == null) {
+                throw new IllegalStateException("FISCO 配置缺失：无法创建链上 Client");
+            }
+            option = new ConfigOption(configProperty);
+        }
+        Client created = new BcosSDK(option).getClient(gid);
+        groupClients.putIfAbsent(gid, created);
+        return groupClients.get(gid);
+    }
+
+    private CryptoKeyPair keyPairForClient(Client targetClient, Integer targetGroupId) {
+        if (groupId == null || groupId.equals(targetGroupId) || targetClient == this.client) {
+            return cryptoKeyPair;
+        }
+        return targetClient.getCryptoSuite().getCryptoKeyPair();
+    }
+
     /** 找回的原始交易位置（不可变）；Optional.empty() 表示该范围内未找到 */
     private static final class TxLocation {
         final String txHash;
@@ -113,9 +145,14 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
     }
 
     private EvidenceOnChainReceipt doStoreEvidence(EvidenceStoreCommand command) throws Exception {
-        String addr = requireAddress();
-        ensureChainClient();
-        MedicalEvidence contract = MedicalEvidence.load(addr, client, cryptoKeyPair);
+        return doStoreEvidence(requireAddress(), command, null);
+    }
+
+    private EvidenceOnChainReceipt doStoreEvidence(String contractAddress, EvidenceStoreCommand command, Integer targetGroupId) throws Exception {
+        String addr = requireAddress(contractAddress);
+        Client targetClient = clientForGroup(targetGroupId);
+        CryptoKeyPair targetKeyPair = keyPairForClient(targetClient, targetGroupId);
+        MedicalEvidence contract = MedicalEvidence.load(addr, targetClient, targetKeyPair);
         TransactionReceipt receipt = contract.storeEvidence(
                 BigInteger.valueOf(command.getRecordId()),
                 BigInteger.valueOf(command.getVersionNo() == null ? 1 : command.getVersionNo()),
@@ -133,7 +170,7 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
         out.setTxHash(receipt.getTransactionHash());
         out.setBlockNumber(receipt.getBlockNumber());
         out.setContractAddress(addr);
-        out.setEvidenceTime(resolveBlockTimestamp(receipt.getBlockNumber()));
+        out.setEvidenceTime(resolveBlockTimestamp(receipt.getBlockNumber(), targetClient));
         out.setStatus("EVIDENCED");
         out.setContentHash(command.getContentHash());
         out.setDoctorSignature(command.getDoctorSignature());
@@ -205,9 +242,14 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
     }
 
     private EvidenceOnChainReceipt doQueryEvidence(String contractAddress, Long recordId, Integer versionNo, String contentHash) throws Exception {
+        return doQueryEvidence(contractAddress, recordId, versionNo, contentHash, null);
+    }
+
+    private EvidenceOnChainReceipt doQueryEvidence(String contractAddress, Long recordId, Integer versionNo, String contentHash, Integer targetGroupId) throws Exception {
         String addr = requireAddress(contractAddress);
-        ensureChainClient();
-        MedicalEvidence contract = MedicalEvidence.load(addr, client, cryptoKeyPair);
+        Client targetClient = clientForGroup(targetGroupId);
+        CryptoKeyPair targetKeyPair = keyPairForClient(targetClient, targetGroupId);
+        MedicalEvidence contract = MedicalEvidence.load(addr, targetClient, targetKeyPair);
         Tuple8<BigInteger, BigInteger, String, String, String, String, BigInteger, Boolean> t =
                 contract.getEvidence(BigInteger.valueOf(recordId), BigInteger.valueOf(versionNo == null ? 1 : versionNo), nvl(contentHash));
         EvidenceOnChainReceipt out = new EvidenceOnChainReceipt();
@@ -235,6 +277,15 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
      * 由上层决定不能冒充真实回执。
      */
     private void fillTxFromEvent(EvidenceOnChainReceipt out, String addr, Long recordId, int versionNo, String contentHash) {
+        try {
+            ensureChainClient();
+        } catch (Exception e) {
+            return;
+        }
+        fillTxFromEventWithClient(out, client, addr, recordId, versionNo, contentHash);
+    }
+
+    private void fillTxFromEventWithClient(EvidenceOnChainReceipt out, Client scanClient, String addr, Long recordId, int versionNo, String contentHash) {
         String cacheKey = normalizeHex(addr) + "|" + recordId + "|" + versionNo + "|" + contentHash;
         try {
             if (txLocationCache.containsKey(cacheKey)) {
@@ -245,7 +296,7 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
                 }
                 return;
             }
-            ensureChainClient();
+            Client client = scanClient;
             byte[] id = pad32(BigInteger.valueOf(recordId));
             byte[] ver = pad32(BigInteger.valueOf(versionNo));
             byte[] hashBytes = contentHash.getBytes(StandardCharsets.UTF_8);
@@ -345,11 +396,19 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
     }
 
     private Long resolveBlockTimestamp(String blockNumber) {
+        return resolveBlockTimestamp(blockNumber, null);
+    }
+
+    private Long resolveBlockTimestamp(String blockNumber, Client targetClient) {
         try {
             if (blockNumber == null) return Instant.now().getEpochSecond();
-            ensureChainClient();
+            Client c = targetClient != null ? targetClient : client;
+            if (c == null) {
+                ensureChainClient();
+                c = client;
+            }
             BigInteger bn = blockNumber.startsWith("0x") ? new BigInteger(blockNumber.substring(2), 16) : new BigInteger(blockNumber);
-            BcosBlock block = client.getBlockByNumber(bn, false);
+            BcosBlock block = c.getBlockByNumber(bn, false);
             if (block != null && block.getBlock() != null && block.getBlock().getTimestamp() != null) {
                 String ts = block.getBlock().getTimestamp();
                 BigInteger v = ts.startsWith("0x") ? new BigInteger(ts.substring(2), 16) : new BigInteger(ts);
@@ -361,6 +420,55 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
             // fall back to now
         }
         return Instant.now().getEpochSecond();
+    }
+
+    @Override
+    public EvidenceOnChainReceipt storeEvidenceAt(String contractAddress, EvidenceStoreCommand command) throws Exception {
+        try {
+            return doStoreEvidence(contractAddress, command, null);
+        } finally {
+            com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("storeEvidenceAt");
+        }
+    }
+
+    @Override
+    public EvidenceOnChainReceipt storeEvidenceAt(Integer targetGroupId, String contractAddress, EvidenceStoreCommand command) throws Exception {
+        try {
+            return doStoreEvidence(contractAddress, command, targetGroupId);
+        } finally {
+            com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("storeEvidenceAt");
+        }
+    }
+
+    @Override
+    public EvidenceOnChainReceipt queryEvidenceAt(Integer targetGroupId, String contractAddress, Long recordId, Integer versionNo, String contentHash) throws Exception {
+        try {
+            return doQueryEvidence(contractAddress, recordId, versionNo, contentHash, targetGroupId);
+        } finally {
+            com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("queryEvidenceAt");
+        }
+    }
+
+    @Override
+    public EvidenceOnChainReceipt queryEvidenceWithTxAt(Integer targetGroupId, String contractAddress, Long recordId, Integer versionNo, String contentHash) throws Exception {
+        try {
+            String addr = requireAddress(contractAddress);
+            EvidenceOnChainReceipt out = doQueryEvidence(addr, recordId, versionNo, contentHash, targetGroupId);
+            if (out != null && "EVIDENCED".equals(out.getStatus())) {
+                Client targetClient = clientForGroup(targetGroupId);
+                fillTxFromEventOnClient(out, targetClient, addr, recordId, versionNo == null ? 1 : versionNo, nvl(contentHash));
+            }
+            return out;
+        } finally {
+            com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("queryEvidenceWithTx");
+        }
+    }
+
+    private void fillTxFromEventOnClient(EvidenceOnChainReceipt out, Client targetClient, String addr, Long recordId, int versionNo, String contentHash) {
+        if (targetClient == null) {
+            return;
+        }
+        fillTxFromEventWithClient(out, targetClient, addr, recordId, versionNo, contentHash);
     }
 
     private String nvl(String s) {

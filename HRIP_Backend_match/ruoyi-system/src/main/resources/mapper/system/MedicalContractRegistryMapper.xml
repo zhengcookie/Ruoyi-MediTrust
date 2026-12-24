@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.MedicalContractRegistryMapper">
+    <resultMap type="com.ruoyi.system.domain.MedicalContractRegistry" id="RegistryResult">
+        <id property="id" column="id"/>
+        <result property="contractName" column="contract_name"/>
+        <result property="contractVersion" column="contract_version"/>
+        <result property="contractAddress" column="contract_address"/>
+        <result property="groupId" column="group_id"/>
+        <result property="codeHash" column="code_hash"/>
+        <result property="deployTxHash" column="deploy_tx_hash"/>
+        <result property="role" column="role"/>
+        <result property="remark" column="remark"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, contract_name, contract_version, contract_address, group_id,
+               code_hash, deploy_tx_hash, `role`, remark, created_at, updated_at
+        from medical_contract_registry
+    </sql>
+
+    <select id="selectAll" resultMap="RegistryResult">
+        <include refid="selectVo"/>
+        <where>
+            <if test="groupId != null">and group_id = #{groupId}</if>
+        </where>
+        order by group_id asc, id asc
+    </select>
+
+    <select id="selectById" resultMap="RegistryResult">
+        <include refid="selectVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectActiveWriteByGroup" resultMap="RegistryResult">
+        <include refid="selectVo"/>
+        where group_id = #{groupId} and `role` = 'ACTIVE_WRITE'
+        order by id asc limit 1
+    </select>
+
+    <insert id="insertRegistry" parameterType="com.ruoyi.system.domain.MedicalContractRegistry" useGeneratedKeys="true" keyProperty="id">
+        insert into medical_contract_registry (
+            contract_name, contract_version, contract_address, group_id,
+            code_hash, deploy_tx_hash, `role`, remark, created_at, updated_at
+        ) values (
+            #{contractName}, #{contractVersion}, #{contractAddress}, COALESCE(#{groupId}, 1),
+            #{codeHash}, #{deployTxHash}, #{role}, #{remark}, sysdate(), sysdate()
+        )
+    </insert>
+
+    <update id="demoteActiveWrite">
+        update medical_contract_registry
+        set `role` = 'READ_ONLY', updated_at = sysdate()
+        where group_id = #{groupId} and `role` = 'ACTIVE_WRITE'
+        <if test="excludeId != null">and id &lt;&gt; #{excludeId}</if>
+    </update>
+
+    <update id="updateRole">
+        update medical_contract_registry
+        set `role` = #{role}, updated_at = sysdate()
+        where id = #{id}
+    </update>
+</mapper>

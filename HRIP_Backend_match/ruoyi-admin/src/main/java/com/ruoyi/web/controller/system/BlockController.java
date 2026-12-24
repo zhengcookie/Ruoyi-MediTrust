@@ -258,6 +258,24 @@ public class BlockController {
         return blockService.verifyMedicalRecord(recordId);
     }
 
+    /** T02 管理员：合约台账列表（Service 内同样做管理员校验） */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @GetMapping(path = "/contractRegistry/list", produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject listContractRegistry() {
+        return blockService.listContractRegistry();
+    }
+
+    /** T02 管理员：当前写入合约信息 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @GetMapping(path = "/contractRegistry/activeWrite", produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject getActiveWriteContract() {
+        return blockService.getActiveWriteContract();
+    }
+
     @ResponseBody
     @CrossOrigin
     @PreAuthorize("@ss.hasAnyRoles('doctor,admin')")

@@ -45,6 +45,7 @@ public class FakeBlockchainEvidenceGateway implements BlockchainEvidenceGateway 
     }
 
     /** 测试辅助：向指定合约地址写入存证（模拟已部署在其它合约地址上的历史存证）。 */
+    @Override
     public EvidenceOnChainReceipt storeEvidenceAt(String contractAddress, EvidenceStoreCommand command) {
         storeCalls++;
         if (failStore) {
