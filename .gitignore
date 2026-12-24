@@ -48,18 +48,14 @@ dump.rdb
 # ---- 一次性修复/排查脚本（本地工具，不入库）----
 fix-javapath.ps1
 
-# ---- 配置与密钥的本地覆盖 ----
-# 注意：conf/ 下的证书与 *.pem 私钥目前仍被 Git 跟踪，
-# 需要在单独的安全整改里移出版本库并轮换，不在此处静默忽略，
-# 否则会让"仍在跟踪"的问题被掩盖、难以发现。
-HRIP_Backend_match/ruoyi-admin/src/main/resources/conf/backup_original/
-
-# ---- 密钥与证书（绝不入库）----
-# 这些文件曾被提交，且仓库是公开的。移出后必须轮换，
-# 仅删除跟踪不能挽回已泄露的私钥。
-HRIP_Backend_match/ruoyi-admin/src/main/resources/conf/*.key
-HRIP_Backend_match/ruoyi-admin/src/main/resources/conf/*.crt
-HRIP_Backend_match/ruoyi-admin/src/main/resources/account/*.pem
+# ---- FISCO 密钥与证书（本地外置目录，递归忽略，绝不入库）----
+# 默认目录 HRIP_Backend_match/secrets/fisco/{conf,account}，含 cert/key/PEM、
+# 备份目录（包括 backup_original）、生成目录和任意子目录，都不进入版本库或打包资源。
+# 这些材料曾被提交到公开仓库；外置后仍须轮换，忽略规则不能替代轮换。
+HRIP_Backend_match/secrets/
+# 也禁止把证书、账号 PEM 或备份误放回打包资源目录。
+HRIP_Backend_match/ruoyi-admin/src/main/resources/conf/
+HRIP_Backend_match/ruoyi-admin/src/main/resources/account/
 
 # ---- 临时工作目录（无长期价值，不入库）----
 .scratch/

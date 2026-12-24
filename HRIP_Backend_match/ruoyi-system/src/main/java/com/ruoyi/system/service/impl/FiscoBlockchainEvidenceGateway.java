@@ -16,18 +16,23 @@ import org.fisco.bcos.sdk.config.model.ConfigProperty;
 import org.fisco.bcos.sdk.crypto.hash.Keccak256;
 import org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair;
 import org.fisco.bcos.sdk.model.TransactionReceipt;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import javax.annotation.PreDestroy;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * T3 FISCO 存证网关：S3 的唯一链边界实现。
@@ -35,6 +40,8 @@ import java.util.Optional;
  */
 @Service
 public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway {
+
+    private static final Logger log = LoggerFactory.getLogger(FiscoBlockchainEvidenceGateway.class);
 
     @Autowired(required = false)
     private ConfigProperty configProperty;
@@ -61,13 +68,38 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
     /** FISCO SDK 的 Client/CryptoKeyPair 只在真正访问链时创建，避免节点离线时启动/验真受 Spring bean 创建失败阻断。 */
     private volatile Client client;
     private volatile CryptoKeyPair cryptoKeyPair;
+    /** SDK 持有连接、线程池与群组客户端；必须与 client 一起保存，失败或 Bean 销毁时关闭。 */
+    private volatile BcosSDK sdk;
+    /** 关闭后不再允许重新建连，避免销毁与探活并发时留下无人回收的 SDK。 */
+    private volatile boolean closed;
 
     /** 非默认群组的链上 Client 缓存（群组号 -> Client），按需懒加载。 */
     private final Map<Integer, Client> groupClients = new java.util.concurrent.ConcurrentHashMap<>();
+    /** 每个非默认群组 Client 所属的 SDK，随 Client 一同创建、复用和关闭。 */
+    private final Map<Integer, BcosSDK> groupSdks = new java.util.concurrent.ConcurrentHashMap<>();
 
-    private Client clientForGroup(Integer targetGroupId) throws ConfigException {
-        int gid = targetGroupId == null ? (groupId == null ? 1 : groupId) : targetGroupId;
-        if (groupId == null || groupId.equals(gid)) {
+    protected BcosSDK createSdk(ConfigOption option) {
+        return new BcosSDK(option);
+    }
+
+    private ConfigOption resolveConfigOption() throws ConfigException {
+        ConfigOption option = configOption;
+        if (option != null) {
+            return option;
+        }
+        if (configProperty == null) {
+            throw new IllegalStateException("FISCO 配置缺失：无法创建链上 Client");
+        }
+        return new ConfigOption(configProperty);
+    }
+
+    private synchronized Client clientForGroup(Integer targetGroupId) throws ConfigException {
+        if (closed) {
+            throw new IllegalStateException("FISCO 网关已关闭，无法创建链上 Client");
+        }
+        int defaultGid = groupId == null ? 1 : groupId;
+        int gid = targetGroupId == null ? defaultGid : targetGroupId;
+        if (gid == defaultGid) {
             ensureChainClient();
             return client;
         }
@@ -75,20 +107,26 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
         if (cached != null) {
             return cached;
         }
-        ConfigOption option = configOption;
-        if (option == null) {
-            if (configProperty == null) {
-                throw new IllegalStateException("FISCO 配置缺失：无法创建链上 Client");
+        ConfigOption option = resolveConfigOption();
+        BcosSDK createdSdk = null;
+        try {
+            createdSdk = createSdk(option);
+            Client created = createdSdk.getClient(gid);
+            if (created == null) {
+                throw new IllegalStateException("FISCO SDK 未返回群组 " + gid + " 的 Client");
             }
-            option = new ConfigOption(configProperty);
+            groupSdks.put(gid, createdSdk);
+            groupClients.put(gid, created);
+            return created;
+        } catch (RuntimeException e) {
+            stopSdk(createdSdk, e);
+            throw e;
         }
-        Client created = new BcosSDK(option).getClient(gid);
-        groupClients.putIfAbsent(gid, created);
-        return groupClients.get(gid);
     }
 
     private CryptoKeyPair keyPairForClient(Client targetClient, Integer targetGroupId) {
-        if (groupId == null || groupId.equals(targetGroupId) || targetClient == this.client) {
+        int defaultGid = groupId == null ? 1 : groupId;
+        if (targetGroupId == null || targetGroupId == defaultGid || targetClient == this.client) {
             return cryptoKeyPair;
         }
         return targetClient.getCryptoSuite().getCryptoKeyPair();
@@ -114,19 +152,71 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
             });
 
     private synchronized void ensureChainClient() throws ConfigException {
+        if (closed) {
+            throw new IllegalStateException("FISCO 网关已关闭，无法创建链上 Client");
+        }
         if (client != null && cryptoKeyPair != null) {
             return;
         }
-        ConfigOption option = configOption;
-        if (option == null) {
-            if (configProperty == null) {
-                throw new IllegalStateException("FISCO 配置缺失：无法创建链上 Client");
+        ConfigOption option = resolveConfigOption();
+        int gid = groupId == null ? 1 : groupId;
+        BcosSDK createdSdk = null;
+        try {
+            createdSdk = createSdk(option);
+            Client created = createdSdk.getClient(gid);
+            if (created == null) {
+                throw new IllegalStateException("FISCO SDK 未返回群组 " + gid + " 的 Client");
             }
-            option = new ConfigOption(configProperty);
+            CryptoKeyPair createdKeyPair = created.getCryptoSuite().getCryptoKeyPair();
+            if (createdKeyPair == null) {
+                throw new IllegalStateException("FISCO SDK 未返回群组 " + gid + " 的账户密钥");
+            }
+            this.sdk = createdSdk;
+            this.cryptoKeyPair = createdKeyPair;
+            this.client = created;
+        } catch (RuntimeException e) {
+            stopSdk(createdSdk, e);
+            throw e;
         }
-        Client created = new BcosSDK(option).getClient(groupId == null ? 1 : groupId);
-        this.cryptoKeyPair = created.getCryptoSuite().getCryptoKeyPair();
-        this.client = created;
+    }
+
+    /** 保留原始建连异常；清理失败的异常附在其 suppressed 中，避免掩盖根因。 */
+    private void stopSdk(BcosSDK target, RuntimeException failure) {
+        if (target == null) {
+            return;
+        }
+        try {
+            target.stopAll();
+        } catch (RuntimeException cleanupFailure) {
+            if (failure != null) {
+                failure.addSuppressed(cleanupFailure);
+            } else {
+                log.warn("FISCO SDK 关闭失败: {}", cleanupFailure.toString());
+            }
+        }
+    }
+
+    /** Spring 销毁单例时回收所有懒加载的 SDK（连接、线程池与群组 Client）。 */
+    @PreDestroy
+    public synchronized void destroy() {
+        closed = true;
+        BcosSDK defaultSdk = this.sdk;
+        this.sdk = null;
+        this.client = null;
+        this.cryptoKeyPair = null;
+        List<BcosSDK> toStop = new ArrayList<>();
+        if (defaultSdk != null) {
+            toStop.add(defaultSdk);
+        }
+        toStop.addAll(groupSdks.values());
+        groupSdks.clear();
+        groupClients.clear();
+        Set<BcosSDK> stopped = new HashSet<>();
+        for (BcosSDK target : toStop) {
+            if (stopped.add(target)) {
+                stopSdk(target, null);
+            }
+        }
     }
 
     /** 供链探活与区块元信息使用：成功后返回已建连的 Client，失败则抛出连接异常由调用方降级。 */
@@ -400,26 +490,31 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
     }
 
     private Long resolveBlockTimestamp(String blockNumber, Client targetClient) {
+        if (blockNumber == null || blockNumber.trim().isEmpty()) {
+            return null;
+        }
         try {
-            if (blockNumber == null) return Instant.now().getEpochSecond();
             Client c = targetClient != null ? targetClient : client;
             if (c == null) {
                 ensureChainClient();
                 c = client;
             }
-            BigInteger bn = blockNumber.startsWith("0x") ? new BigInteger(blockNumber.substring(2), 16) : new BigInteger(blockNumber);
+            String rawNumber = blockNumber.trim();
+            BigInteger bn = rawNumber.startsWith("0x")
+                    ? new BigInteger(rawNumber.substring(2), 16) : new BigInteger(rawNumber);
             BcosBlock block = c.getBlockByNumber(bn, false);
-            if (block != null && block.getBlock() != null && block.getBlock().getTimestamp() != null) {
-                String ts = block.getBlock().getTimestamp();
-                BigInteger v = ts.startsWith("0x") ? new BigInteger(ts.substring(2), 16) : new BigInteger(ts);
-                // FISCO returns ms timestamp
-                long l = v.longValue();
-                return l > 10_000_000_000L ? l / 1000L : l;
+            if (block == null || block.getBlock() == null || block.getBlock().getTimestamp() == null) {
+                return null;
             }
+            String ts = block.getBlock().getTimestamp().trim();
+            BigInteger v = ts.startsWith("0x") ? new BigInteger(ts.substring(2), 16) : new BigInteger(ts);
+            // FISCO returns ms timestamp
+            long l = v.longValue();
+            return l > 10_000_000_000L ? l / 1000L : l;
         } catch (Exception ignored) {
-            // fall back to now
+            // 节点不可用或返回异常数据时保留空值，由上层区分“未知链上时间”而非伪造本机时间。
+            return null;
         }
-        return Instant.now().getEpochSecond();
     }
 
     @Override

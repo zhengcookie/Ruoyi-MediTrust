@@ -47,6 +47,7 @@ import com.ruoyi.system.service.blockchain.OnlineDemoAccessGate;
 import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.*;
 import org.fisco.bcos.sdk.client.Client;
 import org.fisco.bcos.sdk.client.protocol.response.BcosBlock;
+import org.fisco.bcos.sdk.client.protocol.response.BlockNumber;
 import org.fisco.bcos.sdk.client.protocol.response.TotalTransactionCount;
 import org.fisco.bcos.sdk.model.TransactionReceipt;
 import org.fisco.bcos.sdk.transaction.model.exception.ContractException;
@@ -2327,7 +2328,7 @@ public class BlockServiceImpl implements IBlockService {
 
         boolean available;
         try {
-            fiscoBlockchainEvidenceGateway.requireChainClient().getBlockNumber();
+            requireBlockHeight(fiscoBlockchainEvidenceGateway.requireChainClient().getBlockNumber());
             available = true;
         } catch (Exception e) {
             available = false;
@@ -2400,7 +2401,7 @@ public class BlockServiceImpl implements IBlockService {
         Map<String, Object> response = new HashMap<>();
         try {
             Client chainClient = fiscoBlockchainEvidenceGateway.requireChainClient();
-            BigInteger latestBlockNumber = chainClient.getBlockNumber().getBlockNumber();
+            BigInteger latestBlockNumber = requireBlockHeight(chainClient.getBlockNumber());
             BcosBlock block = chainClient.getBlockByNumber(latestBlockNumber, true);
             List<BcosBlock.TransactionResult> transactions = block.getBlock().getTransactions();
             if (transactions != null && !transactions.isEmpty()) {
@@ -2411,10 +2412,12 @@ public class BlockServiceImpl implements IBlockService {
                 }
             }
             TotalTransactionCount totalTransactionCount = chainClient.getTotalTransactionCount();
-            String hexString = totalTransactionCount.getTotalTransactionCount().getTxSum();
-            hexString = hexString.startsWith("0x") ? hexString.substring(2) : hexString;
+            String hexString = totalTransactionCount.getTotalTransactionCount().getTxSum().trim();
+            if (hexString.startsWith("0x") || hexString.startsWith("0X")) {
+                hexString = hexString.substring(2);
+            }
             response.put("blockNumber", latestBlockNumber);
-            response.put("transactionCount", Integer.parseInt(hexString, 16));
+            response.put("transactionCount", new BigInteger(hexString, 16));
             response.put("available", true);
         } catch (Exception e) {
             log.warn("链上元数据不可用: {}", e.getMessage());
@@ -2426,6 +2429,19 @@ public class BlockServiceImpl implements IBlockService {
         }
         return response;
     }
+
+    /** SDK 会把空高度懒解码成 0，必须先校验原始 RPC 结果再认定节点可用。 */
+    private BigInteger requireBlockHeight(BlockNumber height) {
+        if (height == null || height.getResult() == null || height.getResult().trim().isEmpty()) {
+            throw new IllegalStateException("节点未返回区块高度");
+        }
+        BigInteger blockNumber = height.getBlockNumber();
+        if (blockNumber == null) {
+            throw new IllegalStateException("节点未返回可解析的区块高度");
+        }
+        return blockNumber;
+    }
+
     @Override
     public JSONObject isCompleteMedicalRecord(BigInteger recordId) {
         JSONObject outPut = new JSONObject();

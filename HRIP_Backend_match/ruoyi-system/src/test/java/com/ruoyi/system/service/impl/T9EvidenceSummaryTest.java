@@ -21,6 +21,9 @@ import com.ruoyi.system.service.MedicalRecordEvidenceService;
 import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.VerificationCodeService;
 import org.fisco.bcos.sdk.client.Client;
+import org.fisco.bcos.sdk.client.protocol.response.BcosBlock;
+import org.fisco.bcos.sdk.client.protocol.response.BlockNumber;
+import org.fisco.bcos.sdk.client.protocol.response.TotalTransactionCount;
 import org.fisco.bcos.sdk.crypto.keypair.CryptoKeyPair;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,6 +33,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.lang.reflect.Field;
+import java.math.BigInteger;
+import java.util.Collections;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -131,7 +137,7 @@ class T9EvidenceSummaryTest {
         Map<String, Object> out = svc.getEvidenceSummary();
 
         assertEquals(200, out.get("code"));
-        assertTrue((Boolean) out.get("available"));
+        assertFalse((Boolean) out.get("available"), "探活响应为 null 不能算链可用");
         Map<String, Object> evidence = child(out, "evidence");
         assertEquals(3, evidence.get("pending"));
         assertEquals(6, evidence.get("evidenced"));
@@ -225,6 +231,87 @@ class T9EvidenceSummaryTest {
         assertNotNull(evidence);
         assertEquals(2, evidence.get("evidenced"));
     }
+
+    @Test
+    @DisplayName("T9: 节点返回真实区块高度时才标记链可用")
+    void reachableNodeReportsAvailable() {
+        when(actorResolver.current()).thenReturn(actor("admin"));
+        when(evidenceMapper.countByStatus(anyString())).thenReturn(0);
+        when(profileMapper.countByMedicalRole(anyString())).thenReturn(0);
+        when(appointmentsMapper.countByStatus(anyString())).thenReturn(0);
+        when(medicalRecordMapper.countByStatus(anyString())).thenReturn(0);
+        BlockNumber height = new BlockNumber();
+        height.setResult("0x64");
+        when(client.getBlockNumber()).thenReturn(height);
+
+        Map<String, Object> out = svc.getEvidenceSummary();
+
+        assertEquals(200, out.get("code"));
+        assertTrue((Boolean) out.get("available"));
+    }
+
+    @Test
+    @DisplayName("T9: 节点返回非空响应但原始高度为空时不可用")
+    void emptyRawBlockHeightReportsUnavailable() {
+        when(actorResolver.current()).thenReturn(actor("admin"));
+        when(evidenceMapper.countByStatus(anyString())).thenReturn(0);
+        when(profileMapper.countByMedicalRole(anyString())).thenReturn(0);
+        when(appointmentsMapper.countByStatus(anyString())).thenReturn(0);
+        when(medicalRecordMapper.countByStatus(anyString())).thenReturn(0);
+        when(client.getBlockNumber()).thenReturn(new BlockNumber());
+
+        Map<String, Object> out = svc.getEvidenceSummary();
+
+        assertEquals(200, out.get("code"));
+        assertFalse((Boolean) out.get("available"));
+    }
+
+    @Test
+    @DisplayName("T9: 链上交易总数超过有符号 64 位范围时不截断、不降级")
+    void blockchainInfoKeepsTransactionCountBeyondSignedLong() {
+        BlockNumber height = new BlockNumber();
+        height.setResult("0x64");
+        when(client.getBlockNumber()).thenReturn(height);
+        BcosBlock block = new BcosBlock();
+        BcosBlock.Block header = new BcosBlock.Block();
+        header.setTransactions(Collections.emptyList());
+        block.setResult(header);
+        when(client.getBlockByNumber(BigInteger.valueOf(100), true)).thenReturn(block);
+        TotalTransactionCount totals = new TotalTransactionCount();
+        TotalTransactionCount.TransactionCountInfo info = new TotalTransactionCount.TransactionCountInfo();
+        info.setTxSum("0x10000000000000000");
+        totals.setResult(info);
+        when(client.getTotalTransactionCount()).thenReturn(totals);
+
+        Map<String, Object> out = svc.getBlockchainInfo();
+
+        assertEquals(Boolean.TRUE, out.get("available"));
+        assertEquals(new BigInteger("10000000000000000", 16), out.get("transactionCount"));
+        assertEquals(BigInteger.valueOf(100), out.get("blockNumber"));
+    }
+    @Test
+    @DisplayName("T9: 链上元数据不把空原始高度误当作创世块并标记可用")
+    void blockchainInfoRejectsEmptyRawBlockHeight() {
+        when(client.getBlockNumber()).thenReturn(new BlockNumber());
+        BcosBlock block = new BcosBlock();
+        BcosBlock.Block header = new BcosBlock.Block();
+        header.setTransactions(Collections.emptyList());
+        block.setResult(header);
+        // 旧实现会把空原始结果解码成零并继续走到创世块；这些桩让该错误路径可观测。
+        lenient().when(client.getBlockByNumber(BigInteger.ZERO, true)).thenReturn(block);
+        TotalTransactionCount totals = new TotalTransactionCount();
+        TotalTransactionCount.TransactionCountInfo info = new TotalTransactionCount.TransactionCountInfo();
+        info.setTxSum("0x1");
+        totals.setResult(info);
+        lenient().when(client.getTotalTransactionCount()).thenReturn(totals);
+
+        Map<String, Object> out = svc.getBlockchainInfo();
+
+        assertEquals(Boolean.FALSE, out.get("available"));
+        assertEquals(0, out.get("blockNumber"));
+        assertEquals(0, out.get("transactionCount"));
+    }
+
     private MedicalActor actor(String role) {
         return MedicalActor.of(profile(role));
     }

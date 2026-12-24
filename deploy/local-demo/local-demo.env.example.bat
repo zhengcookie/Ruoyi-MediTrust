@@ -54,5 +54,8 @@ rem For a real on-chain demo set the deployed evidence contract address and run 
 rem node with the matching certs. (#87 retired the old MedicalPlatform/asset contract; evidence only.)
 set FISCO_EVIDENCE_ADDRESS=0x0000000000000000000000000000000000000000
 rem Optional node/cert overrides; defaults match the one-click local single-node setup.
+rem Credentials stay in the gitignored HRIP_Backend_match/secrets directory (or another env-pointed external path), never in src/main/resources.
 rem set FISCO_NODES=127.0.0.1:20200
-rem set FISCO_CERT_PATH=ruoyi-admin/src/main/resources/conf
+rem set FISCO_CERT_PATH=secrets/fisco/conf
+rem set FISCO_ACCOUNT_FILE_PATH=secrets/fisco/account/0Admin_key_0xb4f940e971b07ba2182176b6b068ad8aeb59aa42.pem
+rem set FISCO_GROUP_ID=1

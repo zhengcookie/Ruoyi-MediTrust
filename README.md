@@ -143,8 +143,9 @@
 - Node.js `^20.19.0 || >=22.12.0`（Vite 8 的要求）
 - MySQL 8.0、Redis（默认 `127.0.0.1:6379`）
 - FISCO-BCOS 2.x 节点，默认 `127.0.0.1:20200`、群组 `1`（开发链；一键启动预检对节点不可达只告警，后端仍可启动，但真实上链存证不可用）
-  - 根目录 `local.env.bat` 只服务开发/本地联调：固定连 20200，并设置 `FISCO_CERT_PATH` 指向与 20200 匹配的 SDK 证书（`ca.crt`/`sdk.crt`/`sdk.key`，本地放置、勿提交）以及部署在 20200 的 `FISCO_EVIDENCE_ADDRESS`。`ruoyi-admin/src/main/resources/conf` 默认证书已换成当前 20200 开发链 SDK 证书；换链/重建节点后必须同步换证书，否则会报 PKIX `Path does not chain with any of the trust anchors` / `certificate verify failed`。
-  - 20210 演示链只给 `deploy/online-demo` 用，不写进根目录 `local.env.bat`；演示用自己的 env（参考 `deploy/online-demo/env/online-demo.env.example`）并覆盖 `FISCO_NODES`/`FISCO_CERT_PATH`/`FISCO_EVIDENCE_ADDRESS`。
+  - 根目录 `local.env.bat` 只服务开发/本地联调：默认连 20200、群组 1；用 `FISCO_NODES`、`FISCO_GROUP_ID`（正整数，默认 `1`）覆盖，用 `FISCO_CERT_PATH`、`FISCO_ACCOUNT_FILE_PATH` 指向与节点匹配的 SDK 证书（`ca.crt`/`sdk.crt`/`sdk.key`）和账号 PEM，并设置部署在 20200 的 `FISCO_EVIDENCE_ADDRESS`。后端默认从 `HRIP_Backend_match` 工作目录读取 `secrets/fisco/conf` 与 `secrets/fisco/account/0Admin_key_0xb4f940e971b07ba2182176b6b068ad8aeb59aa42.pem`；`HRIP_Backend_match/secrets/` 整目录已在 `.gitignore` 中，证书、账号私钥、备份与生成文件只放外部本地目录（或用环境变量指向其他外部绝对路径），不可放进 `src/main/resources`，也不会打进 jar。换链/重建节点后必须同步换证书与账号，否则会报 PKIX `Path does not chain with any of the trust anchors` / `certificate verify failed`。
+  - 仓库历史曾跟踪旧 `conf`/`account` 材料；它们不应再被视为机密或可信凭据。拿到仓库后请使用自行生成/签发的证书与轮换后的账号，旧材料不能随包分发；一键预检会提示外部默认路径下缺失的证书/账号，但不会把它们复制到打包资源。
+  - 20210 演示链只给 `deploy/online-demo` 用，不写进根目录 `local.env.bat`；演示用自己的 env（参考 `deploy/online-demo/env/online-demo.env.example`）并覆盖 `FISCO_NODES`/`FISCO_CERT_PATH`/`FISCO_ACCOUNT_FILE_PATH`/`FISCO_EVIDENCE_ADDRESS`（按需 `FISCO_GROUP_ID`）。
 
 ### 1. 克隆与配置
 

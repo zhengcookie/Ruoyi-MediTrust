@@ -195,14 +195,15 @@ meditrust:
     key: "${MEDITRUST_RECORD_KEY:}"
 
 fisco:
-  # 默认本机单节点；可用 FISCO_NODES（nodeList，逗号分隔多节点）/ FISCO_CERT_PATH 覆盖
+  # 默认本机单节点与群组 1；FISCO_GROUP_ID 必须是正整数。
+  # 证书/账号私钥外置在本地忽略目录 secrets/fisco（相对后端目录），不进 jar；
+  # 可用 FISCO_CERT_PATH / FISCO_ACCOUNT_FILE_PATH 指向其他外部路径。
   nodeList: "${FISCO_NODES:127.0.0.1:20200}"
-  groupId: 1
-  certPath: "${FISCO_CERT_PATH:ruoyi-admin/src/main/resources/conf}"
+  groupId: ${FISCO_GROUP_ID:1}
+  certPath: "${FISCO_CERT_PATH:secrets/fisco/conf}"
 
   contractAddress:
     # issue #87：旧 MedicalPlatform 已退场；不再配置 asset 地址，仅保留 evidence。
     evidence: "${FISCO_EVIDENCE_ADDRESS:}"
   account:
-    accountAddress: ${FISCO_ACCOUNT_ADDRESS:ruoyi-admin/src/main/resources/account}
-    accountFilePath: ${FISCO_ACCOUNT_FILE_PATH:ruoyi-admin/src/main/resources/account/0Admin_key_0xb4f940e971b07ba2182176b6b068ad8aeb59aa42.pem}
+    accountFilePath: "${FISCO_ACCOUNT_FILE_PATH:secrets/fisco/account/0Admin_key_0xb4f940e971b07ba2182176b6b068ad8aeb59aa42.pem}"

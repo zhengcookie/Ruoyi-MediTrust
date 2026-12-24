@@ -229,9 +229,19 @@ if ($reachableNode) {
     Add-Warning ("FISCO node is not reachable (FISCO_NODES={0}); evidence degrades to local markers, backend still starts" -f $fiscoNodes)
 }
 
+# ---------------------------------------------------------------- FISCO group
+$groupIdSetting = Get-EnvValue 'FISCO_GROUP_ID'
+if (Test-Blank $groupIdSetting) { $groupIdSetting = '1' }
+$groupId = 0
+if (-not [int]::TryParse($groupIdSetting, [ref]$groupId) -or $groupId -le 0) {
+    Add-Missing ("FISCO_GROUP_ID must be a positive integer (default 1): {0}" -f $groupIdSetting)
+} else {
+    Write-Output ("[OK] FISCO group id: {0}" -f $groupId)
+}
+
 # ---------------------------------------------------------------- FISCO certs / account
 $certSetting = Get-EnvValue 'FISCO_CERT_PATH'
-if (Test-Blank $certSetting) { $certSetting = 'ruoyi-admin\src\main\resources\conf' }
+if (Test-Blank $certSetting) { $certSetting = 'secrets\fisco\conf' }
 if (-not [System.IO.Path]::IsPathRooted($certSetting)) { $certSetting = Join-Path $backendDir $certSetting }
 $certMissing = @()
 foreach ($certFile in @('ca.crt', 'sdk.crt', 'sdk.key')) {
@@ -243,9 +253,12 @@ if ($certMissing.Count -gt 0) {
     Write-Output ("[OK] FISCO SDK certificates: {0}" -f $certSetting)
 }
 
-$accountFile = Join-Path $backendDir 'ruoyi-admin\src\main\resources\account\0Admin_key_0xb4f940e971b07ba2182176b6b068ad8aeb59aa42.pem'
+$accountSetting = Get-EnvValue 'FISCO_ACCOUNT_FILE_PATH'
+if (Test-Blank $accountSetting) { $accountSetting = 'secrets\fisco\account\0Admin_key_0xb4f940e971b07ba2182176b6b068ad8aeb59aa42.pem' }
+if (-not [System.IO.Path]::IsPathRooted($accountSetting)) { $accountSetting = Join-Path $backendDir $accountSetting }
+$accountFile = $accountSetting
 if (-not (Test-Path -LiteralPath $accountFile -PathType Leaf)) {
-    Add-Missing ("FISCO account key missing: {0} (copy the local account PEM into ruoyi-admin\src\main\resources\account)" -f $accountFile)
+    Add-Missing ("FISCO account key missing: {0} (set FISCO_ACCOUNT_FILE_PATH to an existing local PEM file outside the packaged resources)" -f $accountFile)
 } else {
     Write-Output ("[OK] FISCO account key: {0}" -f $accountFile)
 }
