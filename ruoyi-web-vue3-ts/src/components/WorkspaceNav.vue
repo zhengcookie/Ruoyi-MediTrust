@@ -5,7 +5,13 @@
     :default-active="activePath"
     :aria-label="ariaLabel || '工作空间导航'"
   >
-    <el-menu-item v-for="item in items" :key="item.path" :index="item.path">
+    <el-menu-item
+      v-for="item in items"
+      :key="item.path"
+      :index="item.path"
+      :aria-label="item.label"
+      :title="item.label"
+    >
       <el-icon><component :is="item.icon" /></el-icon>
       <span>{{ item.label }}</span>
     </el-menu-item>

@@ -100,7 +100,10 @@ describe("MediTrust shared workspace navigation", () => {
       await nextTick();
       const active = host.querySelector(".workspace-menu .is-active");
       expect(active?.textContent).toContain("挂号预约");
-      expect(host.querySelectorAll(".workspace-menu .el-menu-item")).toHaveLength(2);
+      const menuItems = host.querySelectorAll(".workspace-menu .el-menu-item");
+      expect(menuItems).toHaveLength(2);
+      expect(Array.from(menuItems).map((el) => el.getAttribute("aria-label"))).toEqual(["首页", "挂号预约"]);
+      expect(Array.from(menuItems).map((el) => el.getAttribute("title"))).toEqual(["首页", "挂号预约"]);
     } finally {
       app.unmount();
     }

@@ -1,7 +1,7 @@
 <template>
   <div id="base" class="medical-shell" :class="currentTheme">
     <aside class="sidebar" aria-label="MediTrust 侧边导航">
-      <router-link to="/" class="brand" aria-label="云链·医问 MediTrust">
+      <router-link :to="brandHome" class="brand" aria-label="云链·医问 MediTrust">
         <img src="@/assets/images/首页/u12.png" alt="" width="34" height="34" />
         <span class="brand-copy">
           <span class="brand-name">云链·医问</span>
@@ -53,7 +53,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import { Brush, Check } from "@element-plus/icons-vue";
 import { themes, defaultTheme } from "../constants/themes";
 import { applyTheme } from "../utils/theme";
@@ -70,6 +71,12 @@ withDefaults(
 
 const currentTheme = ref(defaultTheme.name);
 const settingsVisible = ref(false);
+const route = useRoute();
+const brandHome = computed(() => {
+  if (route.path.startsWith("/patient/")) return "/patient/personalInformation";
+  if (route.path.startsWith("/admin/")) return "/admin/index";
+  return "/doctor/index";
+});
 
 const handleThemeChange = (themeName: string) => {
   const theme = themes.find((t) => t.name === themeName);

@@ -62,4 +62,34 @@ describe("shared layout theme picker", () => {
       app.unmount();
     }
   });
+
+  it.each([
+    ["/doctor/index", "/doctor/index"],
+    ["/patient/myMedical", "/patient/personalInformation"],
+    ["/admin/users", "/admin/index"],
+  ])("links the brand to the role home instead of login for %s", async (initialPath, expectedHref) => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: "/", redirect: "/login" },
+        { path: "/login", component: { template: "<div />" } },
+        { path: "/:pathMatch(.*)*", component: { template: "<div />" } },
+      ],
+    });
+    await router.push(initialPath);
+    await router.isReady();
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const app = createApp({
+      template: "<BaseLayout workspace='验证工作台'><p>内容</p></BaseLayout>",
+      components: { BaseLayout },
+    });
+    try {
+      app.use(router).use(ElementPlus).mount(host);
+      await nextTick();
+      expect(host.querySelector(".brand")?.getAttribute("href")).toBe(expectedHref);
+    } finally {
+      app.unmount();
+    }
+  });
 });
