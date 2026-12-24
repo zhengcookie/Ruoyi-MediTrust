@@ -65,11 +65,11 @@ class T02ContractRegistryTest {
     @Mock private MedicalActorResolver actorResolver;
     @Mock private MedicalAuditService auditService;
     @Mock private MedicalRecordAuthorizationMapper authorizationMapper;
-    @Mock private DoctorSignatureService signatureService;
     @Mock private MedicalContractRegistryMapper registryMapper;
     @Mock private MedicalRecordAnchorHistoryMapper historyMapper;
 
     private FakeBlockchainEvidenceGateway gateway;
+    private DoctorSignatureService signatureService;
     private ContractRegistryService registryService;
     private MedicalRecordEvidenceService evidenceService;
     private MedicalRecord record;
@@ -79,6 +79,7 @@ class T02ContractRegistryTest {
     @BeforeEach
     void setUp() throws Exception {
         gateway = new FakeBlockchainEvidenceGateway();
+        signatureService = new DoctorSignatureService();
         registryService = new ContractRegistryService(registryMapper, historyMapper, actorResolver, auditService);
         setField(registryService, "defaultGroupId", 1);
         setField(registryService, "fallbackContractAddress", V1);
@@ -110,6 +111,7 @@ class T02ContractRegistryTest {
         version.setRecordId(100L);
         version.setVersionNo(1);
         lenient().when(versionMapper.selectByRecordAndVersion(100L, 1)).thenReturn(version);
+        lenient().when(versionMapper.selectByRecordAndVersion(eq(101L), eq(1))).thenReturn(null);
 
         lenient().when(evidenceMapper.selectByRecordAndVersion(100L, 1)).thenAnswer(inv -> rows.get("100:1"));
         lenient().doAnswer(inv -> {
@@ -123,22 +125,7 @@ class T02ContractRegistryTest {
             return 1;
         }).when(evidenceMapper).updateEvidence(any(MedicalRecordEvidence.class));
 
-        MedicalUserProfile doc = new MedicalUserProfile();
-        doc.setSignPubKey("pubkey");
-        lenient().when(profileMapper.selectByInfoId(any())).thenReturn(doc);
-        lenient().when(versionMapper.selectByRecordAndVersion(eq(100L), anyInt())).thenAnswer(inv -> {
-            String hash = record.getContentHash();
-            version.setContentHash(hash);
-            version.setDoctorSignature(version.getDoctorSignature() == null ? "sig" : version.getDoctorSignature());
-            return version;
-        });
-        lenient().when(medicalRecordMapper.selectMedicalRecordById(100L)).thenAnswer(inv -> {
-            if (record.getContentHash() == null) {
-                record.setContentHash(evidenceService.computeRecordHash(record));
-            }
-            return record;
-        });
-        lenient().when(signatureService.verify(anyString(), anyString(), anyString())).thenReturn(true);
+        lenient().when(medicalRecordMapper.selectMedicalRecordById(100L)).thenReturn(record);
 
         MedicalActor doctor = new MedicalActor();
         doctor.setMedicalRole("doctor");
@@ -159,15 +146,24 @@ class T02ContractRegistryTest {
         return c;
     }
 
-    private void mockSignedReady() {
-        String hash = evidenceService.computeRecordHash(record, MedicalRecordVersion.CANONICAL_V1);
-        record.setContentHash(hash);
-        version.setCanonicalVersion(MedicalRecordVersion.CANONICAL_V1);
-        version.setContentHash(hash);
-        version.setDoctorSignature("sig");
-        version.setSignerPubKey("pubkey");
-        lenient().when(versionMapper.selectByRecordAndVersion(100L, 1)).thenReturn(version);
+    /** #123：用真实医生密钥与真实规范化快照准备已签署版本，避免假签名绕过严格验签。 */
+    private void mockSignedReady() throws Exception {
+        signVersion(record, version, MedicalRecordVersion.CANONICAL_V1);
         record.setStatus(MedicalRecord.STATUS_SIGNED);
+    }
+
+    private void signVersion(MedicalRecord target, MedicalRecordVersion targetVersion, int canonicalVersion) throws Exception {
+        target.setVersionNo(1);
+        targetVersion.setCanonicalVersion(canonicalVersion);
+        java.util.Map<String, Object> fields = com.ruoyi.system.service.MedicalRecordHasher.canonicalFieldsForVersion(target, canonicalVersion);
+        String snapshot = com.ruoyi.system.service.MedicalRecordCanonicalizer.canonicalJson(fields);
+        String hash = com.ruoyi.system.service.MedicalRecordHasher.hashSnapshot(snapshot, canonicalVersion);
+        DoctorSignatureService.KeyMaterial km = signatureService.generateKeyMaterial("MediTrustDemoMasterKey_2026_32B!");
+        target.setContentHash(hash);
+        targetVersion.setContentHash(hash);
+        targetVersion.setSnapshot(snapshot);
+        targetVersion.setDoctorSignature(signatureService.sign(hash, km.getPrivateKeyCipher(), "MediTrustDemoMasterKey_2026_32B!"));
+        targetVersion.setSignerPubKey(km.getPublicKeyBase64());
     }
 
     @Test
@@ -222,15 +218,8 @@ class T02ContractRegistryTest {
         MedicalRecordVersion nv = new MedicalRecordVersion();
         nv.setRecordId(101L);
         nv.setVersionNo(1);
-        nv.setCanonicalVersion(MedicalRecordVersion.CANONICAL_V1);
-        nv.setDoctorSignature("sig");
-        nv.setSignerPubKey("pubkey");
-        when(versionMapper.selectByRecordAndVersion(eq(101L), eq(1))).thenAnswer(inv -> {
-            if (nv.getContentHash() == null) nv.setContentHash(evidenceService.computeRecordHash(newRec));
-            return nv;
-        });
-        newRec.setContentHash(evidenceService.computeRecordHash(newRec, MedicalRecordVersion.CANONICAL_V1));
-        nv.setContentHash(newRec.getContentHash());
+        signVersion(newRec, nv, MedicalRecordVersion.CANONICAL_V1);
+        lenient().when(versionMapper.selectByRecordAndVersion(eq(101L), eq(1))).thenReturn(nv);
         newRec.setStatus(MedicalRecord.STATUS_SIGNED);
         JSONObject second = evidenceService.evidenceRecord(101L);
         assertEquals(200, second.getIntValue("code"), "evidence2: " + second);
@@ -301,6 +290,32 @@ class T02ContractRegistryTest {
         assertEquals(403, registryService.listContractsForAdmin().getIntValue("code"));
         assertEquals(403, registryService.currentWriteContractForAdmin().getIntValue("code"));
         assertEquals(403, registryService.switchActiveWrite(2L).getIntValue("code"));
+    }
+
+    @Test
+    @DisplayName("#123 AC6: 无查看权限的医生验真仍返回 403，不泄露任何严格验真结论，也不触发链查询")
+    void verifyRecordRejectsUnauthorizedDoctorBeforeVerification() throws Exception {
+        mockSignedReady();
+        JSONObject evidenced = evidenceService.evidenceRecord(100L);
+        assertEquals(200, evidenced.getIntValue("code"));
+        int queriesBefore = gateway.queryCalls();
+
+        MedicalActor stranger = new MedicalActor();
+        stranger.setMedicalRole("doctor");
+        stranger.setSysUserId(8L);
+        stranger.setInfoId(8L);
+        stranger.setRealName("OtherDoctor");
+        when(actorResolver.current()).thenReturn(stranger);
+        when(authorizationMapper.selectActive(100L, 8L)).thenReturn(null);
+
+        JSONObject denied = evidenceService.verifyRecord(100L);
+        assertEquals(403, denied.getIntValue("code"), denied.toJSONString());
+        assertEquals("无权限查看该病历验真结果", denied.getString("msg"));
+        assertFalse(denied.containsKey("verificationStatus"));
+        assertFalse(denied.containsKey("trusted"));
+        assertFalse(denied.containsKey("reasonCodes"));
+        assertEquals(queriesBefore, gateway.queryCalls(), "权限拒绝前不得开始链上验真");
+        verify(auditService).accessDenied("doctor", "OtherDoctor", "record:verify:100");
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

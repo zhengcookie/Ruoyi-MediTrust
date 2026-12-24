@@ -595,16 +595,29 @@ export interface MedicalVerifyResult {
   contentHash?: string;
   recomputedHash?: string;
   hashMatch?: boolean;
+  signerPubKey?: string;
+  signerPubKeyFixed?: boolean;
   signatureValid?: boolean;
   chainReceipt?: boolean;
+  pubKeyChainMatch?: boolean;
+  txReceiptVerified?: boolean;
   txHash?: string;
   blockNumber?: string;
   contractAddress?: string;
   evidenceTime?: number;
   evidenceStatus?: string;
   failReason?: string;
-  /** Present when the chain node could not be queried during verification (degraded mode). */
+  /** Independent outcome computed by the backend strict verifier. */
+  verificationStatus?: "TRUSTED" | "MISMATCH" | "CHAIN_UNAVAILABLE";
+  /** Stable machine-readable reasons for a non-trusted outcome. */
+  reasonCodes?: string[];
+  /** Present when a chain query failed; never sufficient on its own to claim tampering. */
   chainError?: string | null;
+  chainEvidenceTime?: number;
+  chainContractAddress?: string;
+  chainStatus?: string;
+  anchorContractAddress?: string;
+  groupId?: number;
   trusted?: boolean;
 }
 

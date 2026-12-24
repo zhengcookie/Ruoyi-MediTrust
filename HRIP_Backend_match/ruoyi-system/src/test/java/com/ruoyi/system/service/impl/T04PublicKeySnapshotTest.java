@@ -121,6 +121,13 @@ class T04PublicKeySnapshotTest {
                     }
                     return 1;
                 });
+        lenient().when(versionMapper.updateSnapshot(anyLong(), anyInt(), anyString()))
+                .thenAnswer(inv -> {
+                    if (storedVersion != null) {
+                        storedVersion.setSnapshot(inv.getArgument(2));
+                    }
+                    return 1;
+                });
         lenient().when(evidenceMapper.insertEvidence(any(MedicalRecordEvidence.class)))
                 .thenAnswer(inv -> {
                     stored = inv.getArgument(0);

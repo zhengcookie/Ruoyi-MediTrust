@@ -21,6 +21,11 @@ public interface MedicalRecordVersionMapper {
                                @Param("versionNo") Integer versionNo,
                                @Param("canonicalVersion") Integer canonicalVersion);
 
+    /** #123：把签署时的规范化病历字段固化进版本快照，验真只从此列重算哈希。 */
+    int updateSnapshot(@Param("recordId") Long recordId,
+                       @Param("versionNo") Integer versionNo,
+                       @Param("snapshot") String snapshot);
+
     /** #122：固化（或回填）该版本签署时的医生签名公钥快照。 */
     int updateSignerPubKey(@Param("recordId") Long recordId,
                            @Param("versionNo") Integer versionNo,

@@ -55,6 +55,12 @@
         where record_id = #{recordId} and version_no = #{versionNo}
     </update>
 
+    <update id="updateSnapshot">
+        update medical_record_version
+        set snapshot = #{snapshot, typeHandler=com.ruoyi.system.handler.EncryptedStringTypeHandler}
+        where record_id = #{recordId} and version_no = #{versionNo}
+    </update>
+
     <update id="updateSignerPubKey">
         update medical_record_version
         set signer_pub_key = #{signerPubKey}

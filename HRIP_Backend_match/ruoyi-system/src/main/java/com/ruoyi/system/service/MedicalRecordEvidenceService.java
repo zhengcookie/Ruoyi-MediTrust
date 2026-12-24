@@ -18,6 +18,7 @@ import com.ruoyi.system.service.blockchain.ContractRegistryService;
 import com.ruoyi.system.service.blockchain.EvidenceOnChainReceipt;
 import com.ruoyi.system.service.blockchain.EvidenceReceiptProjection;
 import com.ruoyi.system.service.blockchain.EvidenceStoreCommand;
+import com.ruoyi.system.service.blockchain.StrictEvidenceVerifier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -85,6 +86,10 @@ public class MedicalRecordEvidenceService {
 
     @Value("${fisco.groupId:1}")
     private Integer evidenceDefaultGroupId = 1;
+
+    /** #123 严格验真协作者；纯单测未注入时用同一组依赖构造，不存在宽松回退。 */
+    @Autowired(required = false)
+    private StrictEvidenceVerifier strictEvidenceVerifier;
 
     // ------------------------------------------------------------------
     // 签署
@@ -158,6 +163,17 @@ public class MedicalRecordEvidenceService {
                 }
             }
             String hash = computeRecordHash(record, canonicalVersion);
+            // #123：签名与哈希必须绑定同一份不可变快照。先规范化当前病历字段并固化到版本行，
+            // 验真只从此快照重算；不再假定版本行里天然有一份与签名一致的 snapshot。
+            String snapshotJson = MedicalRecordCanonicalizer.canonicalJson(
+                    MedicalRecordHasher.canonicalFieldsForVersion(record, canonicalVersion));
+            // 从第一次写库起任何失败都必须回滚，包括快照已写但签名或公钥固化失败的路径。
+            writesStarted = true;
+            int frozenSnapshotRows = versionMapper.updateSnapshot(recordId, versionNo, snapshotJson);
+            if (frozenSnapshotRows != 1) {
+                throw new IllegalStateException("签署快照固化失败：版本快照不存在或未更新");
+            }
+            version.setSnapshot(snapshotJson);
             String signature = signatureService.sign(hash, doctorProfile.getSignPrivKeyCipher(), masterKey);
             // #122：签署时把当时的医生签名公钥固化进该版本，之后验签/存证只认这份快照，医生换钥也不影响旧版本。
             String signerPubKey = doctorProfile.getSignPubKey();
@@ -167,7 +183,6 @@ public class MedicalRecordEvidenceService {
             if (snapshotRows != 1) {
                 throw new IllegalStateException("签署公钥快照固化失败：版本快照不存在或未更新");
             }
-            writesStarted = true;
             record.setContentHash(hash);
             medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_SIGNED, versionNo, hash,
                     String.valueOf(actor.getInfoId()));
@@ -462,87 +477,11 @@ public class MedicalRecordEvidenceService {
         }
         int canonicalVersion = version.getCanonicalVersion() == null
                 ? MedicalRecordVersion.CANONICAL_V1 : version.getCanonicalVersion().intValue();
-
-        String currentHash = computeRecordHash(record, canonicalVersion);
-        String storedHash = record.getContentHash();
-        if (isEmpty(storedHash)) {
-            storedHash = version.getContentHash();
-        }
-        if (isEmpty(storedHash) && ev != null) {
-            storedHash = ev.getContentHash();
-        }
-        boolean hashMatch = !isEmpty(storedHash) && storedHash.equals(currentHash);
-
-        // #122：版本快照是签名与公钥的权威来源；存证行签名与快照不一致本身就是被改过的信号。
-        String versionSignature = version.getDoctorSignature();
-        String evidenceSignature = ev != null ? ev.getDoctorSignature() : null;
-        String signature = !isEmpty(versionSignature) ? versionSignature : evidenceSignature;
-        boolean signatureConflict = !isEmpty(versionSignature) && !isEmpty(evidenceSignature)
-                && !versionSignature.equals(evidenceSignature);
-        // 验签只信版本自己固化的公钥快照。快照为空就如实标为未固化/验签不通过，绝不拿医生最新档案公钥兜底。
-        String pubKey = version.getSignerPubKey();
-        boolean signerPubKeyFixed = !isEmpty(pubKey);
-        boolean signatureValid = signerPubKeyFixed && !signatureConflict && !isEmpty(signature)
-                && signatureService.verify(isEmpty(storedHash) ? currentHash : storedHash, signature, pubKey);
-
-        // 链上回执：必须问链。本地库有 txHash 只能证明「曾经提交过」，不能证明链上还在、内容还是这份。
-        boolean chainReceipt = false;
-        String chainError = null;
-        EvidenceOnChainReceipt onChain = null;
-        if (!isEmpty(storedHash)) {
-            try {
-                String anchorAddress = ContractRegistryService.anchorAddressOf(ev);
-                onChain = anchorAddress != null
-                        ? gateway.queryEvidenceAt(ContractRegistryService.groupIdOf(ev, defaultGroupId()),
-                                anchorAddress, recordId, versionNo, storedHash)
-                        : gateway.queryEvidence(recordId, versionNo, storedHash);
-                chainReceipt = onChain != null
-                        && MedicalRecordEvidence.STATUS_EVIDENCED.equals(onChain.getStatus())
-                        && (isEmpty(onChain.getContentHash()) || storedHash.equals(onChain.getContentHash()));
-                if (chainReceipt && !isEmpty(onChain.getDoctorSignature()) && !isEmpty(signature)
-                        && !onChain.getDoctorSignature().equals(signature)) {
-                    // 链上签名和本地签名不是同一份，说明本地被改过
-                    chainReceipt = false;
-                }
-                if (chainReceipt && !isEmpty(onChain.getSignerPubKey()) && !onChain.getSignerPubKey().equals(pubKey)) {
-                    // #122：链上登记的签名公钥与版本固化快照不是同一把钥匙，回执不算数
-                    chainReceipt = false;
-                }
-            } catch (Exception e) {
-                chainError = safeMsg(e);
-            }
-        }
-
-        out.put("code", CODE_OK);
-        out.put("recordId", recordId);
-        out.put("versionNo", versionNo);
-        out.put("canonicalVersion", canonicalVersion);
-        out.put("templateVersion", record.getTemplateVersion());
-        out.put("status", record.getStatus());
-        out.put("contentHash", isEmpty(storedHash) ? currentHash : storedHash);
-        out.put("recomputedHash", currentHash);
-        out.put("hashMatch", hashMatch);
-        out.put("signerPubKey", version.getSignerPubKey());
-        out.put("signerPubKeyFixed", signerPubKeyFixed);
-        out.put("signatureValid", signatureValid);
-        out.put("chainReceipt", chainReceipt);
-        // 只有真实链上回执才能带出 tx/block/contract/time/status；seed 占位行只能显示 PENDING。
-        receiptProjection.applyVerifyProjection(out, ev);
-        if (onChain != null) {
-            out.put("chainEvidenceTime", onChain.getEvidenceTime());
-            out.put("chainContractAddress", onChain.getContractAddress());
-            out.put("chainStatus", onChain.getStatus());
-        }
-        String anchorForOut = ContractRegistryService.anchorAddressOf(ev);
-        if (anchorForOut != null) {
-            out.put("anchorContractAddress", anchorForOut);
-            out.put("groupId", ContractRegistryService.groupIdOf(ev, defaultGroupId()));
-        }
-        if (chainError != null) {
-            out.put("chainError", chainError);
-        }
-        out.put("trusted", hashMatch && signatureValid && chainReceipt);
-        return out;
+        // #123：业务服务只保留权限与版本定位，严格判定的全部规则归独立协作者。
+        StrictEvidenceVerifier verifier = strictEvidenceVerifier != null
+                ? strictEvidenceVerifier
+                : new StrictEvidenceVerifier(gateway, signatureService, receiptProjection, defaultGroupId());
+        return verifier.verify(record, version, ev, canonicalVersion);
     }
 
     /** 病历内容的规范化哈希（与版本快照、签名、链上存证同一口径） */
