@@ -1,0 +1,2390 @@
+[
+  {
+    "group": "doctor",
+    "name": "home",
+    "route": "/doctor/index",
+    "onRoute": true,
+    "screenshot": "mobile-doctor-home-390x844.png",
+    "metrics": {
+      "url": "/doctor/index",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1
+      },
+      "document": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "scrollHeight": 1219,
+        "bodyScrollWidth": 390,
+        "overflowX": "visible"
+      },
+      "horizontalOverflow": false,
+      "main": {
+        "x": 72,
+        "y": 64,
+        "width": 318,
+        "height": 1155,
+        "right": 390,
+        "bottom": 1219,
+        "padding": "24px 20px",
+        "background": "rgb(243, 246, 250)",
+        "scrollWidth": 318
+      },
+      "sidebar": {
+        "x": 0,
+        "y": 0,
+        "width": 72,
+        "height": 844,
+        "right": 72,
+        "bottom": 844,
+        "position": "fixed",
+        "overflowY": "auto",
+        "scrollHeight": 844,
+        "background": "rgb(251, 253, 255)"
+      },
+      "header": {
+        "x": 72,
+        "y": 0,
+        "width": 318,
+        "height": 64,
+        "right": 390,
+        "bottom": 64,
+        "background": "rgb(255, 255, 255)",
+        "scrollWidth": 318,
+        "scrollHeight": 63
+      },
+      "theme": {
+        "button": {
+          "x": 221,
+          "y": 13.5,
+          "width": 97,
+          "height": 36,
+          "right": 318,
+          "bottom": 49.5
+        },
+        "visible": true,
+        "label": "主题设置",
+        "color": "rgb(82, 107, 130)",
+        "bg": "rgb(255, 255, 255)",
+        "border": "rgb(225, 233, 241)"
+      },
+      "account": {
+        "avatar": {
+          "x": 326,
+          "y": 11.5,
+          "width": 44,
+          "height": 40,
+          "right": 370,
+          "bottom": 51.5
+        },
+        "visible": true,
+        "username": "演示医生乙",
+        "nameVisible": false
+      },
+      "menu": [
+        {
+          "label": "首页",
+          "active": true,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 65,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 109
+          }
+        },
+        {
+          "label": "个人信息",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 113,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 157
+          }
+        },
+        {
+          "label": "挂号预约",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 161,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 205
+          }
+        },
+        {
+          "label": "病历管理",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 209,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 253
+          }
+        },
+        {
+          "label": "健康大屏",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 257,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 301
+          }
+        }
+      ],
+      "cards": [
+        {
+          "title": "预约数量",
+          "rect": {
+            "x": 92,
+            "y": 210,
+            "width": 278,
+            "height": 182,
+            "right": 370,
+            "bottom": 392
+          }
+        },
+        {
+          "title": "病历数量",
+          "rect": {
+            "x": 92,
+            "y": 408,
+            "width": 278,
+            "height": 182,
+            "right": 370,
+            "bottom": 590
+          }
+        },
+        {
+          "title": "业务数据统计",
+          "rect": {
+            "x": 92,
+            "y": 606,
+            "width": 278,
+            "height": 265,
+            "right": 370,
+            "bottom": 871
+          }
+        },
+        {
+          "rect": {
+            "x": 92,
+            "y": 929,
+            "width": 278,
+            "height": 266,
+            "right": 370,
+            "bottom": 1195
+          }
+        }
+      ],
+      "charts": [
+        {
+          "rect": {
+            "x": 93,
+            "y": 660,
+            "width": 276,
+            "height": 210,
+            "right": 369,
+            "bottom": 870
+          },
+          "backing": {
+            "width": 276,
+            "height": 210
+          }
+        },
+        {
+          "rect": {
+            "x": 115,
+            "y": 1012,
+            "width": 232,
+            "height": 164,
+            "right": 347,
+            "bottom": 1176
+          },
+          "backing": {
+            "width": 232,
+            "height": 164
+          }
+        }
+      ],
+      "tables": [],
+      "overflowing": []
+    },
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "api": [
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "code": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getAll",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/blockchainInfo",
+        "status": 200
+      }
+    ]
+  },
+  {
+    "group": "doctor",
+    "name": "info",
+    "route": "/doctor/info",
+    "onRoute": true,
+    "screenshot": "mobile-doctor-info-390x844.png",
+    "metrics": {
+      "url": "/doctor/info",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1
+      },
+      "document": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "scrollHeight": 844,
+        "bodyScrollWidth": 390,
+        "overflowX": "visible"
+      },
+      "horizontalOverflow": false,
+      "main": {
+        "x": 72,
+        "y": 64,
+        "width": 318,
+        "height": 780,
+        "right": 390,
+        "bottom": 844,
+        "padding": "24px 20px",
+        "background": "rgb(243, 246, 250)",
+        "scrollWidth": 318
+      },
+      "sidebar": {
+        "x": 0,
+        "y": 0,
+        "width": 72,
+        "height": 844,
+        "right": 72,
+        "bottom": 844,
+        "position": "fixed",
+        "overflowY": "auto",
+        "scrollHeight": 844,
+        "background": "rgb(251, 253, 255)"
+      },
+      "header": {
+        "x": 72,
+        "y": 0,
+        "width": 318,
+        "height": 64,
+        "right": 390,
+        "bottom": 64,
+        "background": "rgb(255, 255, 255)",
+        "scrollWidth": 318,
+        "scrollHeight": 63
+      },
+      "theme": {
+        "button": {
+          "x": 221,
+          "y": 13.5,
+          "width": 97,
+          "height": 36,
+          "right": 318,
+          "bottom": 49.5
+        },
+        "visible": true,
+        "label": "主题设置",
+        "color": "rgb(82, 107, 130)",
+        "bg": "rgb(255, 255, 255)",
+        "border": "rgb(225, 233, 241)"
+      },
+      "account": {
+        "avatar": {
+          "x": 326,
+          "y": 11.5,
+          "width": 44,
+          "height": 40,
+          "right": 370,
+          "bottom": 51.5
+        },
+        "visible": true,
+        "username": "演示医生乙",
+        "nameVisible": false
+      },
+      "menu": [
+        {
+          "label": "首页",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 65,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 109
+          }
+        },
+        {
+          "label": "个人信息",
+          "active": true,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 113,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 157
+          }
+        },
+        {
+          "label": "挂号预约",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 161,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 205
+          }
+        },
+        {
+          "label": "病历管理",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 209,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 253
+          }
+        },
+        {
+          "label": "健康大屏",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 257,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 301
+          }
+        }
+      ],
+      "cards": [
+        {
+          "title": "基本信息",
+          "rect": {
+            "x": 92,
+            "y": 160,
+            "width": 278,
+            "height": 266,
+            "right": 370,
+            "bottom": 426
+          }
+        }
+      ],
+      "charts": [],
+      "tables": [],
+      "overflowing": []
+    },
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "api": [
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "code": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "code": 200
+      }
+    ]
+  },
+  {
+    "group": "doctor",
+    "name": "appointments",
+    "route": "/doctor/appointmentManagement",
+    "onRoute": true,
+    "screenshot": "mobile-doctor-appointments-390x844.png",
+    "metrics": {
+      "url": "/doctor/appointmentManagement",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1
+      },
+      "document": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "scrollHeight": 844,
+        "bodyScrollWidth": 390,
+        "overflowX": "visible"
+      },
+      "horizontalOverflow": false,
+      "main": {
+        "x": 72,
+        "y": 64,
+        "width": 318,
+        "height": 780,
+        "right": 390,
+        "bottom": 844,
+        "padding": "24px 20px",
+        "background": "rgb(243, 246, 250)",
+        "scrollWidth": 318
+      },
+      "sidebar": {
+        "x": 0,
+        "y": 0,
+        "width": 72,
+        "height": 844,
+        "right": 72,
+        "bottom": 844,
+        "position": "fixed",
+        "overflowY": "auto",
+        "scrollHeight": 844,
+        "background": "rgb(251, 253, 255)"
+      },
+      "header": {
+        "x": 72,
+        "y": 0,
+        "width": 318,
+        "height": 64,
+        "right": 390,
+        "bottom": 64,
+        "background": "rgb(255, 255, 255)",
+        "scrollWidth": 318,
+        "scrollHeight": 63
+      },
+      "theme": {
+        "button": {
+          "x": 221,
+          "y": 13.5,
+          "width": 97,
+          "height": 36,
+          "right": 318,
+          "bottom": 49.5
+        },
+        "visible": true,
+        "label": "主题设置",
+        "color": "rgb(82, 107, 130)",
+        "bg": "rgb(255, 255, 255)",
+        "border": "rgb(225, 233, 241)"
+      },
+      "account": {
+        "avatar": {
+          "x": 326,
+          "y": 11.5,
+          "width": 44,
+          "height": 40,
+          "right": 370,
+          "bottom": 51.5
+        },
+        "visible": true,
+        "username": "演示医生乙",
+        "nameVisible": false
+      },
+      "menu": [
+        {
+          "label": "首页",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 65,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 109
+          }
+        },
+        {
+          "label": "个人信息",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 113,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 157
+          }
+        },
+        {
+          "label": "挂号预约",
+          "active": true,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 161,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 205
+          }
+        },
+        {
+          "label": "病历管理",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 209,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 253
+          }
+        },
+        {
+          "label": "健康大屏",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 257,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 301
+          }
+        }
+      ],
+      "cards": [
+        {
+          "rect": {
+            "x": 92,
+            "y": 333,
+            "width": 278,
+            "height": 199,
+            "right": 370,
+            "bottom": 532
+          }
+        }
+      ],
+      "charts": [],
+      "tables": [
+        {
+          "rect": {
+            "x": 93,
+            "y": 334,
+            "width": 276,
+            "height": 112,
+            "right": 369,
+            "bottom": 446
+          },
+          "scrollWidth": 276,
+          "clientWidth": 276,
+          "rows": 1
+        }
+      ],
+      "overflowing": [
+        {
+          "tag": "TABLE",
+          "cls": "el-table__header",
+          "text": "患者姓名预约编号医院 / 科室医生姓名备注挂号预约时间预约状态操作",
+          "rect": {
+            "x": 93,
+            "y": 334,
+            "width": 1076,
+            "height": 46,
+            "right": 1169,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "COLGROUP",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 93,
+            "y": 334,
+            "width": 1076,
+            "height": 46,
+            "right": 1169,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 331,
+            "y": 334,
+            "width": 146,
+            "height": 46,
+            "right": 477,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 477,
+            "y": 334,
+            "width": 96,
+            "height": 46,
+            "right": 573,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 573,
+            "y": 334,
+            "width": 144,
+            "height": 46,
+            "right": 717,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 717,
+            "y": 334,
+            "width": 168,
+            "height": 46,
+            "right": 885,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 885,
+            "y": 334,
+            "width": 102,
+            "height": 46,
+            "right": 987,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 987,
+            "y": 334,
+            "width": 182,
+            "height": 46,
+            "right": 1169,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "text": "患者姓名预约编号医院 / 科室医生姓名备注挂号预约时间预约状态操作",
+          "rect": {
+            "x": 93,
+            "y": 334,
+            "width": 1076,
+            "height": 46,
+            "right": 1169,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "text": "患者姓名预约编号医院 / 科室医生姓名备注挂号预约时间预约状态操作",
+          "rect": {
+            "x": 93,
+            "y": 334,
+            "width": 1076,
+            "height": 46,
+            "right": 1169,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_4 is-leaf el-table__cell",
+          "text": "医院 / 科室",
+          "rect": {
+            "x": 331,
+            "y": 334,
+            "width": 146,
+            "height": 46,
+            "right": 477,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "医院 / 科室",
+          "rect": {
+            "x": 331,
+            "y": 345.5,
+            "width": 145,
+            "height": 22,
+            "right": 476,
+            "bottom": 367.5
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_5 is-leaf el-table__cell",
+          "text": "医生姓名",
+          "rect": {
+            "x": 477,
+            "y": 334,
+            "width": 96,
+            "height": 46,
+            "right": 573,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "医生姓名",
+          "rect": {
+            "x": 477,
+            "y": 345.5,
+            "width": 95,
+            "height": 22,
+            "right": 572,
+            "bottom": 367.5
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_6 is-leaf el-table__cell",
+          "text": "备注",
+          "rect": {
+            "x": 573,
+            "y": 334,
+            "width": 144,
+            "height": 46,
+            "right": 717,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "备注",
+          "rect": {
+            "x": 573,
+            "y": 345.5,
+            "width": 143,
+            "height": 22,
+            "right": 716,
+            "bottom": 367.5
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_7 is-leaf el-table__cell",
+          "text": "挂号预约时间",
+          "rect": {
+            "x": 717,
+            "y": 334,
+            "width": 168,
+            "height": 46,
+            "right": 885,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "挂号预约时间",
+          "rect": {
+            "x": 717,
+            "y": 345.5,
+            "width": 167,
+            "height": 22,
+            "right": 884,
+            "bottom": 367.5
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_8 is-leaf el-table__cell",
+          "text": "预约状态",
+          "rect": {
+            "x": 885,
+            "y": 334,
+            "width": 102,
+            "height": 46,
+            "right": 987,
+            "bottom": 380
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "预约状态",
+          "rect": {
+            "x": 885,
+            "y": 345.5,
+            "width": 101,
+            "height": 22,
+            "right": 986,
+            "bottom": 367.5
+          }
+        }
+      ]
+    },
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "api": [
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "code": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getAppointmentsList",
+        "status": 200
+      }
+    ]
+  },
+  {
+    "group": "doctor",
+    "name": "records",
+    "route": "/doctor/records",
+    "onRoute": true,
+    "screenshot": "mobile-doctor-records-390x844.png",
+    "metrics": {
+      "url": "/doctor/records",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1
+      },
+      "document": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "scrollHeight": 844,
+        "bodyScrollWidth": 390,
+        "overflowX": "visible"
+      },
+      "horizontalOverflow": false,
+      "main": {
+        "x": 72,
+        "y": 64,
+        "width": 318,
+        "height": 780,
+        "right": 390,
+        "bottom": 844,
+        "padding": "24px 20px",
+        "background": "rgb(243, 246, 250)",
+        "scrollWidth": 318
+      },
+      "sidebar": {
+        "x": 0,
+        "y": 0,
+        "width": 72,
+        "height": 844,
+        "right": 72,
+        "bottom": 844,
+        "position": "fixed",
+        "overflowY": "auto",
+        "scrollHeight": 844,
+        "background": "rgb(251, 253, 255)"
+      },
+      "header": {
+        "x": 72,
+        "y": 0,
+        "width": 318,
+        "height": 64,
+        "right": 390,
+        "bottom": 64,
+        "background": "rgb(255, 255, 255)",
+        "scrollWidth": 318,
+        "scrollHeight": 63
+      },
+      "theme": {
+        "button": {
+          "x": 221,
+          "y": 13.5,
+          "width": 97,
+          "height": 36,
+          "right": 318,
+          "bottom": 49.5
+        },
+        "visible": true,
+        "label": "主题设置",
+        "color": "rgb(82, 107, 130)",
+        "bg": "rgb(255, 255, 255)",
+        "border": "rgb(225, 233, 241)"
+      },
+      "account": {
+        "avatar": {
+          "x": 326,
+          "y": 11.5,
+          "width": 44,
+          "height": 40,
+          "right": 370,
+          "bottom": 51.5
+        },
+        "visible": true,
+        "username": "演示医生乙",
+        "nameVisible": false
+      },
+      "menu": [
+        {
+          "label": "首页",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 65,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 109
+          }
+        },
+        {
+          "label": "个人信息",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 113,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 157
+          }
+        },
+        {
+          "label": "挂号预约",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 161,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 205
+          }
+        },
+        {
+          "label": "病历管理",
+          "active": true,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 209,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 253
+          }
+        },
+        {
+          "label": "健康大屏",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 257,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 301
+          }
+        }
+      ],
+      "cards": [
+        {
+          "rect": {
+            "x": 92,
+            "y": 343,
+            "width": 278,
+            "height": 208,
+            "right": 370,
+            "bottom": 551
+          }
+        }
+      ],
+      "charts": [],
+      "tables": [
+        {
+          "rect": {
+            "x": 93,
+            "y": 344,
+            "width": 276,
+            "height": 121,
+            "right": 369,
+            "bottom": 465
+          },
+          "scrollWidth": 276,
+          "clientWidth": 276,
+          "rows": 1
+        }
+      ],
+      "overflowing": [
+        {
+          "tag": "TABLE",
+          "cls": "el-table__header",
+          "text": "病历ID患者 / 医生医院 / 科室访问来源创建时间病历状态可信状态操作",
+          "rect": {
+            "x": 93,
+            "y": 344,
+            "width": 1082,
+            "height": 46,
+            "right": 1175,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "COLGROUP",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 93,
+            "y": 344,
+            "width": 1082,
+            "height": 46,
+            "right": 1175,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 341,
+            "y": 344,
+            "width": 132,
+            "height": 46,
+            "right": 473,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 473,
+            "y": 344,
+            "width": 116,
+            "height": 46,
+            "right": 589,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 589,
+            "y": 344,
+            "width": 160,
+            "height": 46,
+            "right": 749,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 749,
+            "y": 344,
+            "width": 112,
+            "height": 46,
+            "right": 861,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 861,
+            "y": 344,
+            "width": 146,
+            "height": 46,
+            "right": 1007,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 1007,
+            "y": 344,
+            "width": 168,
+            "height": 46,
+            "right": 1175,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "text": "病历ID患者 / 医生医院 / 科室访问来源创建时间病历状态可信状态操作",
+          "rect": {
+            "x": 93,
+            "y": 344,
+            "width": 1082,
+            "height": 46,
+            "right": 1175,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "text": "病历ID患者 / 医生医院 / 科室访问来源创建时间病历状态可信状态操作",
+          "rect": {
+            "x": 93,
+            "y": 344,
+            "width": 1082,
+            "height": 46,
+            "right": 1175,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_4 is-leaf el-table__cell",
+          "text": "医院 / 科室",
+          "rect": {
+            "x": 341,
+            "y": 344,
+            "width": 132,
+            "height": 46,
+            "right": 473,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "医院 / 科室",
+          "rect": {
+            "x": 341,
+            "y": 355.5,
+            "width": 131,
+            "height": 22,
+            "right": 472,
+            "bottom": 377.5
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_5 is-leaf el-table__cell",
+          "text": "访问来源",
+          "rect": {
+            "x": 473,
+            "y": 344,
+            "width": 116,
+            "height": 46,
+            "right": 589,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "访问来源",
+          "rect": {
+            "x": 473,
+            "y": 355.5,
+            "width": 115,
+            "height": 22,
+            "right": 588,
+            "bottom": 377.5
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_6 is-leaf el-table__cell",
+          "text": "创建时间",
+          "rect": {
+            "x": 589,
+            "y": 344,
+            "width": 160,
+            "height": 46,
+            "right": 749,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "创建时间",
+          "rect": {
+            "x": 589,
+            "y": 355.5,
+            "width": 159,
+            "height": 22,
+            "right": 748,
+            "bottom": 377.5
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_7 is-leaf el-table__cell",
+          "text": "病历状态",
+          "rect": {
+            "x": 749,
+            "y": 344,
+            "width": 112,
+            "height": 46,
+            "right": 861,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "病历状态",
+          "rect": {
+            "x": 749,
+            "y": 355.5,
+            "width": 111,
+            "height": 22,
+            "right": 860,
+            "bottom": 377.5
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_8 is-leaf el-table__cell",
+          "text": "可信状态",
+          "rect": {
+            "x": 861,
+            "y": 344,
+            "width": 146,
+            "height": 46,
+            "right": 1007,
+            "bottom": 390
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "可信状态",
+          "rect": {
+            "x": 861,
+            "y": 355.5,
+            "width": 145,
+            "height": 22,
+            "right": 1006,
+            "bottom": 377.5
+          }
+        }
+      ]
+    },
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "api": [
+      {
+        "method": "GET",
+        "path": "/diagnoses",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "code": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getMedicalRecordList",
+        "status": 200
+      }
+    ]
+  },
+  {
+    "group": "patient",
+    "name": "info",
+    "route": "/patient/personalInformation",
+    "onRoute": true,
+    "screenshot": "mobile-patient-info-390x844.png",
+    "metrics": {
+      "url": "/patient/personalInformation",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1
+      },
+      "document": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "scrollHeight": 844,
+        "bodyScrollWidth": 390,
+        "overflowX": "visible"
+      },
+      "horizontalOverflow": false,
+      "main": {
+        "x": 72,
+        "y": 64,
+        "width": 318,
+        "height": 780,
+        "right": 390,
+        "bottom": 844,
+        "padding": "24px 20px",
+        "background": "rgb(243, 246, 250)",
+        "scrollWidth": 318
+      },
+      "sidebar": {
+        "x": 0,
+        "y": 0,
+        "width": 72,
+        "height": 844,
+        "right": 72,
+        "bottom": 844,
+        "position": "fixed",
+        "overflowY": "auto",
+        "scrollHeight": 844,
+        "background": "rgb(251, 253, 255)"
+      },
+      "header": {
+        "x": 72,
+        "y": 0,
+        "width": 318,
+        "height": 64,
+        "right": 390,
+        "bottom": 64,
+        "background": "rgb(255, 255, 255)",
+        "scrollWidth": 318,
+        "scrollHeight": 63
+      },
+      "theme": {
+        "button": {
+          "x": 221,
+          "y": 13.5,
+          "width": 97,
+          "height": 36,
+          "right": 318,
+          "bottom": 49.5
+        },
+        "visible": true,
+        "label": "主题设置",
+        "color": "rgb(82, 107, 130)",
+        "bg": "rgb(255, 255, 255)",
+        "border": "rgb(225, 233, 241)"
+      },
+      "account": {
+        "avatar": {
+          "x": 326,
+          "y": 11.5,
+          "width": 44,
+          "height": 40,
+          "right": 370,
+          "bottom": 51.5
+        },
+        "visible": true,
+        "username": "演示患者甲",
+        "nameVisible": false
+      },
+      "menu": [
+        {
+          "label": "个人信息",
+          "active": true,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 65,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 109
+          }
+        },
+        {
+          "label": "数据管理",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 113,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 157
+          }
+        },
+        {
+          "label": "病历管理",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 161,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 205
+          }
+        }
+      ],
+      "cards": [
+        {
+          "title": "基本信息",
+          "rect": {
+            "x": 92,
+            "y": 160,
+            "width": 278,
+            "height": 266,
+            "right": 370,
+            "bottom": 426
+          }
+        }
+      ],
+      "charts": [],
+      "tables": [],
+      "overflowing": []
+    },
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "api": [
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "code": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "code": 200
+      }
+    ]
+  },
+  {
+    "group": "patient",
+    "name": "appointments",
+    "route": "/patient/reserveinfo",
+    "onRoute": true,
+    "screenshot": "mobile-patient-appointments-390x844.png",
+    "metrics": {
+      "url": "/patient/reserveinfo",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1
+      },
+      "document": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "scrollHeight": 844,
+        "bodyScrollWidth": 390,
+        "overflowX": "visible"
+      },
+      "horizontalOverflow": false,
+      "main": {
+        "x": 72,
+        "y": 64,
+        "width": 318,
+        "height": 780,
+        "right": 390,
+        "bottom": 844,
+        "padding": "24px 20px",
+        "background": "rgb(243, 246, 250)",
+        "scrollWidth": 318
+      },
+      "sidebar": {
+        "x": 0,
+        "y": 0,
+        "width": 72,
+        "height": 844,
+        "right": 72,
+        "bottom": 844,
+        "position": "fixed",
+        "overflowY": "auto",
+        "scrollHeight": 844,
+        "background": "rgb(251, 253, 255)"
+      },
+      "header": {
+        "x": 72,
+        "y": 0,
+        "width": 318,
+        "height": 64,
+        "right": 390,
+        "bottom": 64,
+        "background": "rgb(255, 255, 255)",
+        "scrollWidth": 318,
+        "scrollHeight": 63
+      },
+      "theme": {
+        "button": {
+          "x": 221,
+          "y": 13.5,
+          "width": 97,
+          "height": 36,
+          "right": 318,
+          "bottom": 49.5
+        },
+        "visible": true,
+        "label": "主题设置",
+        "color": "rgb(82, 107, 130)",
+        "bg": "rgb(255, 255, 255)",
+        "border": "rgb(225, 233, 241)"
+      },
+      "account": {
+        "avatar": {
+          "x": 326,
+          "y": 11.5,
+          "width": 44,
+          "height": 40,
+          "right": 370,
+          "bottom": 51.5
+        },
+        "visible": true,
+        "username": "演示患者甲",
+        "nameVisible": false
+      },
+      "menu": [
+        {
+          "label": "个人信息",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 65,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 109
+          }
+        },
+        {
+          "label": "数据管理",
+          "active": true,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 113,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 157
+          }
+        },
+        {
+          "label": "病历管理",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 161,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 205
+          }
+        }
+      ],
+      "cards": [],
+      "charts": [],
+      "tables": [
+        {
+          "rect": {
+            "x": 92,
+            "y": 343,
+            "width": 278,
+            "height": 112,
+            "right": 370,
+            "bottom": 455
+          },
+          "scrollWidth": 278,
+          "clientWidth": 278,
+          "rows": 1
+        }
+      ],
+      "overflowing": [
+        {
+          "tag": "TABLE",
+          "cls": "el-table__header",
+          "text": "预约编号患者姓名预约时间医生姓名医院 / 科室预约状态病情描述操作",
+          "rect": {
+            "x": 92,
+            "y": 343,
+            "width": 1044,
+            "height": 46,
+            "right": 1136,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "COLGROUP",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 92,
+            "y": 343,
+            "width": 1044,
+            "height": 46,
+            "right": 1136,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 330,
+            "y": 343,
+            "width": 160,
+            "height": 46,
+            "right": 490,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 490,
+            "y": 343,
+            "width": 96,
+            "height": 46,
+            "right": 586,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 586,
+            "y": 343,
+            "width": 138,
+            "height": 46,
+            "right": 724,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 724,
+            "y": 343,
+            "width": 96,
+            "height": 46,
+            "right": 820,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 820,
+            "y": 343,
+            "width": 148,
+            "height": 46,
+            "right": 968,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 968,
+            "y": 343,
+            "width": 168,
+            "height": 46,
+            "right": 1136,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "text": "预约编号患者姓名预约时间医生姓名医院 / 科室预约状态病情描述操作",
+          "rect": {
+            "x": 92,
+            "y": 343,
+            "width": 1044,
+            "height": 46,
+            "right": 1136,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "text": "预约编号患者姓名预约时间医生姓名医院 / 科室预约状态病情描述操作",
+          "rect": {
+            "x": 92,
+            "y": 343,
+            "width": 1044,
+            "height": 46,
+            "right": 1136,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_4 is-leaf el-table__cell",
+          "text": "预约时间",
+          "rect": {
+            "x": 330,
+            "y": 343,
+            "width": 160,
+            "height": 46,
+            "right": 490,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "预约时间",
+          "rect": {
+            "x": 330,
+            "y": 354.5,
+            "width": 159,
+            "height": 22,
+            "right": 489,
+            "bottom": 376.5
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_5 is-leaf el-table__cell",
+          "text": "医生姓名",
+          "rect": {
+            "x": 490,
+            "y": 343,
+            "width": 96,
+            "height": 46,
+            "right": 586,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "医生姓名",
+          "rect": {
+            "x": 490,
+            "y": 354.5,
+            "width": 95,
+            "height": 22,
+            "right": 585,
+            "bottom": 376.5
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_6 is-leaf el-table__cell",
+          "text": "医院 / 科室",
+          "rect": {
+            "x": 586,
+            "y": 343,
+            "width": 138,
+            "height": 46,
+            "right": 724,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "医院 / 科室",
+          "rect": {
+            "x": 586,
+            "y": 354.5,
+            "width": 137,
+            "height": 22,
+            "right": 723,
+            "bottom": 376.5
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_7 is-leaf el-table__cell",
+          "text": "预约状态",
+          "rect": {
+            "x": 724,
+            "y": 343,
+            "width": 96,
+            "height": 46,
+            "right": 820,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "预约状态",
+          "rect": {
+            "x": 724,
+            "y": 354.5,
+            "width": 95,
+            "height": 22,
+            "right": 819,
+            "bottom": 376.5
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_8 is-leaf el-table__cell",
+          "text": "病情描述",
+          "rect": {
+            "x": 820,
+            "y": 343,
+            "width": 148,
+            "height": 46,
+            "right": 968,
+            "bottom": 389
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "病情描述",
+          "rect": {
+            "x": 820,
+            "y": 354.5,
+            "width": 147,
+            "height": 22,
+            "right": 967,
+            "bottom": 376.5
+          }
+        }
+      ]
+    },
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "api": [
+      {
+        "method": "GET",
+        "path": "/hospitals",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "code": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getAppointmentsList",
+        "status": 200
+      }
+    ]
+  },
+  {
+    "group": "patient",
+    "name": "records",
+    "route": "/patient/myMedical",
+    "onRoute": true,
+    "screenshot": "mobile-patient-records-390x844.png",
+    "metrics": {
+      "url": "/patient/myMedical",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "dpr": 1
+      },
+      "document": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "scrollHeight": 1116,
+        "bodyScrollWidth": 390,
+        "overflowX": "visible"
+      },
+      "horizontalOverflow": false,
+      "main": {
+        "x": 72,
+        "y": 64,
+        "width": 318,
+        "height": 1051.5,
+        "right": 390,
+        "bottom": 1115.5,
+        "padding": "24px 20px",
+        "background": "rgb(243, 246, 250)",
+        "scrollWidth": 318
+      },
+      "sidebar": {
+        "x": 0,
+        "y": 0,
+        "width": 72,
+        "height": 844,
+        "right": 72,
+        "bottom": 844,
+        "position": "fixed",
+        "overflowY": "auto",
+        "scrollHeight": 844,
+        "background": "rgb(251, 253, 255)"
+      },
+      "header": {
+        "x": 72,
+        "y": 0,
+        "width": 318,
+        "height": 64,
+        "right": 390,
+        "bottom": 64,
+        "background": "rgb(255, 255, 255)",
+        "scrollWidth": 318,
+        "scrollHeight": 63
+      },
+      "theme": {
+        "button": {
+          "x": 221,
+          "y": 13.5,
+          "width": 97,
+          "height": 36,
+          "right": 318,
+          "bottom": 49.5
+        },
+        "visible": true,
+        "label": "主题设置",
+        "color": "rgb(82, 107, 130)",
+        "bg": "rgb(255, 255, 255)",
+        "border": "rgb(225, 233, 241)"
+      },
+      "account": {
+        "avatar": {
+          "x": 326,
+          "y": 11.5,
+          "width": 44,
+          "height": 40,
+          "right": 370,
+          "bottom": 51.5
+        },
+        "visible": true,
+        "username": "演示患者甲",
+        "nameVisible": false
+      },
+      "menu": [
+        {
+          "label": "个人信息",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 65,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 109
+          }
+        },
+        {
+          "label": "数据管理",
+          "active": false,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 113,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 157
+          }
+        },
+        {
+          "label": "病历管理",
+          "active": true,
+          "visible": true,
+          "rect": {
+            "x": 10,
+            "y": 161,
+            "width": 51,
+            "height": 44,
+            "right": 61,
+            "bottom": 205
+          }
+        }
+      ],
+      "cards": [],
+      "charts": [],
+      "tables": [
+        {
+          "rect": {
+            "x": 93,
+            "y": 355,
+            "width": 276,
+            "height": 112.5,
+            "right": 369,
+            "bottom": 467.5
+          },
+          "scrollWidth": 276,
+          "clientWidth": 276,
+          "rows": 1
+        },
+        {
+          "rect": {
+            "x": 93,
+            "y": 725.5,
+            "width": 276,
+            "height": 280,
+            "right": 369,
+            "bottom": 1005.5
+          },
+          "scrollWidth": 276,
+          "clientWidth": 276,
+          "rows": 5
+        }
+      ],
+      "overflowing": [
+        {
+          "tag": "TABLE",
+          "cls": "el-table__header",
+          "text": "病历ID患者姓名医院名称科室医生姓名状态可信状态创建时间操作",
+          "rect": {
+            "x": 93,
+            "y": 355,
+            "width": 1080,
+            "height": 45,
+            "right": 1173,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "COLGROUP",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 93,
+            "y": 355,
+            "width": 1080,
+            "height": 45,
+            "right": 1173,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 279,
+            "y": 355,
+            "width": 118,
+            "height": 45,
+            "right": 397,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 397,
+            "y": 355,
+            "width": 100,
+            "height": 45,
+            "right": 497,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 497,
+            "y": 355,
+            "width": 100,
+            "height": 45,
+            "right": 597,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 597,
+            "y": 355,
+            "width": 100,
+            "height": 45,
+            "right": 697,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 697,
+            "y": 355,
+            "width": 136,
+            "height": 45,
+            "right": 833,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 833,
+            "y": 355,
+            "width": 172,
+            "height": 45,
+            "right": 1005,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "text": "",
+          "rect": {
+            "x": 1005,
+            "y": 355,
+            "width": 168,
+            "height": 45,
+            "right": 1173,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "THEAD",
+          "cls": "",
+          "text": "病历ID患者姓名医院名称科室医生姓名状态可信状态创建时间操作",
+          "rect": {
+            "x": 93,
+            "y": 355,
+            "width": 1080,
+            "height": 45,
+            "right": 1173,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "TR",
+          "cls": "",
+          "text": "病历ID患者姓名医院名称科室医生姓名状态可信状态创建时间操作",
+          "rect": {
+            "x": 93,
+            "y": 355,
+            "width": 1080,
+            "height": 45,
+            "right": 1173,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_3 is-leaf el-table__cell",
+          "text": "医院名称",
+          "rect": {
+            "x": 279,
+            "y": 355,
+            "width": 118,
+            "height": 45,
+            "right": 397,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "医院名称",
+          "rect": {
+            "x": 279,
+            "y": 366,
+            "width": 117,
+            "height": 22,
+            "right": 396,
+            "bottom": 388
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_4 is-leaf el-table__cell",
+          "text": "科室",
+          "rect": {
+            "x": 397,
+            "y": 355,
+            "width": 100,
+            "height": 45,
+            "right": 497,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "科室",
+          "rect": {
+            "x": 397,
+            "y": 366,
+            "width": 99,
+            "height": 22,
+            "right": 496,
+            "bottom": 388
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_5 is-leaf el-table__cell",
+          "text": "医生姓名",
+          "rect": {
+            "x": 497,
+            "y": 355,
+            "width": 100,
+            "height": 45,
+            "right": 597,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "医生姓名",
+          "rect": {
+            "x": 497,
+            "y": 366,
+            "width": 99,
+            "height": 22,
+            "right": 596,
+            "bottom": 388
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_6 is-leaf el-table__cell",
+          "text": "状态",
+          "rect": {
+            "x": 597,
+            "y": 355,
+            "width": 100,
+            "height": 45,
+            "right": 697,
+            "bottom": 400
+          }
+        },
+        {
+          "tag": "DIV",
+          "cls": "cell",
+          "text": "状态",
+          "rect": {
+            "x": 597,
+            "y": 366,
+            "width": 99,
+            "height": 22,
+            "right": 696,
+            "bottom": 388
+          }
+        },
+        {
+          "tag": "TH",
+          "cls": "el-table_1_column_7 is-leaf el-table__cell",
+          "text": "可信状态",
+          "rect": {
+            "x": 697,
+            "y": 355,
+            "width": 136,
+            "height": 45,
+            "right": 833,
+            "bottom": 400
+          }
+        }
+      ]
+    },
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "httpErrors": [],
+    "api": [
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "status": 200,
+        "code": 200
+      },
+      {
+        "method": "GET",
+        "path": "/getMedicalRecordList",
+        "status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/my/auditLogs",
+        "status": 200,
+        "code": 200
+      }
+    ]
+  }
+]

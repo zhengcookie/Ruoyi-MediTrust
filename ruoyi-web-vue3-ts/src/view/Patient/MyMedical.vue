@@ -1,16 +1,19 @@
 <template>
-  <div class="my-medical">
-    <h2 class="page-title">我的病历</h2>
-    <div class="search-section">
-      <el-input v-model="searchText" placeholder="请输入病历ID" />
-      <el-button type="primary" class="search-btn" @click="handleSearch">搜索病历</el-button>
+  <div class="my-medical medical-page">
+    <MedicalPageHeader title="我的病历" description="查看个人病历及可信状态，按病历 ID 检索后将打开对应病历详情。" />
+    <div class="medical-search patient-record-search">
+      <el-input v-model="searchText" placeholder="请输入病历ID" clearable @keyup.enter="handleSearch" />
+      <el-button type="primary" @click="handleSearch">搜索病历</el-button>
+      <span class="medical-search__summary">共 {{ total }} 份病历</span>
     </div>
-    <el-table :data="medicalRecords" border style="width: 100%">
-      <el-table-column prop="recordId" label="病历ID" width="120" />
-      <el-table-column prop="patientName" label="患者姓名" width="120" />
-      <el-table-column prop="hospitalName" label="医院名称" width="180" />
-      <el-table-column prop="department" label="科室" width="120" />
-      <el-table-column prop="doctorName" label="医生姓名" width="120" />
+    <section class="medical-panel patient-record-list" aria-labelledby="patient-record-list-title">
+    <div class="patient-section-title" id="patient-record-list-title">病历列表</div>
+    <el-table :data="medicalRecords" border class="medical-data patient-record-table" style="width: 100%">
+      <el-table-column prop="recordId" label="病历ID" width="86" />
+      <el-table-column prop="patientName" label="患者姓名" min-width="100" />
+      <el-table-column prop="hospitalName" label="医院名称" min-width="118" show-overflow-tooltip />
+      <el-table-column prop="department" label="科室" min-width="100" />
+      <el-table-column prop="doctorName" label="医生姓名" min-width="100" />
       <el-table-column prop="isFilled" label="状态" width="100">
         <template #default="scope">
           <el-tag :type="scope.row.isFilled ? 'success' : 'info'">
@@ -18,22 +21,25 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="可信状态" width="160">
+      <el-table-column label="可信状态" width="136">
         <template #default="scope">
           <el-tag :type="trustTagType(scope.row)" size="small">{{ statusText(scope.row) }}</el-tag>
           <div class="evidence-text">{{ evidenceText(scope.row) }}</div>
         </template>
       </el-table-column>
-      <el-table-column prop="createTime" label="创建时间" width="180" />
-      <el-table-column label="操作" width="300">
+      <el-table-column prop="createTime" label="创建时间" width="172" />
+      <el-table-column label="操作" min-width="168">
         <template #default="scope">
-          <el-button type="primary" size="small" @click="viewRecord(scope.row)">查看</el-button>
-          <el-button size="small" @click="handleVerify(scope.row)">验真</el-button>
-          <el-button size="small" @click="openAuthorization(scope.row)">授权管理</el-button>
+          <div class="medical-table-actions">
+            <el-button type="primary" link @click="viewRecord(scope.row)">查看</el-button>
+            <el-button type="primary" link @click="handleVerify(scope.row)">验真</el-button>
+            <el-button type="primary" link @click="openAuthorization(scope.row)">授权管理</el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
-    <div class="pagination">
+    <div class="medical-pagination">
+      <span class="medical-table-scroll-hint">可左右滚动查看全部字段</span>
       <el-pagination
         v-model:current-page="currentPage"
         v-model:page-size="pageSize"
@@ -44,10 +50,11 @@
         @current-change="handleCurrentChange"
       />
     </div>
-
-    <el-divider content-position="left">我的授权与访问审计</el-divider>
+    </section>
+    <section class="medical-panel patient-audit" aria-labelledby="patient-audit-title">
+    <div class="patient-section-title" id="patient-audit-title">我的授权与访问审计</div>
     <div class="audit-toolbar">
-      <el-select v-model="auditQuery.action" clearable placeholder="动作筛选" style="width: 220px">
+      <el-select v-model="auditQuery.action" clearable placeholder="动作筛选" style="width: 220px" aria-label="动作筛选">
         <el-option label="ACCESS_DENIED" value="ACCESS_DENIED" />
         <el-option label="SENSITIVE_VIEW" value="SENSITIVE_VIEW" />
         <el-option label="AUTHORIZATION_CHANGE" value="AUTHORIZATION_CHANGE" />
@@ -56,18 +63,19 @@
       </el-select>
       <el-button type="primary" :loading="auditLoading" @click="loadMyAuditLogs">查询</el-button>
     </div>
-    <el-table v-loading="auditLoading" :data="auditRows" border size="small" style="width: 100%">
+    <el-table v-loading="auditLoading" :data="auditRows" border class="medical-data" style="width: 100%">
       <el-table-column prop="createdAt" label="时间" width="180">
         <template #default="scope">{{ formatDateTime(scope.row.createdAt) }}</template>
       </el-table-column>
-      <el-table-column prop="action" label="动作" width="170" />
-      <el-table-column prop="actor" label="操作者(脱敏)" width="120" />
-      <el-table-column prop="role" label="角色" width="100" />
+      <el-table-column prop="action" label="动作" min-width="170" />
+      <el-table-column prop="actor" label="操作者(脱敏)" min-width="124" />
+      <el-table-column prop="role" label="角色" min-width="88" />
       <el-table-column prop="resource" label="资源" min-width="160" show-overflow-tooltip />
-      <el-table-column prop="operation" label="操作" width="120" />
+      <el-table-column prop="operation" label="操作" min-width="110" />
       <el-table-column prop="result" label="结果" width="100" />
     </el-table>
-    <div class="pagination">
+    <div class="medical-pagination">
+      <span class="medical-table-scroll-hint">可左右滚动查看全部字段</span>
       <el-pagination
         v-model:current-page="auditQuery.pageNum"
         v-model:page-size="auditQuery.pageSize"
@@ -78,8 +86,9 @@
         @current-change="loadMyAuditLogs"
       />
     </div>
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="60%">
-      <el-descriptions :column="2" border>
+    </section>
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" class="patient-record-detail" width="min(820px, calc(100vw - 32px))">
+      <el-descriptions :column="2" border class="record-details">
         <el-descriptions-item label="病历编号">
           <el-input v-model="selectedRecord.recordId" :disabled="viewOnly" />
         </el-descriptions-item>
@@ -113,13 +122,13 @@
 
     <MedicalVerifyDialog v-model="verifyDialogVisible" :verify-result="verifyResult" />
 
-    <el-dialog v-model="authDialogVisible" title="病历授权管理" width="70%">
+    <el-dialog v-model="authDialogVisible" title="病历授权管理" width="min(1050px, calc(100vw - 32px))" class="auth-dialog">
       <div class="auth-record-head">
         病历编号
         <strong>{{ authRecordId }}</strong>
         <span class="auth-record-hint">授权后该医生可查看本份病历（只读），撤销或过期后立即失去访问权。</span>
       </div>
-      <el-table v-loading="authLoading" :data="authorizations" border style="width: 100%">
+      <el-table v-loading="authLoading" :data="authorizations" border class="medical-data" style="width: 100%">
         <el-table-column label="医生" width="140">
           <template #default="scope">
             {{ scope.row.doctorName || "医生 #" + scope.row.doctorId }}
@@ -141,7 +150,7 @@
         <el-table-column prop="reason" label="事由" show-overflow-tooltip />
         <el-table-column label="操作" width="110">
           <template #default="scope">
-            <el-button v-if="scope.row.status === 'ACTIVE'" type="danger" size="small" :loading="revokingId === scope.row.doctorId" @click="handleRevoke(scope.row)">
+            <el-button v-if="scope.row.status === 'ACTIVE'" type="danger" link :loading="revokingId === scope.row.doctorId" @click="handleRevoke(scope.row)">
               撤销
             </el-button>
             <span v-else class="auth-muted">—</span>
@@ -149,21 +158,21 @@
         </el-table-column>
       </el-table>
 
-      <el-divider content-position="left">新增授权</el-divider>
+      <div class="patient-section-title auth-form-title">新增授权</div>
       <div class="auth-form">
         <div class="auth-field">
           <label class="auth-label">医生</label>
-          <el-select v-model="authForm.doctorId" filterable placeholder="请选择医生" style="width: 200px">
+          <el-select v-model="authForm.doctorId" filterable placeholder="请选择医生" style="width: 200px" aria-label="医生">
             <el-option v-for="doctor in doctorOptions" :key="doctor.doctorId" :label="doctor.doctorName" :value="doctor.doctorId" />
           </el-select>
         </div>
         <div class="auth-field">
           <label class="auth-label">有效期(小时)</label>
-          <el-input-number v-model="authForm.expiresInHours" :min="1" :max="8760" :step="1" :controls="false" placeholder="留空=长期" style="width: 140px" />
+          <el-input-number v-model="authForm.expiresInHours" :min="1" :max="8760" :step="1" :controls="false" placeholder="留空=长期" style="width: 150px" aria-label="有效期(小时)" />
         </div>
         <div class="auth-field">
           <label class="auth-label">事由</label>
-          <el-input v-model="authForm.reason" placeholder="如：复诊查阅" maxlength="100" style="width: 220px" />
+          <el-input v-model="authForm.reason" placeholder="如：复诊查阅" maxlength="100" style="width: 220px" aria-label="事由" />
         </div>
         <el-button type="primary" :loading="authorizing" @click="handleAuthorize">授权</el-button>
       </div>
@@ -179,6 +188,7 @@
 <script setup lang="ts">
 import { ref, onMounted, reactive } from "vue";
 import { ElMessage } from "element-plus";
+import MedicalPageHeader from "@/components/MedicalPageHeader.vue";
 import MedicalVerifyDialog from "../../components/MedicalVerifyDialog.vue";
 import {
   getMedicalRecordList,
@@ -544,292 +554,187 @@ onMounted(() => {
 });
 </script>
 
-<style lang="scss" scoped>
-.my-medical {
-  padding: 20px;
-  background: linear-gradient(135deg, #ffffff 0%, #f8faff 100%);
-  border-radius: 15px;
-  position: relative;
+<style scoped>
+.patient-record-search .el-input {
+  width: 280px;
+}
+
+.patient-record-list {
+  border: 1px solid var(--medical-border);
+  border-radius: var(--medical-radius-lg);
+  background: var(--medical-surface);
+  box-shadow: var(--medical-shadow-card);
   overflow: hidden;
 }
 
-.my-medical::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, #4a9e5c, #2196f3);
-  border-radius: 3px;
+.patient-record-list .medical-data {
+  --el-table-row-hover-bg-color: var(--medical-surface-subtle);
 }
 
-.page-title {
-  font-size: 24px;
-  color: #2c3e50;
-  margin-bottom: 25px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  position: relative;
-  padding-left: 15px;
-}
-
-.page-title::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 4px;
-  height: 24px;
-  background: linear-gradient(180deg, #4a9e5c, #2196f3);
-  border-radius: 2px;
-}
-
-.search-section {
-  margin-bottom: 25px;
-  padding: 20px;
-  background: rgba(255, 255, 255, 0.8);
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  display: flex;
-  gap: 15px;
-  align-items: center;
-}
-
-:deep(.el-input__wrapper) {
-  background: rgba(255, 255, 255, 0.9);
-  border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05) !important;
-  transition: all 0.3s ease;
-}
-
-:deep(.el-input__wrapper:hover) {
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08) !important;
-}
-
-:deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px #4a9e5c !important;
-  transform: translateY(-1px);
-}
-
-.search-btn {
-  padding: 12px 25px;
-  border-radius: 8px;
-  font-size: 15px;
-  font-weight: 500;
-  transition: all 0.3s ease;
-  background: linear-gradient(135deg, #4a9e5c 0%, #2196f3 100%);
-  border: none;
-  color: white;
-  position: relative;
-  overflow: hidden;
-}
-
-.search-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(74, 158, 92, 0.3);
-}
-
-.search-btn::after {
-  content: "";
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.1), transparent);
-  transform: rotate(45deg);
-  animation: shine 3s infinite;
-}
-
-@keyframes shine {
-  0% {
-    transform: translateX(-100%) rotate(45deg);
-  }
-
-  100% {
-    transform: translateX(100%) rotate(45deg);
-  }
-}
-
-:deep(.el-table) {
-  background: transparent;
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-:deep(.el-table__header) {
-  background: linear-gradient(90deg, rgba(74, 158, 92, 0.1), rgba(33, 150, 243, 0.1));
-}
-
-:deep(.el-table__header-wrapper th) {
-  background: transparent;
-  color: #2c3e50;
-  font-weight: 600;
-  border-bottom: 2px solid rgba(74, 158, 92, 0.2);
-}
-
-:deep(.el-table__row) {
-  background: rgba(255, 255, 255, 0.8);
-  transition: all 0.3s ease;
-}
-
-:deep(.el-table__row:hover) {
-  background: rgba(255, 255, 255, 0.95);
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
-}
-
-:deep(.el-table__cell) {
-  border-bottom: 1px solid rgba(74, 158, 92, 0.1);
-}
-
-:deep(.el-button--primary) {
-  background: linear-gradient(135deg, #4a9e5c 0%, #2196f3 100%);
-  border: none;
-}
-
-:deep(.el-tag--info) {
-  background: linear-gradient(135deg, #90a4ae 0%, #b0bec5 100%);
-  border: none;
-  color: white;
-}
-
-.operation-btn {
-  padding: 8px 15px;
-  border-radius: 6px;
-  font-size: 14px;
-  transition: all 0.3s ease;
-  background: transparent;
-  border: 1px solid #4a9e5c;
-  color: #4a9e5c;
-}
-
-.operation-btn:hover {
-  background: linear-gradient(135deg, #4a9e5c 0%, #2196f3 100%);
-  color: white;
-  border-color: transparent;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(74, 158, 92, 0.2);
-}
-
-:deep(.el-dialog) {
-  border-radius: 15px;
-  overflow: hidden;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.1);
-  background: rgba(255, 255, 255, 0.95);
-}
-
-:deep(.el-dialog__header) {
-  background: linear-gradient(90deg, rgba(74, 158, 92, 0.1), rgba(33, 150, 243, 0.1));
-  padding: 20px;
-  margin: 0;
-}
-
-:deep(.el-dialog__title) {
-  color: #2c3e50;
-  font-weight: 600;
-  font-size: 18px;
-}
-
-:deep(.el-dialog__body) {
-  padding: 30px;
-}
-
-:deep(.el-dialog__footer) {
-  border-top: 1px solid rgba(74, 158, 92, 0.1);
+.patient-section-title {
   padding: 15px 20px;
+  border-bottom: 1px solid var(--medical-border);
+  color: var(--medical-text-strong);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
 }
 
-.dialog-footer button {
-  padding: 10px 20px;
-  border-radius: 8px;
-  font-size: 14px;
-  transition: all 0.3s ease;
+.patient-record-table :deep(.evidence-text) {
+  margin-top: 2px;
+  color: var(--medical-text-secondary);
+  font-size: 12px;
+  line-height: 18px;
 }
 
-.dialog-footer .confirm-btn {
-  background: linear-gradient(135deg, #4a9e5c 0%, #2196f3 100%);
-  border: none;
-  color: white;
+.patient-record-table :deep(.medical-table-actions) {
+  gap: 4px 10px;
 }
 
-.dialog-footer .confirm-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 5px 15px rgba(74, 158, 92, 0.3);
+.patient-record-table :deep(.medical-table-actions .el-button) {
+  margin-left: 0;
+  padding-right: 0;
+  padding-left: 0;
 }
 
-/* 病历授权管理（T6） */
+.patient-audit {
+  margin-top: 16px;
+  border: 1px solid var(--medical-border);
+  border-radius: var(--medical-radius-lg);
+  background: var(--medical-surface);
+  box-shadow: var(--medical-shadow-card);
+  overflow: hidden;
+}
+
+.patient-audit .audit-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 14px 20px;
+}
+
+.patient-audit .audit-toolbar .el-select {
+  width: 220px;
+  max-width: 100%;
+}
+
+.record-details :deep(.el-descriptions__label) {
+  width: 112px;
+  white-space: nowrap;
+}
+
+.record-details :deep(.el-descriptions__cell) {
+  vertical-align: top;
+}
+
+.record-details :deep(.el-input.is-disabled .el-input__wrapper),
+.record-details :deep(.el-textarea.is-disabled .el-textarea__inner) {
+  box-shadow: 0 0 0 1px var(--medical-border) inset;
+  background: var(--medical-surface-subtle);
+}
+
+.record-details :deep(.el-input.is-disabled .el-input__inner),
+.record-details :deep(.el-textarea.is-disabled .el-textarea__inner) {
+  color: var(--medical-text);
+  -webkit-text-fill-color: var(--medical-text);
+  background: var(--medical-surface-subtle);
+}
+
 .auth-record-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   margin-bottom: 14px;
-  font-size: 14px;
-  color: #2c3e50;
+  color: var(--medical-text-secondary);
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.auth-record-head strong {
+  color: var(--medical-text-strong);
+  font-weight: 600;
 }
 
 .auth-record-hint {
-  margin-left: 10px;
-  color: #90a4ae;
-  font-size: 12px;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.auth-muted {
+  color: var(--medical-text-secondary);
+}
+
+.auth-form-title {
+  margin-top: 18px;
+  padding: 0 0 8px;
+  border-bottom: 0;
 }
 
 .auth-form {
   display: flex;
+  align-items: flex-end;
   flex-wrap: wrap;
-  gap: 16px;
-  align-items: center;
+  gap: 12px 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--medical-border);
+  border-radius: var(--medical-radius-md);
+  background: var(--medical-surface-subtle);
 }
 
 .auth-field {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .auth-label {
-  font-size: 14px;
-  color: #2c3e50;
-  white-space: nowrap;
+  color: var(--medical-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.auth-field .el-select,
+.auth-field .el-input,
+.auth-field .el-input-number {
+  max-width: 100%;
 }
 
 .auth-tip {
-  margin-top: 12px;
-  font-size: 12px;
-  color: #90a4ae;
+  margin-top: 10px;
+  color: var(--medical-text-secondary);
+  font-size: 13px;
+  line-height: 22px;
 }
 
-.auth-muted {
-  color: #b0bec5;
+:global(.patient-record-detail .el-descriptions__table) {
+  width: 100%;
+  table-layout: fixed;
 }
 
-/* 添加分页样式 */
-.pagination {
-  margin-top: 20px;
-  padding: 15px;
-  display: flex;
-  justify-content: flex-end;
-  background: linear-gradient(135deg, #ffffff 0%, #f8faff 100%);
-  border-radius: 12px;
-  box-shadow: 0 4px 15px rgba(74, 158, 92, 0.08);
-}
-
-:deep(.el-pagination) {
-  .el-pagination__total {
-    margin-right: 16px;
+@media (max-width: 720px) {
+  .patient-record-search .el-input {
+    width: 100%;
+    flex-basis: 100%;
   }
 
-  .el-pagination__sizes {
-    margin-right: 16px;
+  .patient-record-search .medical-search__summary {
+    margin-left: 0;
   }
 
-  .el-pager li {
-    background: transparent;
-    &.is-active {
-      background: linear-gradient(135deg, #4a9e5c 0%, #2196f3 100%);
-      color: white;
-    }
+  .record-details :deep(.el-descriptions__table) {
+    display: block;
+    overflow-x: auto;
+  }
+
+  .auth-field,
+  .auth-field .el-select,
+  .auth-field .el-input,
+  .auth-field .el-input-number {
+    width: 100% !important;
   }
 }
 </style>

@@ -15,7 +15,7 @@
             <div
               class="color-preview"
               :style="{
-                background: `linear-gradient(135deg, ${theme.gradientStart} 0%, ${theme.gradientEnd} 100%)`,
+                background: theme.primary,
               }"
             ></div>
             <span>{{ theme.label }}</span>
@@ -30,147 +30,66 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from "vue";
 import { Brush } from "@element-plus/icons-vue";
+import { defaultTheme, themes } from "@/constants/themes";
+import { applyTheme } from "@/utils/theme";
 
-interface Theme {
-  name: string;
-  label: string;
-  gradientStart: string;
-  gradientEnd: string;
-  accent1: string;
-  accent2: string;
-  buttonGradientStart: string;
-  buttonGradientEnd: string;
-}
-
-const themes: Theme[] = [
-  {
-    name: "blue",
-    label: "蓝色主题",
-    gradientStart: "#E3F2FD",
-    gradientEnd: "#BBDEFB",
-    accent1: "rgba(30, 136, 229, 0.1)",
-    accent2: "rgba(66, 165, 245, 0.1)",
-    buttonGradientStart: "#1E88E5",
-    buttonGradientEnd: "#42A5F5",
-  },
-  {
-    name: "green",
-    label: "绿色主题",
-    gradientStart: "#E8F5E9",
-    gradientEnd: "#C8E6C9",
-    accent1: "rgba(46, 125, 50, 0.1)",
-    accent2: "rgba(56, 142, 60, 0.1)",
-    buttonGradientStart: "#2e7d32",
-    buttonGradientEnd: "#388e3c",
-  },
-  {
-    name: "orange",
-    label: "橙色主题",
-    gradientStart: "#FFF3E0",
-    gradientEnd: "#FFE0B2",
-    accent1: "rgba(244, 81, 30, 0.1)",
-    accent2: "rgba(255, 112, 67, 0.1)",
-    buttonGradientStart: "#f4511e",
-    buttonGradientEnd: "#ff7043",
-  },
-  {
-    name: "purple",
-    label: "紫色主题",
-    gradientStart: "#F3E5F5",
-    gradientEnd: "#E1BEE7",
-    accent1: "rgba(106, 27, 154, 0.1)",
-    accent2: "rgba(142, 36, 170, 0.1)",
-    buttonGradientStart: "#6a1b9a",
-    buttonGradientEnd: "#8e24aa",
-  },
-  {
-    name: "red",
-    label: "红色主题",
-    gradientStart: "#FFEBEE",
-    gradientEnd: "#FFCDD2",
-    accent1: "rgba(198, 40, 40, 0.1)",
-    accent2: "rgba(211, 47, 47, 0.1)",
-    buttonGradientStart: "#c62828",
-    buttonGradientEnd: "#d32f2f",
-  },
-];
-
-const currentTheme = ref("blue");
+const currentTheme = ref(defaultTheme.name);
 
 const currentThemeColors = computed(() => {
   const theme = themes.find((t) => t.name === currentTheme.value);
-  return theme || themes[0];
+  return theme || defaultTheme;
 });
 
 const switchTheme = (themeName: string) => {
-  currentTheme.value = themeName;
-  const theme = themes.find((t) => t.name === themeName);
-  if (theme) {
-    document.documentElement.style.setProperty("--theme-gradient-start", theme.gradientStart);
-    document.documentElement.style.setProperty("--theme-gradient-end", theme.gradientEnd);
-    document.documentElement.style.setProperty("--theme-accent-1", theme.accent1);
-    document.documentElement.style.setProperty("--theme-accent-2", theme.accent2);
-    document.documentElement.style.setProperty("--theme-button-start", theme.buttonGradientStart);
-    document.documentElement.style.setProperty("--theme-button-end", theme.buttonGradientEnd);
-  }
+  const theme = themes.find((t) => t.name === themeName) || defaultTheme;
+  currentTheme.value = theme.name;
+  applyTheme(theme.name);
+  localStorage.setItem("theme", theme.name);
 };
 
 onMounted(() => {
-  switchTheme(currentTheme.value);
+  const savedTheme = themes.find((theme) => theme.name === localStorage.getItem("theme"));
+  switchTheme(savedTheme?.name || defaultTheme.name);
 });
 </script>
 
 <style scoped>
+/* Reuse the saved workspace palette on a flat authentication surface. */
 .animated-background {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(135deg, var(--theme-gradient-start) 0%, var(--theme-gradient-end) 100%);
+  position: relative;
   display: flex;
-  justify-content: center;
   align-items: center;
-  overflow: hidden;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100vh;
+  padding: 68px 24px 36px;
+  overflow: auto;
+  background: var(--medical-canvas);
 }
 
 .background-decoration {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.background-decoration.before {
-  width: 1000px;
-  height: 1000px;
-  background: linear-gradient(135deg, var(--theme-accent-1) 0%, var(--theme-accent-2) 100%);
-  top: -400px;
-  left: -400px;
-  animation: float 40s ease-in-out infinite;
-}
-
-.background-decoration.after {
-  width: 800px;
-  height: 800px;
-  background: linear-gradient(135deg, var(--theme-accent-2) 0%, var(--theme-accent-1) 100%);
-  bottom: -300px;
-  right: -300px;
-  animation: float 40s ease-in-out infinite reverse;
+  display: none;
 }
 
 .theme-switcher {
   position: fixed;
   top: 20px;
-  right: 20px;
-  z-index: 1000;
+  right: 24px;
+  z-index: 10;
+}
+
+.theme-switcher .el-button {
+  background: var(--medical-surface);
+  border-color: var(--medical-border);
+  color: var(--medical-text);
 }
 
 .color-picker {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
-  padding: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
 }
 
 .color-option {
@@ -178,79 +97,39 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   padding: 8px;
-  border-radius: 4px;
+  border-radius: var(--medical-radius-sm);
+  color: var(--medical-text);
+  font-size: 13px;
   cursor: pointer;
-  transition: all 0.3s ease;
 }
 
-.color-option:hover {
-  background-color: var(--el-fill-color-light);
+.color-option:hover,
+.color-option.active {
+  background: var(--medical-primary-soft);
 }
 
 .color-option.active {
-  background-color: var(--el-fill-color);
+  color: var(--el-color-primary);
+  font-weight: 600;
 }
 
 .color-preview {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border: 1px solid var(--medical-border);
   border-radius: 4px;
-  border: 1px solid var(--el-border-color);
 }
 
-@keyframes float {
-  0%,
-  100% {
-    transform: translate(0, 0);
+@media (max-width: 640px) {
+  .animated-background {
+    align-items: flex-start;
+    padding: 68px 16px 24px;
   }
-  50% {
-    transform: translate(30px, -30px);
+
+  .theme-switcher {
+    top: 16px;
+    right: 16px;
   }
-}
-
-/* 主题相关样式 */
-.blue {
-  --theme-gradient-start: #e3f2fd;
-  --theme-gradient-end: #bbdefb;
-  --theme-accent-1: rgba(30, 136, 229, 0.1);
-  --theme-accent-2: rgba(66, 165, 245, 0.1);
-  --theme-button-start: #1e88e5;
-  --theme-button-end: #42a5f5;
-}
-
-.green {
-  --theme-gradient-start: #e8f5e9;
-  --theme-gradient-end: #c8e6c9;
-  --theme-accent-1: rgba(46, 125, 50, 0.1);
-  --theme-accent-2: rgba(56, 142, 60, 0.1);
-  --theme-button-start: #2e7d32;
-  --theme-button-end: #388e3c;
-}
-
-.orange {
-  --theme-gradient-start: #fff3e0;
-  --theme-gradient-end: #ffe0b2;
-  --theme-accent-1: rgba(244, 81, 30, 0.1);
-  --theme-accent-2: rgba(255, 112, 67, 0.1);
-  --theme-button-start: #f4511e;
-  --theme-button-end: #ff7043;
-}
-
-.purple {
-  --theme-gradient-start: #f3e5f5;
-  --theme-gradient-end: #e1bee7;
-  --theme-accent-1: rgba(106, 27, 154, 0.1);
-  --theme-accent-2: rgba(142, 36, 170, 0.1);
-  --theme-button-start: #6a1b9a;
-  --theme-button-end: #8e24aa;
-}
-
-.red {
-  --theme-gradient-start: #ffebee;
-  --theme-gradient-end: #ffcdd2;
-  --theme-accent-1: rgba(198, 40, 40, 0.1);
-  --theme-accent-2: rgba(211, 47, 47, 0.1);
-  --theme-button-start: #c62828;
-  --theme-button-end: #d32f2f;
 }
 </style>

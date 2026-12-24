@@ -1,0 +1,1284 @@
+{
+  "executedAt": "2026-12-23T13:19:46.975Z",
+  "mode": "existing authenticated doctor tab; read-only business checks; no login/logout, no business writes, no response stubbing",
+  "initialViewport": {
+    "width": 1132,
+    "height": 1325
+  },
+  "restoredViewport": {
+    "width": 1132,
+    "height": 1325
+  },
+  "initialThemeStored": null,
+  "restoredTheme": {
+    "stored": null,
+    "shell": "medical-shell ocean",
+    "primary": "#0277bd",
+    "button": "rgb(82, 107, 130)"
+  },
+  "results": [
+    {
+      "name": "医生真实会话与默认首页：工作概览/医疗服务/可信存证",
+      "status": "PASS",
+      "detail": {
+        "route": "/doctor/index",
+        "workspace": "医生工作台",
+        "heading": [
+          "工作概览"
+        ],
+        "sectionHeadings": [
+          "医疗服务",
+          "可信存证"
+        ],
+        "metricValues": [
+          "17",
+          "17"
+        ],
+        "chainValues": [
+          "2",
+          "2"
+        ]
+      }
+    },
+    {
+      "name": "预约/病历指标来自真实 /getAll 并与页面一致",
+      "status": "PASS",
+      "detail": {
+        "displayed": [
+          "17",
+          "17"
+        ],
+        "apiNumbers": {
+          "medicalRecord": 17,
+          "appointment": 17
+        }
+      }
+    },
+    {
+      "name": "区块高度/交易总数来自真实 /blockchainInfo 并与页面一致",
+      "status": "PASS",
+      "detail": {
+        "displayed": [
+          "2",
+          "2"
+        ],
+        "apiNumbers": {
+          "blockNumber": 2,
+          "transactionCount": 2
+        }
+      }
+    },
+    {
+      "name": "两个 ECharts 已实际渲染，辅助标签与真实数据同步且无容器溢出",
+      "status": "PASS",
+      "detail": [
+        {
+          "className": "chart chart-bar",
+          "role": "img",
+          "label": "This is a chart with type Bar chart named 业务数据.The data is as follows: the data for 预约数量 is 0, 17, the data for 病历数量 is 1, 17. ",
+          "rect": {
+            "x": 677,
+            "y": 264,
+            "width": 660,
+            "height": 210,
+            "right": 1337,
+            "bottom": 474
+          },
+          "client": [
+            660,
+            210
+          ],
+          "scroll": [
+            660,
+            210
+          ],
+          "echartsId": "ec_1798031963761",
+          "canvasCount": 1,
+          "canvasBacking": [
+            660,
+            210
+          ],
+          "canvasRect": {
+            "x": 677,
+            "y": 264,
+            "width": 660,
+            "height": 210,
+            "right": 1337,
+            "bottom": 474
+          },
+          "canvasCss": [
+            "660px",
+            "210px"
+          ]
+        },
+        {
+          "className": "chart chart-pie",
+          "role": "img",
+          "label": "This is a chart with type Pie chart named 区块链数据.The data is as follows: the data for 区块高度 is 2, the data for 交易总数 is 2. ",
+          "rect": {
+            "x": 375,
+            "y": 552,
+            "width": 940,
+            "height": 164,
+            "right": 1315,
+            "bottom": 716
+          },
+          "client": [
+            940,
+            164
+          ],
+          "scroll": [
+            940,
+            164
+          ],
+          "echartsId": "ec_1798031963760",
+          "canvasCount": 1,
+          "canvasBacking": [
+            925,
+            164
+          ],
+          "canvasRect": {
+            "x": 375,
+            "y": 552,
+            "width": 925,
+            "height": 164,
+            "right": 1300,
+            "bottom": 716
+          },
+          "canvasCss": [
+            "925px",
+            "164px"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "信息主次：医疗业务在上、可信存证作为下方独立区域",
+      "status": "PASS",
+      "detail": {
+        "medical": {
+          "x": 252,
+          "y": 172,
+          "width": 1086,
+          "height": 303,
+          "right": 1338,
+          "bottom": 475
+        },
+        "chain": {
+          "x": 252,
+          "y": 495,
+          "width": 1086,
+          "height": 240,
+          "right": 1338,
+          "bottom": 735
+        },
+        "cards": [
+          {
+            "heading": "预约数量",
+            "rect": {
+              "x": 252,
+              "y": 210,
+              "width": 192,
+              "height": 265,
+              "right": 444,
+              "bottom": 475
+            }
+          },
+          {
+            "heading": "病历数量",
+            "rect": {
+              "x": 464,
+              "y": 210,
+              "width": 192,
+              "height": 265,
+              "right": 656,
+              "bottom": 475
+            }
+          },
+          {
+            "heading": "业务数据统计",
+            "rect": {
+              "x": 676,
+              "y": 210,
+              "width": 662,
+              "height": 265,
+              "right": 1338,
+              "bottom": 475
+            }
+          },
+          {
+            "rect": {
+              "x": 252,
+              "y": 533,
+              "width": 1086,
+              "height": 202,
+              "right": 1338,
+              "bottom": 735
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "1366×768 布局、侧栏/顶栏边界、卡片与图表不裁切、无页面横向溢出",
+      "status": "PASS",
+      "detail": {
+        "viewport": [
+          1366,
+          768
+        ],
+        "clientWidth": 1366,
+        "scrollWidth": 1366,
+        "sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 224,
+          "height": 768,
+          "right": 224,
+          "bottom": 768
+        },
+        "topbar": {
+          "x": 224,
+          "y": 0,
+          "width": 1142,
+          "height": 64,
+          "right": 1366,
+          "bottom": 64
+        },
+        "main": {
+          "x": 224,
+          "y": 64,
+          "width": 1142,
+          "height": 704,
+          "right": 1366,
+          "bottom": 768
+        },
+        "charts": [
+          {
+            "className": "chart chart-bar",
+            "rect": {
+              "x": 677,
+              "y": 264,
+              "width": 660,
+              "height": 210,
+              "right": 1337,
+              "bottom": 474
+            },
+            "canvas": {
+              "x": 677,
+              "y": 264,
+              "width": 660,
+              "height": 210,
+              "right": 1337,
+              "bottom": 474
+            },
+            "backing": [
+              660,
+              210
+            ]
+          },
+          {
+            "className": "chart chart-pie",
+            "rect": {
+              "x": 375,
+              "y": 552,
+              "width": 940,
+              "height": 164,
+              "right": 1315,
+              "bottom": 716
+            },
+            "canvas": {
+              "x": 375,
+              "y": 552,
+              "width": 925,
+              "height": 164,
+              "right": 1300,
+              "bottom": 716
+            },
+            "backing": [
+              925,
+              164
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "1920×1080 布局保持完整、无横向溢出、两个图表仍渲染",
+      "status": "PASS",
+      "detail": {
+        "viewport": [
+          1920,
+          1080
+        ],
+        "clientWidth": 1920,
+        "scrollWidth": 1920,
+        "sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 224,
+          "height": 1080,
+          "right": 224,
+          "bottom": 1080
+        },
+        "topbar": {
+          "x": 224,
+          "y": 0,
+          "width": 1696,
+          "height": 64,
+          "right": 1920,
+          "bottom": 64
+        },
+        "main": {
+          "x": 224,
+          "y": 64,
+          "width": 1696,
+          "height": 1016,
+          "right": 1920,
+          "bottom": 1080
+        },
+        "cards": [
+          {
+            "heading": "预约数量",
+            "rect": {
+              "x": 312,
+              "y": 210,
+              "width": 272,
+              "height": 265,
+              "right": 584,
+              "bottom": 475
+            }
+          },
+          {
+            "heading": "病历数量",
+            "rect": {
+              "x": 604,
+              "y": 210,
+              "width": 272,
+              "height": 265,
+              "right": 875,
+              "bottom": 475
+            }
+          },
+          {
+            "heading": "业务数据统计",
+            "rect": {
+              "x": 895,
+              "y": 210,
+              "width": 937,
+              "height": 265,
+              "right": 1832,
+              "bottom": 475
+            }
+          },
+          {
+            "rect": {
+              "x": 312,
+              "y": 533,
+              "width": 1520,
+              "height": 202,
+              "right": 1832,
+              "bottom": 735
+            }
+          }
+        ],
+        "charts": [
+          {
+            "rect": {
+              "x": 896,
+              "y": 264,
+              "width": 935,
+              "height": 210,
+              "right": 1831,
+              "bottom": 474
+            },
+            "canvas": {
+              "x": 896,
+              "y": 264,
+              "width": 935,
+              "height": 210,
+              "right": 1831,
+              "bottom": 474
+            },
+            "backing": [
+              935,
+              210
+            ]
+          },
+          {
+            "rect": {
+              "x": 435,
+              "y": 552,
+              "width": 1374,
+              "height": 164,
+              "right": 1809,
+              "bottom": 716
+            },
+            "canvas": {
+              "x": 435,
+              "y": 552,
+              "width": 1374,
+              "height": 164,
+              "right": 1809,
+              "bottom": 716
+            },
+            "backing": [
+              1374,
+              164
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "ECharts 随容器由 1366 调整到 1920 重新计算尺寸",
+      "status": "PASS",
+      "detail": {
+        "chartWidths1366": [
+          660,
+          940
+        ],
+        "chartWidths1920": [
+          935,
+          1374
+        ],
+        "canvasBacking": [
+          [
+            935,
+            210
+          ],
+          [
+            1374,
+            164
+          ]
+        ],
+        "canvasRects": [
+          {
+            "x": 896,
+            "y": 264,
+            "width": 935,
+            "height": 210,
+            "right": 1831,
+            "bottom": 474
+          },
+          {
+            "x": 435,
+            "y": 552,
+            "width": 1374,
+            "height": 164,
+            "right": 1809,
+            "bottom": 716
+          }
+        ]
+      }
+    },
+    {
+      "name": "1024×768 常见窄屏：首页堆叠清楚、卡片图表不超出屏幕",
+      "status": "PASS",
+      "detail": {
+        "viewport": [
+          1024,
+          768
+        ],
+        "clientWidth": 1024,
+        "scrollWidth": 1024,
+        "sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 224,
+          "height": 768,
+          "right": 224,
+          "bottom": 768
+        },
+        "main": {
+          "x": 224,
+          "y": 64,
+          "width": 800,
+          "height": 704,
+          "right": 1024,
+          "bottom": 768
+        },
+        "cards": [
+          {
+            "heading": "预约数量",
+            "rect": {
+              "x": 252,
+              "y": 210,
+              "width": 156,
+              "height": 265,
+              "right": 408,
+              "bottom": 475
+            }
+          },
+          {
+            "heading": "病历数量",
+            "rect": {
+              "x": 424,
+              "y": 210,
+              "width": 156,
+              "height": 265,
+              "right": 580,
+              "bottom": 475
+            }
+          },
+          {
+            "heading": "业务数据统计",
+            "rect": {
+              "x": 596,
+              "y": 210,
+              "width": 400,
+              "height": 265,
+              "right": 996,
+              "bottom": 475
+            }
+          },
+          {
+            "rect": {
+              "x": 252,
+              "y": 533,
+              "width": 744,
+              "height": 202,
+              "right": 996,
+              "bottom": 735
+            }
+          }
+        ],
+        "charts": [
+          {
+            "rect": {
+              "x": 597,
+              "y": 264,
+              "width": 398,
+              "height": 210,
+              "right": 995,
+              "bottom": 474
+            },
+            "canvas": {
+              "x": 597,
+              "y": 264,
+              "width": 398,
+              "height": 210,
+              "right": 995,
+              "bottom": 474
+            }
+          },
+          {
+            "rect": {
+              "x": 375,
+              "y": 552,
+              "width": 598,
+              "height": 164,
+              "right": 973,
+              "bottom": 716
+            },
+            "canvas": {
+              "x": 375,
+              "y": 552,
+              "width": 598,
+              "height": 164,
+              "right": 973,
+              "bottom": 716
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "医生工作台共享主题切换生效",
+      "status": "PASS",
+      "detail": {
+        "chosen": "清新绿",
+        "before": "#0277bd",
+        "after": "#4a9e5c",
+        "stored": "default"
+      }
+    },
+    {
+      "name": "主题真实刷新后保持，医生首页与图表仍正常",
+      "status": "PASS",
+      "detail": {
+        "beforeReload": "#4a9e5c",
+        "afterReload": "#4a9e5c",
+        "stored": "default",
+        "route": "/doctor/index"
+      }
+    },
+    {
+      "name": "主题检查后恢复原偏好并确认医生首页可用",
+      "status": "PASS",
+      "detail": {
+        "originalPrimary": "#0277bd",
+        "restoredPrimary": "#0277bd",
+        "originalStored": null,
+        "restoredStored": null
+      }
+    },
+    {
+      "name": "医生个人信息：共享菜单可进入、选中态正确、资料为真实返回",
+      "status": "PASS",
+      "detail": {
+        "route": "/doctor/info",
+        "active": "个人信息",
+        "title": "个人信息",
+        "labels": [
+          "性别",
+          "姓名",
+          "年龄",
+          "邮箱"
+        ],
+        "populatedFields": 4,
+        "nameMatchesSession": true,
+        "pageOverflow": false
+      }
+    },
+    {
+      "name": "个人信息由真实 /getInfo 成功响应提供",
+      "status": "PASS",
+      "detail": {
+        "apiPath": "/getInfo",
+        "httpStatus": 200,
+        "businessCode": 200,
+        "dataKeys": [
+          "id",
+          "name",
+          "gender",
+          "age",
+          "userType",
+          "email",
+          "avatar",
+          "address",
+          "medicalRole",
+          "code",
+          "msg"
+        ]
+      }
+    },
+    {
+      "name": "医生挂号预约：真实菜单跳转/高亮、列表行数与真实响应一致",
+      "status": "PASS",
+      "detail": {
+        "active": "挂号预约",
+        "tableRowsOnPage": 17,
+        "summary": "共 17 条预约",
+        "realApiCount": 17,
+        "headers": [
+          "患者姓名",
+          "预约编号",
+          "医院 / 科室",
+          "医生姓名",
+          "备注",
+          "挂号预约时间",
+          "预约状态",
+          "操作"
+        ],
+        "scroll": {
+          "clientWidth": 1069,
+          "scrollWidth": 1076,
+          "overflowX": "auto"
+        },
+        "pager": "Total 17 10/page 1 2"
+      }
+    },
+    {
+      "name": "1366 预约表格在卡片内滚动，页面无整体横向溢出",
+      "status": "PASS",
+      "detail": {
+        "pageOverflow": false,
+        "rootRight": 1323,
+        "viewport": 1366,
+        "tableInside": true,
+        "paginationVisible": true
+      }
+    },
+    {
+      "name": "挂号预约详情可打开：真实字段预填、弹窗在屏内、仅关闭不提交",
+      "status": "PASS",
+      "detail": {
+        "openedWithAction": "查看",
+        "rect": {
+          "x": 343,
+          "y": 16,
+          "width": 680,
+          "height": 417,
+          "bottom": 433,
+          "right": 1023,
+          "withinWidth": true,
+          "withinHeight": true,
+          "body": {
+            "clientHeight": 291,
+            "scrollHeight": 291,
+            "overflowY": "auto",
+            "overflowX": "auto"
+          }
+        },
+        "labels": [
+          "挂号预约编号",
+          "患者姓名",
+          "医生姓名",
+          "医院名称",
+          "挂号预约科室",
+          "挂号预约时间",
+          "状态",
+          "备注"
+        ],
+        "prefilledInputs": 7,
+        "visibleButtons": [
+          "",
+          "关闭"
+        ],
+        "readOnly": true
+      }
+    },
+    {
+      "name": "挂号预约详情通过可见关闭按钮退出，无写入",
+      "status": "PASS",
+      "detail": {
+        "route": "/doctor/appointmentManagement",
+        "writes": 0
+      }
+    },
+    {
+      "name": "医生病历管理：真实菜单跳转/高亮、列表行数与真实响应一致",
+      "status": "PASS",
+      "detail": {
+        "active": "病历管理",
+        "tableRowsOnPage": 17,
+        "summary": "共 17 条病历",
+        "realApiCount": 17,
+        "headers": [
+          "病历ID",
+          "患者 / 医生",
+          "医院 / 科室",
+          "访问来源",
+          "创建时间",
+          "病历状态",
+          "可信状态",
+          "操作"
+        ],
+        "scroll": {
+          "clientWidth": 1069,
+          "scrollWidth": 1082,
+          "overflowX": "auto"
+        },
+        "pager": "Total 17 10/page 1 2"
+      }
+    },
+    {
+      "name": "1366 病历表格在卡片内滚动，页面无整体横向溢出",
+      "status": "PASS",
+      "detail": {
+        "pageOverflow": false,
+        "rootRight": 1323,
+        "viewport": 1366,
+        "tableInside": true,
+        "paginationVisible": true
+      }
+    },
+    {
+      "name": "医生已有病历详情（真实记录回填态）",
+      "status": "BLOCKED",
+      "detail": {
+        "reason": "当前真实列表中无编辑入口，不能打开已有记录详情；不修改角色或数据。",
+        "visibleListRows": 17,
+        "editEntryCount": 0,
+        "readonlyTagCount": 17
+      }
+    },
+    {
+      "name": "医生填写病历入口：可打开、字段齐全、诊断列表占整行且表格在面板内",
+      "status": "PASS",
+      "detail": {
+        "rect": {
+          "x": 273,
+          "y": 16,
+          "width": 820,
+          "height": 705,
+          "bottom": 721,
+          "right": 1093,
+          "withinWidth": true,
+          "withinHeight": true,
+          "body": {
+            "clientHeight": 579,
+            "scrollHeight": 579,
+            "overflowY": "auto",
+            "overflowX": "auto"
+          }
+        },
+        "title": "填写病历",
+        "labels": [
+          "关联预约",
+          "患者姓名",
+          "医院名称",
+          "科室",
+          "医生姓名",
+          "挂号信息",
+          "既往病史",
+          "现病史",
+          "状态",
+          "创建日期"
+        ],
+        "diagnosisLabel": "诊断列表",
+        "diagnosisHeaders": [
+          "主要",
+          "诊断名称",
+          "诊断编码(可选)",
+          "操作"
+        ],
+        "diagnosisRows": 0,
+        "emptyText": "尚未填写诊断",
+        "addDiagnosisVisible": true,
+        "footerButtons": [
+          "取消",
+          "保存"
+        ],
+        "body": {
+          "clientHeight": 579,
+          "scrollHeight": 579,
+          "overflowY": "auto",
+          "overflowX": false
+        },
+        "diagnosis": {
+          "fieldRect": {
+            "x": 293,
+            "y": 327,
+            "width": 780,
+            "height": 199,
+            "right": 1073,
+            "bottom": 526
+          },
+          "panelRect": {
+            "x": 398,
+            "y": 328,
+            "width": 674,
+            "height": 197,
+            "right": 1072,
+            "bottom": 525
+          },
+          "tableRect": {
+            "x": 410,
+            "y": 392,
+            "width": 650,
+            "height": 91,
+            "right": 1060,
+            "bottom": 483
+          },
+          "tableInsidePanel": true
+        }
+      }
+    },
+    {
+      "name": "填写病历空表单：保存被业务前置校验拦截、提示先选预约、弹窗保持打开且无写入",
+      "status": "PASS",
+      "detail": {
+        "inlineErrors": [],
+        "validation": {
+          "dialogVisible": true,
+          "errorItems": [],
+          "toasts": [
+            {
+              "text": "请先选择要关联的就诊预约",
+              "className": "el-message el-message--warning"
+            }
+          ],
+          "ariaInvalid": [],
+          "saveButtonCount": 1,
+          "renderedFormItems": 0,
+          "renderedDescriptionsCells": 20
+        },
+        "newRequests": [
+          "GET /getAppointmentsList"
+        ],
+        "nonReadRequests": 0
+      }
+    },
+    {
+      "name": "病历表单现有行内必填规则（患者姓名/医院名称/科室）实际触发",
+      "status": "FAIL",
+      "detail": {
+        "observation": "空表单点击保存未出现任何行内必填错误，而是通过了 validate() 并进入 saveRecord 的‘关联预约’前置判断；仅弹出预约提示。",
+        "inlineErrors": [],
+        "formErrorItems": [],
+        "renderedFormItems": 0,
+        "renderedDescriptionsCells": 20,
+        "note": "现有业务校验实现，本轮未修改规则或提交逻辑；独立记录，不擅自修复或变更规则。"
+      }
+    },
+    {
+      "name": "填写病历取消后关闭且没有写入",
+      "status": "PASS",
+      "detail": {
+        "route": "/doctor/records",
+        "writes": 0
+      }
+    },
+    {
+      "name": "通过菜单返回首页：数据与图表重新加载、会话仍有效",
+      "status": "PASS",
+      "detail": {
+        "route": "/doctor/index",
+        "metricValues": [
+          "17",
+          "17"
+        ],
+        "chainValues": [
+          "2",
+          "2"
+        ],
+        "apiGetAll": true,
+        "apiBlockchain": true
+      }
+    },
+    {
+      "name": "只有只读请求：无 POST/PUT/PATCH/DELETE，无业务写入",
+      "status": "PASS",
+      "detail": {
+        "observedRequests": 16,
+        "nonRead": []
+      }
+    },
+    {
+      "name": "全部医生端实际业务请求 HTTP 200 且业务成功，明细仅保存白名单字段",
+      "status": "PASS",
+      "detail": "GET /getAll → HTTP 200, code undefined | GET /blockchainInfo → HTTP 200, code undefined | GET /getInfo → HTTP 200, code 200 | GET /getAll → HTTP 200, code undefined | GET /blockchainInfo → HTTP 200, code undefined | GET /getInfo → HTTP 200, code 200 | GET /getAll → HTTP 200, code undefined | GET /blockchainInfo → HTTP 200, code undefined | GET /getInfo → HTTP 200, code 200 | GET /getInfo → HTTP 200, code 200 | GET /getAppointmentsList → HTTP 200, array, entries 17 | GET /getMedicalRecordList → HTTP 200, array, entries 17 | GET /diagnoses → HTTP 200, array, entries 15 | GET /getAppointmentsList → HTTP 200, array, entries 17 | GET /getAll → HTTP 200, code undefined | GET /blockchainInfo → HTTP 200, code undefined"
+    },
+    {
+      "name": "本轮医生只读检查无控制台错误、未捕获异常、本地失败请求或 HTTP ≥ 400",
+      "status": "PASS",
+      "detail": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "requestFailed": [],
+        "httpErrors": [],
+        "warningCount": 0,
+        "warningSamples": []
+      }
+    },
+    {
+      "name": "链上验真结果与验真回执（真实节点）",
+      "status": "BLOCKED",
+      "detail": "本轮是登录态只读验收，未执行验真。先前真实环境节点证书/通道失败记录仍有效；医生重新登录不等于链服务恢复，不能用页面数字或模拟回执替代。"
+    }
+  ],
+  "summary": {
+    "PASS": 27,
+    "FAIL": 1,
+    "BLOCKED": 2
+  },
+  "runtime": {
+    "api": [
+      {
+        "method": "GET",
+        "path": "/getAll",
+        "endpoint": "/getAll",
+        "atCheck": 0,
+        "received": true,
+        "httpStatus": 200,
+        "array": false,
+        "businessSuccess": true,
+        "numbers": {
+          "medicalRecord": 17,
+          "appointment": 17
+        },
+        "dataKeys": [
+          "medicalRecord",
+          "appointment"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/blockchainInfo",
+        "endpoint": "/blockchainInfo",
+        "atCheck": 0,
+        "received": true,
+        "httpStatus": 200,
+        "array": false,
+        "businessSuccess": true,
+        "numbers": {
+          "blockNumber": 2,
+          "transactionCount": 2
+        },
+        "dataKeys": [
+          "blockNumber",
+          "available",
+          "transactionCount"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "endpoint": "/getInfo",
+        "atCheck": 0,
+        "received": true,
+        "httpStatus": 200,
+        "array": false,
+        "businessCode": 200,
+        "businessSuccess": true,
+        "dataKeys": [
+          "id",
+          "name",
+          "gender",
+          "age",
+          "userType",
+          "email",
+          "avatar",
+          "address",
+          "medicalRole",
+          "code",
+          "msg"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/getAll",
+        "endpoint": "/getAll",
+        "atCheck": 10,
+        "received": true,
+        "httpStatus": 200,
+        "array": false,
+        "businessSuccess": true,
+        "numbers": {
+          "medicalRecord": 17,
+          "appointment": 17
+        },
+        "dataKeys": [
+          "medicalRecord",
+          "appointment"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/blockchainInfo",
+        "endpoint": "/blockchainInfo",
+        "atCheck": 10,
+        "received": true,
+        "httpStatus": 200,
+        "array": false,
+        "businessSuccess": true,
+        "numbers": {
+          "blockNumber": 2,
+          "transactionCount": 2
+        },
+        "dataKeys": [
+          "blockNumber",
+          "available",
+          "transactionCount"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "endpoint": "/getInfo",
+        "atCheck": 10,
+        "received": true,
+        "httpStatus": 200,
+        "array": false,
+        "businessCode": 200,
+        "businessSuccess": true,
+        "dataKeys": [
+          "id",
+          "name",
+          "gender",
+          "age",
+          "userType",
+          "email",
+          "avatar",
+          "address",
+          "medicalRole",
+          "code",
+          "msg"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/getAll",
+        "endpoint": "/getAll",
+        "atCheck": 11,
+        "received": true,
+        "httpStatus": 200,
+        "array": false,
+        "businessSuccess": true,
+        "numbers": {
+          "medicalRecord": 17,
+          "appointment": 17
+        },
+        "dataKeys": [
+          "medicalRecord",
+          "appointment"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/blockchainInfo",
+        "endpoint": "/blockchainInfo",
+        "atCheck": 11,
+        "received": true,
+        "httpStatus": 200,
+        "array": false,
+        "businessSuccess": true,
+        "numbers": {
+          "blockNumber": 2,
+          "transactionCount": 2
+        },
+        "dataKeys": [
+          "blockNumber",
+          "available",
+          "transactionCount"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "endpoint": "/getInfo",
+        "atCheck": 11,
+        "received": true,
+        "httpStatus": 200,
+        "array": false,
+        "businessCode": 200,
+        "businessSuccess": true,
+        "dataKeys": [
+          "id",
+          "name",
+          "gender",
+          "age",
+          "userType",
+          "email",
+          "avatar",
+          "address",
+          "medicalRole",
+          "code",
+          "msg"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/getInfo",
+        "endpoint": "/getInfo",
+        "atCheck": 12,
+        "received": true,
+        "httpStatus": 200,
+        "array": false,
+        "businessCode": 200,
+        "businessSuccess": true,
+        "dataKeys": [
+          "id",
+          "name",
+          "gender",
+          "age",
+          "userType",
+          "email",
+          "avatar",
+          "address",
+          "medicalRole",
+          "code",
+          "msg"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/getAppointmentsList",
+        "endpoint": "/getAppointmentsList",
+        "atCheck": 14,
+        "received": true,
+        "httpStatus": 200,
+        "array": true,
+        "businessSuccess": true,
+        "entries": 17
+      },
+      {
+        "method": "GET",
+        "path": "/getMedicalRecordList",
+        "endpoint": "/getMedicalRecordList",
+        "atCheck": 18,
+        "received": true,
+        "httpStatus": 200,
+        "array": true,
+        "businessSuccess": true,
+        "entries": 17
+      },
+      {
+        "method": "GET",
+        "path": "/diagnoses",
+        "endpoint": "/diagnoses",
+        "atCheck": 18,
+        "received": true,
+        "httpStatus": 200,
+        "array": true,
+        "businessSuccess": true,
+        "entries": 15
+      },
+      {
+        "method": "GET",
+        "path": "/getAppointmentsList",
+        "endpoint": "/getAppointmentsList",
+        "atCheck": 21,
+        "received": true,
+        "httpStatus": 200,
+        "array": true,
+        "businessSuccess": true,
+        "entries": 17
+      },
+      {
+        "method": "GET",
+        "path": "/getAll",
+        "endpoint": "/getAll",
+        "atCheck": 25,
+        "received": true,
+        "httpStatus": 200,
+        "array": false,
+        "businessSuccess": true,
+        "numbers": {
+          "medicalRecord": 17,
+          "appointment": 17
+        },
+        "dataKeys": [
+          "medicalRecord",
+          "appointment"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/blockchainInfo",
+        "endpoint": "/blockchainInfo",
+        "atCheck": 25,
+        "received": true,
+        "httpStatus": 200,
+        "array": false,
+        "businessSuccess": true,
+        "numbers": {
+          "blockNumber": 2,
+          "transactionCount": 2
+        },
+        "dataKeys": [
+          "blockNumber",
+          "available",
+          "transactionCount"
+        ]
+      }
+    ],
+    "mutations": [],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "requestFailed": [],
+    "warnings": [],
+    "pending": [
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {}
+    ],
+    "cleanupErrors": []
+  },
+  "cleanupErrors": []
+}
