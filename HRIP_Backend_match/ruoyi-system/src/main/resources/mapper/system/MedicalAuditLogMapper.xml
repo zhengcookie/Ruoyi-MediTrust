@@ -5,6 +5,7 @@
         <id property="id" column="id"/>
         <result property="action" column="action"/>
         <result property="actor" column="actor"/>
+        <result property="actorSysUserId" column="actor_sys_user_id"/>
         <result property="role" column="role"/>
         <result property="resource" column="resource"/>
         <result property="operation" column="operation"/>
@@ -13,7 +14,7 @@
     </resultMap>
 
     <sql id="selectAuditLogVo">
-        select id, action, actor, role, resource, operation, result, created_at
+        select id, action, actor, actor_sys_user_id, role, resource, operation, result, created_at
         from medical_audit_log
     </sql>
 
@@ -35,8 +36,8 @@
     </sql>
 
     <insert id="insertLog" parameterType="com.ruoyi.system.domain.MedicalAuditLog" useGeneratedKeys="true" keyProperty="id">
-        insert into medical_audit_log (action, actor, role, resource, operation, result, created_at)
-        values (#{action}, #{actor}, #{role}, #{resource}, #{operation}, #{result}, ifnull(#{createdAt}, sysdate()))
+        insert into medical_audit_log (action, actor, actor_sys_user_id, role, resource, operation, result, created_at)
+        values (#{action}, #{actor}, #{actorSysUserId}, #{role}, #{resource}, #{operation}, #{result}, ifnull(#{createdAt}, sysdate()))
     </insert>
 
     <select id="selectLogList" resultMap="AuditLogResult">
@@ -65,13 +66,33 @@
             </if>
             <choose>
                 <when test="role == 'doctor'">
-                    AND action = 'AUTHORIZATION_CHANGE'
+                    <!-- #125：医生可见本人授权变更（含历史被授权病历的授权/撤销），以及本人认证主体（actor_sys_user_id，
+                         不是可能碰撞的脱敏姓名）对本人当前/历史授权病历的 SIGN/EVIDENCE 写审计。
+                         他人对同一病历的写操作、他人授权变更、其他写动作（CREATE/UPDATE/DELETE）均不可见；
+                         列表/分页/总数共用同一谓词。 -->
                     AND (
-                        actor = #{maskedActor}
-                        <if test="recordResources != null and recordResources.size() > 0">
-                            OR SUBSTRING_INDEX(resource, '-&gt;', 1) IN
-                            <foreach collection="recordResources" item="res" open="(" separator="," close=")">#{res}</foreach>
-                        </if>
+                        (
+                            action = 'AUTHORIZATION_CHANGE'
+                            AND (
+                                actor = #{maskedActor}
+                                <if test="recordResources != null and recordResources.size() > 0">
+                                    OR SUBSTRING_INDEX(resource, '-&gt;', 1) IN
+                                    <foreach collection="recordResources" item="res" open="(" separator="," close=")">#{res}</foreach>
+                                </if>
+                            )
+                        )
+                        OR (
+                            action = 'RECORD_WRITE'
+                            AND operation IN ('SIGN', 'EVIDENCE')
+                            AND actor_sys_user_id = #{actorSysUserId}
+                            AND (
+                                1 = 0
+                                <if test="recordResources != null and recordResources.size() > 0">
+                                    OR resource IN
+                                    <foreach collection="recordResources" item="res" open="(" separator="," close=")">#{res}</foreach>
+                                </if>
+                            )
+                        )
                     )
                 </when>
                 <otherwise>

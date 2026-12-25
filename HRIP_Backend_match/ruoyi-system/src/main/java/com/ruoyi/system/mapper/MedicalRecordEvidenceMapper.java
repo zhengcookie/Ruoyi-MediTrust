@@ -7,6 +7,8 @@ public interface MedicalRecordEvidenceMapper {
     MedicalRecordEvidence selectByRecordAndVersion(@Param("recordId") Long recordId,
                                                    @Param("versionNo") Integer versionNo);
 
+    MedicalRecordEvidence selectById(@Param("id") Long id);
+
     int insertEvidence(MedicalRecordEvidence evidence);
 
     int updateEvidence(MedicalRecordEvidence evidence);

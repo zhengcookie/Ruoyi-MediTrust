@@ -237,6 +237,40 @@ class SqlContractTest {
                 "RUNBOOK 必须说明 t14 升级与回填脚本");
     }
 
+    @Test
+    @DisplayName("#125: t15 审计操作者身份列幂等增量升级、只增可空列、附幂等回滚并登记在升级链")
+    void upgradeT15AuditActorIdentityIsIdempotentAndRegistered() throws Exception {
+        String t15 = sql("upgrade_t15_audit_actor_identity.sql");
+        String upper = t15.toUpperCase();
+        assertTrue(t15.contains("SET NAMES utf8mb4"));
+        assertTrue(t15.contains("information_schema.COLUMNS"), "缺列守卫");
+        assertTrue(t15.contains("TABLE_NAME = 'medical_audit_log'") && t15.contains("COLUMN_NAME = 'actor_sys_user_id'"));
+        assertTrue(t15.contains("ADD COLUMN `actor_sys_user_id` BIGINT NULL"), "只新增可空身份列，历史审计行保持 NULL 不猜身份");
+        assertTrue(t15.contains("'DO 0'"), "列已存在时退化为 DO 0，可重复执行");
+        assertTrue(t15.contains("PREPARE stmt FROM @ddl") && t15.contains("EXECUTE stmt") && t15.contains("DEALLOCATE PREPARE stmt"));
+        assertFalse(upper.contains("DROP ") || upper.contains("TRUNCATE") || upper.contains("DELETE ") || upper.contains("UPDATE "),
+                "升级脚本不得删改历史审计行");
+        assertFalse(upper.contains("ADD UNIQUE") || upper.contains("ADD INDEX") || upper.contains("ADD KEY") || upper.contains("ADD CONSTRAINT"), "本阶段不加唯一约束");
+        String rb = sql("rollback_t15_audit_actor_identity.sql");
+        assertTrue(rb.contains("information_schema.COLUMNS") && rb.contains("'DO 0'"));
+        assertTrue(rb.contains("DROP COLUMN `actor_sys_user_id`"));
+        assertFalse(rb.toUpperCase().contains("DROP COLUMN `ACTOR`") || rb.toUpperCase().contains("DROP COLUMN `RESULT`") || rb.toUpperCase().contains("DROP COLUMN `RESOURCE`"),
+                "回滚只撤增量身份列，绝不碰原有审计证据列");
+        java.nio.file.Path root = findRepoRoot();
+        String initDb = java.nio.file.Files.readString(root.resolve("packaging/desktop/scripts/init-db.sh"));
+        String applySeeds = java.nio.file.Files.readString(root.resolve("packaging/desktop/apply-new-seeds.sh"));
+        assertTrue(initDb.contains("upgrade_t15_audit_actor_identity.sql"), "init-db.sh 必须登记 t15");
+        assertTrue(applySeeds.contains("upgrade_t15_audit_actor_identity.sql"), "apply-new-seeds.sh 必须登记 t15");
+        String runbook = Files.readString(root.resolve("deploy/local-demo/RUNBOOK.md"));
+        assertTrue(runbook.contains("upgrade_t15_audit_actor_identity.sql") && runbook.contains("rollback_t15_audit_actor_identity.sql"),
+                "RUNBOOK 必须说明 t15 升级与回滚脚本");
+        String xml = resource("/mapper/system/MedicalAuditLogMapper.xml");
+        int doctorBranch = xml.indexOf("<when test=\"role == 'doctor'\">");
+        String doctor = xml.substring(doctorBranch, xml.indexOf("</when>", doctorBranch));
+        assertTrue(doctor.contains("actor_sys_user_id = #{actorSysUserId}"), "医生自己的 SIGN/EVIDENCE 必须按认证主体匹配，不能按可碰撞脱敏名");
+        assertTrue(xml.contains("actor_sys_user_id, role, resource, operation, result, created_at") && xml.contains("#{actorSysUserId}"), "新审计写入认证主体身份");
+    }
+
     private static java.nio.file.Path findRepoRoot() {
         java.nio.file.Path dir = java.nio.file.Paths.get(System.getProperty("user.dir")).toAbsolutePath();
         for (int i = 0; i < 6 && dir != null; i++, dir = dir.getParent()) {

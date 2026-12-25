@@ -176,6 +176,22 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where id = #{id}
     </update>
 
+    <!-- #125：确认存证时推进病历状态，必须仍是本次读取的状态/版本/哈希。 -->
+    <update id="updateStatusIfCurrent">
+        update medical_record
+        set status = #{status},
+            version_no = #{versionNo},
+            <if test="contentHash != null">content_hash = #{contentHash},</if>
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where id = #{id}
+          and status = #{expectedStatus}
+          and version_no = #{expectedVersionNo}
+        <if test="expectedContentHash != null and expectedContentHash != ''">
+          and content_hash = #{expectedContentHash}
+        </if>
+    </update>
+
     <delete id="deleteMedicalRecordById" parameterType="Long">
         delete from medical_record where id = #{id}
     </delete>
@@ -208,4 +224,3 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
 </mapper>
-

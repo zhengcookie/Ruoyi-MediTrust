@@ -34,12 +34,15 @@ public interface MedicalAuditLogMapper {
      * 患者/医生「本人相关」审计：可见性过滤与分页都在 SQL 内完成（#84 / P8、P9）。
      *
      * <p>患者：本人操作的记录，或可见动作且 resource 属于本人病历/预约（授权资源取 "->" 前的 record:&lt;id&gt; 归属）。
-     * <br>医生：仅 AUTHORIZATION_CHANGE，且为本人操作或 resource 属于本人主治/被授权（含历史）的病历。
+     * <br>医生：本人或本人相关病历的 AUTHORIZATION_CHANGE（含历史被授权）；以及 actorSysUserId 为本人认证主体、
+     * resource 属于本人当前/历史授权病历的 RECORD_WRITE(SIGN/EVIDENCE)。SIGN/EVIDENCE 的本人匹配用 sys_user_id，
+     * 不用可能碰撞的脱敏姓名；历史审计行身份列为空则不会被当作本人写审计。他人写操作、他人授权变更均不可见。
      */
     List<MedicalAuditLog> selectMyAuditLogs(@Param("action") String action,
                                             @Param("from") Date from,
                                             @Param("to") Date to,
                                             @Param("maskedActor") String maskedActor,
+                                            @Param("actorSysUserId") Long actorSysUserId,
                                             @Param("role") String role,
                                             @Param("allowedActions") Collection<String> allowedActions,
                                             @Param("recordResources") Collection<String> recordResources,
@@ -52,6 +55,7 @@ public interface MedicalAuditLogMapper {
                          @Param("from") Date from,
                          @Param("to") Date to,
                          @Param("maskedActor") String maskedActor,
+                         @Param("actorSysUserId") Long actorSysUserId,
                          @Param("role") String role,
                          @Param("allowedActions") Collection<String> allowedActions,
                          @Param("recordResources") Collection<String> recordResources,

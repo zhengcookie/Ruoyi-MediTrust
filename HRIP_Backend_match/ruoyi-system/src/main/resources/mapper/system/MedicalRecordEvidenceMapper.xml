@@ -43,6 +43,11 @@
         limit 1
     </select>
 
+    <select id="selectById" resultMap="EvidenceResult">
+        <include refid="selectVo"/>
+        where id = #{id}
+    </select>
+
     <insert id="insertEvidence" parameterType="com.ruoyi.system.domain.MedicalRecordEvidence" useGeneratedKeys="true" keyProperty="id">
         insert into medical_record_evidence (
             record_id, version_no, content_hash, doctor_signature, signer_pub_key,
@@ -86,6 +91,9 @@
             updated_at = sysdate()
         </set>
         where id = #{id}
+        <if test="expectedStatus != null and expectedStatus != ''">
+            and status = #{expectedStatus}
+        </if>
     </update>
     <!-- T9 运营汇总：存证状态计数与最近成功存证时间（聚合查询，不加载正文） -->
     <select id="countByStatus" resultType="int">

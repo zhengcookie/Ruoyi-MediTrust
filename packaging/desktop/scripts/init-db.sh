@@ -127,7 +127,7 @@ if [[ ! -f "${PREFIX}/data/.seeded" ]]; then
              upgrade_t4_admin_menu.sql upgrade_t5_diagnosis_v2.sql upgrade_t8_audit_log.sql \
              upgrade_t10_identity_seam.sql upgrade_t11_authorization_identity.sql \
              upgrade_t12_register_login_email.sql upgrade_t13_contract_registry.sql \
-             upgrade_t14_record_pubkey_snapshot.sql \
+             upgrade_t14_record_pubkey_snapshot.sql upgrade_t15_audit_actor_identity.sql \
              upgrade_t99_schema_drift.sql upgrade_t98_demo_accounts.sql; do
         if [[ -f "${SEED_DIR}/${f}" ]]; then
             echo "   -> ${f}"

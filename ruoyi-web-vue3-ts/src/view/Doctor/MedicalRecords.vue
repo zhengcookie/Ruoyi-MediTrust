@@ -75,8 +75,22 @@
             </div>
             <span v-else class="record-readonly">只读</span>
             <div class="record-actions">
-              <el-button v-if="canSign(scope.row)" type="warning" link @click="signRecord(scope.row)">签署</el-button>
-              <el-button v-if="canEvidence(scope.row)" type="success" link @click="evidenceRecord(scope.row)">{{ evidenceButtonText(scope.row) }}</el-button>
+              <el-button
+                v-if="canSign(scope.row)"
+                type="warning"
+                link
+                :loading="isSignPending(scope.row)"
+                :disabled="isRecordActionPending(scope.row)"
+                @click="signRecord(scope.row)"
+              >签署</el-button>
+              <el-button
+                v-if="canEvidence(scope.row)"
+                type="success"
+                link
+                :loading="isEvidencePending(scope.row)"
+                :disabled="isRecordActionPending(scope.row)"
+                @click="evidenceRecord(scope.row)"
+              >{{ evidenceButtonText(scope.row) }}</el-button>
               <el-button type="primary" link @click="verifyRecord(scope.row)">验真</el-button>
             </div>
           </div>
@@ -724,14 +738,36 @@ const canEvidence = (row: any) => row?.canEvidence === true;
 const isAuthorizedReadonly = (row: any) => row?.canEdit === false && userId > 0 && Number(row?.doctorId) !== userId;
 const evidenceButtonText = (row: any) => (row?.evidenceStatus === "FAILED" ? "重试存证" : "上链存证");
 
+// #125：按病历记录在途动作。按钮与函数入口共用这份状态，连点不会重复发请求；
+// 失败、取消确认框或超时都必须在 finally 里释放。超时兜底防止底层请求永不 settle。
+const RECORD_ACTION_TIMEOUT_MS = 30000;
+const pendingSignRecordIds = reactive(new Set<string>());
+const pendingEvidenceRecordIds = reactive(new Set<string>());
+const actionKeyOf = (row: any) => String(row?.recordId);
+const isSignPending = (row: any) => pendingSignRecordIds.has(actionKeyOf(row));
+const isEvidencePending = (row: any) => pendingEvidenceRecordIds.has(actionKeyOf(row));
+const isRecordActionPending = (row: any) => isSignPending(row) || isEvidencePending(row);
+const withRecordActionTimeout = <T,>(request: Promise<T>, timeoutMessage: string): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(timeoutMessage)), RECORD_ACTION_TIMEOUT_MS);
+  });
+  return Promise.race([request, timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+};
+
 const verifyResult = ref<MedicalVerifyResult | null>(null);
 const verifyDialogVisible = ref(false);
 
 const shortHash = (h?: string) => (h && h.length > 12 ? h.slice(0, 10) + "…" : h || "");
 
 const signRecord = async (row: any) => {
+  const key = actionKeyOf(row);
+  if (isRecordActionPending(row)) return;
+  pendingSignRecordIds.add(key);
   try {
-    const res = await signMedicalRecord(Number(row.recordId));
+    const res = await withRecordActionTimeout(signMedicalRecord(Number(row.recordId)), "签署请求超时，请稍后重试");
     if (res && res.code === 200) {
       ElMessage.success(res.msg || "签署成功");
       getMedicalRecord();
@@ -740,6 +776,8 @@ const signRecord = async (row: any) => {
     }
   } catch (e: any) {
     ElMessage.error(e?.message || "签署失败");
+  } finally {
+    pendingSignRecordIds.delete(key);
   }
 };
 
@@ -747,25 +785,36 @@ const EVIDENCE_NOTICE =
   "存证前告知：病历正文（三段文本、诊断、版本快照）在本院链下数据库中以 ENC:v1 密文保存；尚未完成加密迁移的历史记录可能仍以明文保存，请先完成迁移后再存证。本次上链仅写入病历内容的摘要 contentHash（无法直接解码还原病历原文，但他人可将猜测的候选内容计算哈希后与 contentHash 比对，从而识别原文），以及 recordId、versionNo、医生签名、公钥、提交者与时间元数据；链上不包含病历正文/诊断明文。当前存证合约中已写入的每条记录不可删除或修改。";
 
 const evidenceRecord = async (row: any) => {
+  const key = actionKeyOf(row);
+  if (isRecordActionPending(row)) return;
+  // 确认框期间也保持 busy：连点只弹一个确认框，取消或失败后在 finally 释放。
+  pendingEvidenceRecordIds.add(key);
   try {
-    await ElMessageBox.confirm(EVIDENCE_NOTICE, "上链存证告知", {
-      confirmButtonText: "我已知悉，继续存证",
-      cancelButtonText: "取消",
-      type: "warning",
-    });
-  } catch {
-    return;
-  }
-  try {
-    const res = await evidenceMedicalRecord(Number(row.recordId));
-    if (res && res.code === 200) {
-      ElMessage.success(res.msg || (res.idempotent ? "已存在存证（幂等）" : "存证成功"));
-      getMedicalRecord();
-    } else {
-      ElMessage.error(res?.msg || "存证失败，可重试");
+    try {
+      await ElMessageBox.confirm(EVIDENCE_NOTICE, "上链存证告知", {
+        confirmButtonText: "我已知悉，继续存证",
+        cancelButtonText: "取消",
+        type: "warning",
+      });
+    } catch {
+      return;
     }
-  } catch (e: any) {
-    ElMessage.error(e?.message || "存证失败，可重试");
+    try {
+      const res = await withRecordActionTimeout(
+        evidenceMedicalRecord(Number(row.recordId)),
+        "存证请求超时，请稍后重试"
+      );
+      if (res && res.code === 200) {
+        ElMessage.success(res.msg || (res.idempotent ? "已存在存证（幂等）" : "存证成功"));
+        getMedicalRecord();
+      } else {
+        ElMessage.error(res?.msg || "存证失败，可重试");
+      }
+    } catch (e: any) {
+      ElMessage.error(e?.message || "存证失败，可重试");
+    }
+  } finally {
+    pendingEvidenceRecordIds.delete(key);
   }
 };
 

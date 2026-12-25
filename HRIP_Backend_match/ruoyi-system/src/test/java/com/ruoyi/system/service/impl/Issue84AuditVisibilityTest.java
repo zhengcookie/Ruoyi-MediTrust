@@ -131,9 +131,9 @@ class Issue84AuditVisibilityTest {
         List<MedicalAuditLog> pageRows = Arrays.asList(
                 log(1, MedicalAuditService.ACTION_AUTHORIZATION_CHANGE, "张*", "patient", "record:77->doctor:9", "GRANT", "SUCCESS"),
                 log(2, MedicalAuditService.ACTION_SENSITIVE_VIEW, "李*", "doctor", "record:77", null, "SUCCESS"));
-        when(auditLogMapper.countMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq("patient"),
+        when(auditLogMapper.countMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq(100L), eq("patient"),
                 anyCollection(), anyCollection(), anyCollection())).thenReturn(2);
-        when(auditLogMapper.selectMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq("patient"),
+        when(auditLogMapper.selectMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq(100L), eq("patient"),
                 anyCollection(), anyCollection(), anyCollection(), eq(0), eq(20))).thenReturn(pageRows);
 
         Map<String, Object> out = svc.getMyAuditLogs(null, null, null, 1, 20);
@@ -150,7 +150,7 @@ class Issue84AuditVisibilityTest {
         ArgumentCaptor<Collection<String>> allowed = collectionCaptor();
         ArgumentCaptor<Collection<String>> records = collectionCaptor();
         ArgumentCaptor<Collection<String>> appointments = collectionCaptor();
-        verify(auditLogMapper).selectMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq("patient"),
+        verify(auditLogMapper).selectMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq(100L), eq("patient"),
                 allowed.capture(), records.capture(), appointments.capture(), eq(0), eq(20));
         assertTrue(allowed.getValue().contains(MedicalAuditService.ACTION_SENSITIVE_VIEW));
         assertTrue(allowed.getValue().contains(MedicalAuditService.ACTION_AUTHORIZATION_CHANGE));
@@ -167,7 +167,7 @@ class Issue84AuditVisibilityTest {
     }
 
     @Test
-    @DisplayName("issue84: doctor sees only AUTHORIZATION_CHANGE scoped to own/authorized records")
+    @DisplayName("issue84 + #125: doctor sees own/authorized authorization records and own RECORD_WRITE actions are allowed")
     void doctorSeesOnlyOwnAuthorizationRecords() {
         when(actorResolver.current()).thenReturn(actor(MedicalAccessPolicy.ROLE_DOCTOR, 200L, "李四"));
         MedicalRecord rec = new MedicalRecord();
@@ -178,9 +178,9 @@ class Issue84AuditVisibilityTest {
 
         List<MedicalAuditLog> pageRows = Collections.singletonList(
                 log(1, MedicalAuditService.ACTION_AUTHORIZATION_CHANGE, "张*", "patient", "record:77->doctor:200", "GRANT", "SUCCESS"));
-        when(auditLogMapper.countMyAuditLogs(isNull(), isNull(), isNull(), eq("李*"), eq("doctor"),
+        when(auditLogMapper.countMyAuditLogs(isNull(), isNull(), isNull(), eq("李*"), eq(200L), eq("doctor"),
                 anyCollection(), anyCollection(), anyCollection())).thenReturn(1);
-        when(auditLogMapper.selectMyAuditLogs(isNull(), isNull(), isNull(), eq("李*"), eq("doctor"),
+        when(auditLogMapper.selectMyAuditLogs(isNull(), isNull(), isNull(), eq("李*"), eq(200L), eq("doctor"),
                 anyCollection(), anyCollection(), anyCollection(), eq(0), eq(20))).thenReturn(pageRows);
 
         Map<String, Object> out = svc.getMyAuditLogs(null, null, null, 1, 20);
@@ -193,9 +193,11 @@ class Issue84AuditVisibilityTest {
 
         ArgumentCaptor<Collection<String>> allowed = collectionCaptor();
         ArgumentCaptor<Collection<String>> records = collectionCaptor();
-        verify(auditLogMapper).selectMyAuditLogs(isNull(), isNull(), isNull(), eq("李*"), eq("doctor"),
+        verify(auditLogMapper).selectMyAuditLogs(isNull(), isNull(), isNull(), eq("李*"), eq(200L), eq("doctor"),
                 allowed.capture(), records.capture(), anyCollection(), eq(0), eq(20));
-        assertEquals(Collections.singletonList(MedicalAuditService.ACTION_AUTHORIZATION_CHANGE), allowed.getValue());
+        // #125：授权变更保留；医生自己的 RECORD_WRITE 也放行到 SQL，再由 SQL 限定 actor=本人 且 operation=SIGN/EVIDENCE。
+        assertEquals(java.util.Arrays.asList(MedicalAuditService.ACTION_AUTHORIZATION_CHANGE,
+                MedicalAuditService.ACTION_RECORD_WRITE), allowed.getValue());
         assertTrue(records.getValue().contains("record:77"));
     }
 
@@ -209,9 +211,9 @@ class Issue84AuditVisibilityTest {
         when(authorizationMapper.selectRecordIdsByDoctorSysUserId(200L)).thenReturn(Collections.singletonList(99L));
         List<MedicalAuditLog> pageRows = Collections.singletonList(
                 log(7, MedicalAuditService.ACTION_AUTHORIZATION_CHANGE, "张*", "patient", "record:99->doctor:200", "REVOKE", "SUCCESS"));
-        when(auditLogMapper.countMyAuditLogs(isNull(), isNull(), isNull(), eq("李*"), eq("doctor"),
+        when(auditLogMapper.countMyAuditLogs(isNull(), isNull(), isNull(), eq("李*"), eq(200L), eq("doctor"),
                 anyCollection(), anyCollection(), anyCollection())).thenReturn(1);
-        when(auditLogMapper.selectMyAuditLogs(isNull(), isNull(), isNull(), eq("李*"), eq("doctor"),
+        when(auditLogMapper.selectMyAuditLogs(isNull(), isNull(), isNull(), eq("李*"), eq(200L), eq("doctor"),
                 anyCollection(), anyCollection(), anyCollection(), eq(0), eq(20))).thenReturn(pageRows);
 
         Map<String, Object> out = svc.getMyAuditLogs(null, null, null, 1, 20);
@@ -221,7 +223,7 @@ class Issue84AuditVisibilityTest {
         assertEquals(7L, items.get(0).get("id"));
 
         ArgumentCaptor<Collection<String>> records = collectionCaptor();
-        verify(auditLogMapper).selectMyAuditLogs(isNull(), isNull(), isNull(), eq("李*"), eq("doctor"),
+        verify(auditLogMapper).selectMyAuditLogs(isNull(), isNull(), isNull(), eq("李*"), eq(200L), eq("doctor"),
                 anyCollection(), records.capture(), anyCollection(), eq(0), eq(20));
         assertTrue(records.getValue().contains("record:99"), "revoked/expired authorized record must stay in scope");
     }
@@ -232,10 +234,10 @@ class Issue84AuditVisibilityTest {
         when(actorResolver.current()).thenReturn(actor(MedicalAccessPolicy.ROLE_PATIENT, 100L, "张三"));
         when(medicalRecordMapper.selectByPatientSysUserId(100L)).thenReturn(Collections.emptyList());
         when(appointmentsMapper.selectAppointmentsByPatientSysUserId(100L)).thenReturn(Collections.emptyList());
-        when(auditLogMapper.countMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq("patient"),
+        when(auditLogMapper.countMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq(100L), eq("patient"),
                 anyCollection(), anyCollection(), anyCollection())).thenReturn(537);
         MedicalAuditLog row = log(501, MedicalAuditService.ACTION_ACCESS_DENIED, "张*", "patient", "record:77", null, "FAILURE");
-        when(auditLogMapper.selectMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq("patient"),
+        when(auditLogMapper.selectMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq(100L), eq("patient"),
                 anyCollection(), anyCollection(), anyCollection(), eq(40), eq(20))).thenReturn(Collections.singletonList(row));
 
         Map<String, Object> out = svc.getMyAuditLogs(null, null, null, 3, 20);
@@ -245,7 +247,7 @@ class Issue84AuditVisibilityTest {
         List<Map<String, Object>> items = (List<Map<String, Object>>) out.get("rows");
         assertEquals(1, items.size());
         assertEquals(501L, items.get(0).get("id"));
-        verify(auditLogMapper).selectMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq("patient"),
+        verify(auditLogMapper).selectMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq(100L), eq("patient"),
                 anyCollection(), anyCollection(), anyCollection(), eq(40), eq(20));
         verify(auditLogMapper, never()).selectLogList(any(), any(), any(), any(), anyInt(), anyInt());
     }
@@ -256,26 +258,27 @@ class Issue84AuditVisibilityTest {
         when(actorResolver.current()).thenReturn(actor(MedicalAccessPolicy.ROLE_PATIENT, 100L, "张三"));
         when(medicalRecordMapper.selectByPatientSysUserId(100L)).thenReturn(Collections.emptyList());
         when(appointmentsMapper.selectAppointmentsByPatientSysUserId(100L)).thenReturn(Collections.emptyList());
-        when(auditLogMapper.countMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq("patient"),
+        when(auditLogMapper.countMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq(100L), eq("patient"),
                 anyCollection(), anyCollection(), anyCollection())).thenReturn(0);
 
         Map<String, Object> out = svc.getMyAuditLogs(null, null, null, 9, 20);
 
         assertEquals(0, out.get("total"));
         assertTrue(((List<?>) out.get("rows")).isEmpty());
-        verify(auditLogMapper, never()).selectMyAuditLogs(any(), any(), any(), any(), any(), any(), any(), any(), anyInt(), anyInt());
+        verify(auditLogMapper, never()).selectMyAuditLogs(any(), any(), any(), any(), any(), any(), any(), any(), any(), anyInt(), anyInt());
     }
 
     @Test
     @DisplayName("M2: missing sys_user_id yields empty resource sets (no legacy info_id queries)")
     void noSysUserIdMeansNoResourceQueries() {
         when(actorResolver.current()).thenReturn(actor(MedicalAccessPolicy.ROLE_PATIENT, null, "张三"));
-        when(auditLogMapper.countMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), eq("patient"),
+        when(auditLogMapper.countMyAuditLogs(isNull(), isNull(), isNull(), eq("张*"), isNull(), eq("patient"),
                 anyCollection(), anyCollection(), anyCollection())).thenReturn(0);
 
         Map<String, Object> out = svc.getMyAuditLogs(null, null, null, 1, 20);
 
         assertEquals(200, out.get("code"));
+        assertEquals(0, out.get("total"));
         verify(medicalRecordMapper, never()).selectByPatientSysUserId(anyLong());
         verify(appointmentsMapper, never()).selectAppointmentsByPatientSysUserId(anyLong());
     }

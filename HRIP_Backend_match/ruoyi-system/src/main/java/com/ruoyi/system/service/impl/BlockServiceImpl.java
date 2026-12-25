@@ -2196,8 +2196,11 @@ public class BlockServiceImpl implements IBlockService {
         String maskedActor = auditService.maskName(actor.getRealName());
         java.util.List<String> allowedActions;
         if (doctorMode) {
-            // 医生只看到授权变更类记录
-            allowedActions = java.util.Collections.singletonList(MedicalAuditService.ACTION_AUTHORIZATION_CHANGE);
+            // #125：医生除授权变更外还能看到自己的病历写审计（SQL 再限定 actor_sys_user_id=本人认证主体 且
+            // operation 为 SIGN/EVIDENCE；不按可能碰撞的脱敏姓名认本人），看不到他人对同一病历的写操作。
+            allowedActions = java.util.Arrays.asList(
+                    MedicalAuditService.ACTION_AUTHORIZATION_CHANGE,
+                    MedicalAuditService.ACTION_RECORD_WRITE);
         } else {
             allowedActions = java.util.Arrays.asList(
                     MedicalAuditService.ACTION_ACCESS_DENIED,
@@ -2208,10 +2211,10 @@ public class BlockServiceImpl implements IBlockService {
         }
         int offset = (safePageNum - 1) * safePageSize;
         // P9：筛选、可见性、总数与分页全部在 SQL 完成，完整历史不再被「前 500 行」截断。
-        int total = auditLogMapper.countMyAuditLogs(actionFilter, fromDate, toDate, maskedActor, role,
+        int total = auditLogMapper.countMyAuditLogs(actionFilter, fromDate, toDate, maskedActor, actor.getSysUserId(), role,
                 allowedActions, myRecordResources, myAppointmentResources);
         List<MedicalAuditLog> rows = total == 0 ? java.util.Collections.<MedicalAuditLog>emptyList()
-                : auditLogMapper.selectMyAuditLogs(actionFilter, fromDate, toDate, maskedActor, role,
+                : auditLogMapper.selectMyAuditLogs(actionFilter, fromDate, toDate, maskedActor, actor.getSysUserId(), role,
                 allowedActions, myRecordResources, myAppointmentResources, offset, safePageSize);
         java.util.List<java.util.Map<String, Object>> items = new java.util.ArrayList<>();
         if (rows != null) {

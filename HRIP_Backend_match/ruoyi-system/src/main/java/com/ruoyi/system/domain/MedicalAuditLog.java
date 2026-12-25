@@ -21,6 +21,8 @@ public class MedicalAuditLog implements Serializable {
     private String action;
     /** 操作者（已脱敏） */
     private String actor;
+    /** #125：操作者认证主体 sys_user_id（仅作可见性匹配，不返回给前端）；旧审计行可为空。 */
+    private Long actorSysUserId;
     /** 操作者角色：patient / doctor / admin */
     private String role;
     /** 资源标识，例如 record:12 / hospital:3；不携带业务正文 */

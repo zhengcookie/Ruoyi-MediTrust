@@ -68,11 +68,16 @@ public class MedicalAuditService {
      * 病历写操作审计（创建/修改/删除/签署/存证）：成功与失败都记录。
      */
     public void recordWrite(String role, String name, String operation, String resource, boolean success) {
+        recordWrite(role, name, null, operation, resource, success);
+    }
+
+    /** #125：需要按认证主体（而非脱敏姓名）做本人审计可见性时传入 sys_user_id；身份列永不回显。 */
+    public void recordWrite(String role, String name, Long actorSysUserId, String operation, String resource, boolean success) {
         String actor = maskName(name);
         String result = success ? RESULT_SUCCESS : RESULT_FAILURE;
         auditLog.info("action=RECORD_WRITE, actor={}, role={}, operation={}, resource={}, result={}",
                 actor, role, operation, resource, result);
-        record(ACTION_RECORD_WRITE, actor, role, resource, operation, result);
+        record(ACTION_RECORD_WRITE, actor, role, resource, operation, result, actorSysUserId);
     }
 
     /**
@@ -125,10 +130,16 @@ public class MedicalAuditService {
      */
     private void record(String action, String actor, String role, String resource,
                         String operation, String result) {
+        record(action, actor, role, resource, operation, result, null);
+    }
+
+    private void record(String action, String actor, String role, String resource,
+                        String operation, String result, Long actorSysUserId) {
         try {
             MedicalAuditLog log = new MedicalAuditLog();
             log.setAction(action);
             log.setActor(actor);
+            log.setActorSysUserId(actorSysUserId);
             log.setRole(role);
             log.setResource(resource);
             log.setOperation(operation);

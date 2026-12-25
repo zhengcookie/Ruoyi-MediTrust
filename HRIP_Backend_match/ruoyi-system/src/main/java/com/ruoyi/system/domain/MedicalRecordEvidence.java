@@ -46,6 +46,9 @@ public class MedicalRecordEvidence implements Serializable {
     private Date createdAt;
     private Date updatedAt;
 
+    /** #125 乐观更新前置条件：仅作为 updateEvidence 的 WHERE 参数，不映射为表列。 */
+    private transient String expectedStatus;
+
     /**
      * 是否为真实链上回执。seed 演示数据会用本地占位 marker（非真实 tx）标记已存证状态，
      * 这类记录不得作为真实链上证据对外展示。
