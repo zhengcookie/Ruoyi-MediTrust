@@ -5,7 +5,15 @@ import com.ruoyi.system.service.blockchain.BlockchainEvidenceGateway;
 import com.ruoyi.system.service.blockchain.ChainTransactionReceipt;
 import com.ruoyi.system.service.blockchain.EvidenceOnChainReceipt;
 import com.ruoyi.system.service.blockchain.EvidenceStoreCommand;
+import com.ruoyi.system.service.blockchain.PreBroadcastEvidenceException;
+import com.ruoyi.system.service.blockchain.TrackedEvidenceGateway;
 import org.fisco.bcos.sdk.BcosSDK;
+import org.fisco.bcos.sdk.abi.FunctionEncoder;
+import org.fisco.bcos.sdk.abi.datatypes.Function;
+import org.fisco.bcos.sdk.abi.datatypes.Type;
+import org.fisco.bcos.sdk.abi.datatypes.Utf8String;
+import org.fisco.bcos.sdk.abi.datatypes.generated.Uint256;
+import org.fisco.bcos.sdk.abi.TypeReference;
 import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.Tuple8;
 import org.fisco.bcos.sdk.client.Client;
 import org.fisco.bcos.sdk.client.protocol.response.BcosBlock;
@@ -33,13 +41,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.function.Consumer;
+import org.fisco.bcos.sdk.transaction.codec.encode.TransactionEncoderService;
+import org.fisco.bcos.sdk.transaction.model.gas.DefaultGasProvider;
+import org.fisco.bcos.sdk.transaction.model.po.RawTransaction;
+import org.fisco.bcos.sdk.utils.Hex;
+import org.fisco.bcos.sdk.utils.Numeric;
 
 /**
  * T3 FISCO 存证网关：S3 的唯一链边界实现。
  * 仅依赖独立 Evidence 合约，不触碰旧 MedicalPlatform 业务写路径。
  */
 @Service
-public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway {
+public class FiscoBlockchainEvidenceGateway implements TrackedEvidenceGateway {
 
     private static final Logger log = LoggerFactory.getLogger(FiscoBlockchainEvidenceGateway.class);
 
@@ -249,9 +265,87 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
                 nvl(command.getContentHash()),
                 nvl(command.getDoctorSignature()),
                 nvl(command.getSignerPubKey()));
-        if (receipt == null) {
-            throw new IllegalStateException("empty transaction receipt");
+        return toEvidenceReceipt(receipt, addr, targetClient, command);
+    }
+
+    /**
+     * #126：预签名存证。先用 SDK 2.9.1 的 TransactionEncoderService 对固定字段（含发送前确定的
+     * randomid / blockLimit）签名，交易哈希 = keccak(RLP(已签名字节))；在广播前把该哈希交给
+     * 观察者持久化为 pending_tx_hash，随后把<b>同一份</b> signedData 原样广播一次。
+     * 这样「节点已收包但客户端超时」时，对账任务能按哈希查回真实回执，而无需重发交易。
+     *
+     * <p>预签名所需的节点信息（blockLimit / chainId / groupId / cryptoSuite）拿不到或 mock
+     * 客户端不完整时，在观察者被调用之前抛出 {@link PreBroadcastEvidenceException}（保证未广播），
+     * 由上层回退旧路径或保持 PENDING，绝不出现「观察者已记录哈希却走另一笔交易」。
+     * 广播后的结果未知一律抛出，由上层保持 PENDING 并等待对账；绝不在本方法内重试广播。
+     */
+    @Override
+    public EvidenceOnChainReceipt storeEvidenceTrackingPendingHash(Integer targetGroupId, String contractAddress,
+            EvidenceStoreCommand command, Consumer<String> pendingHashObserver) throws Exception {
+        try {
+            // 未注册锚定时沿用网关默认存证合约地址（与 legacy storeEvidence 路径同一口径）。
+            String addr = requireAddress(contractAddress == null || contractAddress.trim().isEmpty()
+                    ? evidenceContractAddress : contractAddress);
+            Client targetClient = clientForGroup(targetGroupId);
+            CryptoKeyPair targetKeyPair = keyPairForClient(targetClient, targetGroupId);
+            String signedData;
+            String predictedHash;
+            try {
+                RawTransaction raw = buildRawTransaction(targetClient, addr, command);
+                TransactionEncoderService encoder = new TransactionEncoderService(targetClient.getCryptoSuite());
+                signedData = encoder.encodeAndSign(raw, targetKeyPair);
+                predictedHash = Numeric.toHexString(targetClient.getCryptoSuite().hash(
+                        Hex.decode(Numeric.cleanHexPrefix(signedData))));
+            } catch (Exception preSignFailure) {
+                // 尚未广播：抛出专用异常，由上层决定回退旧路径（并计入重试次数）或仅保持 PENDING，绝不重复广播。
+                throw new PreBroadcastEvidenceException("预签名条件不满足，未广播交易: " + preSignFailure.getMessage(), preSignFailure);
+            }
+            if (pendingHashObserver != null) {
+                pendingHashObserver.accept(predictedHash);
+            }
+            TransactionReceipt receipt = targetClient.sendRawTransactionAndGetReceipt(signedData);
+            if (receipt != null && receipt.getTransactionHash() != null && !receipt.getTransactionHash().trim().isEmpty()
+                    && !receipt.getTransactionHash().trim().equalsIgnoreCase(predictedHash)) {
+                throw new IllegalStateException("broadcast receipt txHash mismatch: expected " + predictedHash
+                        + " but got " + receipt.getTransactionHash());
+            }
+            if (receipt == null) {
+                throw new IllegalStateException("empty transaction receipt");
+            }
+            return toEvidenceReceipt(receipt, addr, targetClient, command);
+        } finally {
+            com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("storeEvidenceTrackingPendingHash");
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private RawTransaction buildRawTransaction(Client targetClient, String addr, EvidenceStoreCommand command) {
+        Function function = new Function(
+                MedicalEvidence.FUNC_STOREEVIDENCE,
+                Arrays.<Type>asList(
+                        new Uint256(BigInteger.valueOf(command.getRecordId())),
+                        new Uint256(BigInteger.valueOf(command.getVersionNo() == null ? 1 : command.getVersionNo())),
+                        new Utf8String(nvl(command.getContentHash())),
+                        new Utf8String(nvl(command.getDoctorSignature())),
+                        new Utf8String(nvl(command.getSignerPubKey()))),
+                Collections.<TypeReference<?>>emptyList());
+        String data = new FunctionEncoder(targetClient.getCryptoSuite()).encode(function);
+        BigInteger blockLimit = targetClient.getBlockLimit();
+        String chainIdHex = targetClient.getClientNodeVersion().getNodeVersion().getChainId();
+        Integer gid = targetClient.getGroupId();
+        if (blockLimit == null || chainIdHex == null || chainIdHex.trim().isEmpty() || gid == null
+                || targetClient.getCryptoSuite() == null) {
+            throw new IllegalStateException("client lacks blockLimit/chainId/groupId/cryptoSuite for pre-signing");
+        }
+        BigInteger chainId = chainIdHex.trim().startsWith("0x")
+                ? new BigInteger(chainIdHex.trim().substring(2), 16) : new BigInteger(chainIdHex.trim());
+        BigInteger randomId = new BigInteger(250, java.util.concurrent.ThreadLocalRandom.current());
+        return RawTransaction.createTransaction(randomId, DefaultGasProvider.GAS_PRICE, DefaultGasProvider.GAS_LIMIT,
+                blockLimit, addr, BigInteger.ZERO, data, chainId, BigInteger.valueOf(gid), "");
+    }
+
+    private EvidenceOnChainReceipt toEvidenceReceipt(TransactionReceipt receipt, String addr, Client targetClient,
+            EvidenceStoreCommand command) {
         // #124：拿不到回执状态不能当成成功；只有明确 0x0/0 才是执行成功，成功后再归一化为 EVIDENCED。
         if (receipt.getStatus() == null || receipt.getStatus().trim().isEmpty()) {
             throw new IllegalStateException("empty receipt status: cannot confirm on-chain storeEvidence");
@@ -323,16 +417,20 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
             if (receipt == null) {
                 return null;
             }
-            ChainTransactionReceipt out = new ChainTransactionReceipt();
-            out.setTxHash(receipt.getTransactionHash() != null ? receipt.getTransactionHash() : txHash.trim());
-            out.setStatus(receipt.getStatus());
-            out.setTo(receipt.getTo());
-            out.setFrom(receipt.getFrom());
-            out.setBlockNumber(receipt.getBlockNumber());
-            return out;
+            return toChainReceipt(receipt, txHash.trim());
         } finally {
             com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("queryTransactionReceipt");
         }
+    }
+
+    private ChainTransactionReceipt toChainReceipt(TransactionReceipt receipt, String fallbackHash) {
+        ChainTransactionReceipt out = new ChainTransactionReceipt();
+        out.setTxHash(receipt.getTransactionHash() != null ? receipt.getTransactionHash() : fallbackHash);
+        out.setStatus(receipt.getStatus());
+        out.setTo(receipt.getTo());
+        out.setFrom(receipt.getFrom());
+        out.setBlockNumber(receipt.getBlockNumber());
+        return out;
     }
 
     private EvidenceOnChainReceipt doQueryEvidence(String contractAddress, Long recordId, Integer versionNo, String contentHash) throws Exception {
@@ -452,8 +550,7 @@ public class FiscoBlockchainEvidenceGateway implements BlockchainEvidenceGateway
                     }
                 }
             }
-            // 窗口内确实没有该存证的事件：结果（空）同样缓存，避免重复恢复请求反复扫同一段区块
-            txLocationCache.put(cacheKey, Optional.empty());
+            // #126：窗口内未命中不写负缓存。待上链交易可能在后续区块才落盘，对账需要重新扫描事件。
         } catch (Exception ignored) {
             // 事件查询失败不阻断验真；txHash 留空，不能伪造回执
         }

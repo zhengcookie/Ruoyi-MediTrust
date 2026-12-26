@@ -191,12 +191,13 @@ class T06EvidenceWriteConsistencyTest {
     }
 
     @Test
-    @DisplayName("回执状态空值：网关回执 status=null 时落 FAILED，不落 EVIDENCED")
+    @DisplayName("#126：回执状态空值属于结果未知，落 PENDING retryable=true（绝不确定为 EVIDENCED），交给对账先查链")
     void nullReceiptStatusNeverEvidenced() {
         gateway.setStoreReceiptStatus(null);
         JSONObject out = svc.evidenceRecord(100L);
         assertRejected(out, "RECEIPT_STATUS_MISSING", true);
-        assertEquals(MedicalRecordEvidence.STATUS_FAILED, stored.getStatus());
+        assertEquals(MedicalRecordEvidence.STATUS_PENDING, stored.getStatus());
+        assertEquals(Boolean.TRUE, stored.getRetryable());
         assertEquals("RECEIPT_STATUS_MISSING", stored.getFailCode());
         assertNull(stored.getTxHash());
         assertNull(stored.getBlockNumber());

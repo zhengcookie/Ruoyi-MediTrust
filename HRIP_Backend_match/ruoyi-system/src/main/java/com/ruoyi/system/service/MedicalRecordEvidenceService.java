@@ -14,11 +14,16 @@ import com.ruoyi.system.mapper.MedicalRecordVersionMapper;
 import com.ruoyi.system.mapper.MedicalUserProfileMapper;
 import com.ruoyi.system.service.MedicalActorResolver;
 import com.ruoyi.system.service.blockchain.BlockchainEvidenceGateway;
+import com.ruoyi.system.service.blockchain.ChainTransactionReceipt;
 import com.ruoyi.system.service.blockchain.ContractRegistryService;
 import com.ruoyi.system.service.blockchain.EvidenceOnChainReceipt;
 import com.ruoyi.system.service.blockchain.EvidenceReceiptProjection;
 import com.ruoyi.system.service.blockchain.EvidenceStoreCommand;
 import com.ruoyi.system.service.blockchain.StrictEvidenceVerifier;
+import com.ruoyi.system.service.blockchain.PreBroadcastEvidenceException;
+import com.ruoyi.system.service.blockchain.TrackedEvidenceGateway;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -42,6 +47,17 @@ import javax.annotation.Resource;
  */
 @Service
 public class MedicalRecordEvidenceService {
+
+    private static final Logger log = LoggerFactory.getLogger(MedicalRecordEvidenceService.class);
+
+    /** #126 失败尝试的稳定失败码（对账回滚）。 */
+    public static final String FAIL_RECEIPT_REVERT = "RECEIPT_REVERT";
+    /** #126 对账自动重试耗尽，转人工。 */
+    public static final String FAIL_RETRY_EXHAUSTED = "MAX_RETRY_EXCEEDED";
+    /** #126 交易已广播但到期仍查不到回执：继续等待人工或下一轮对账，绝不盲目重发。 */
+    public static final String FAIL_RECEIPT_NOT_FOUND = "RECEIPT_NOT_FOUND";
+    /** #126 自动重试时本地哈希/签名/快照自检未过：转人工，不触发链 RPC。 */
+    public static final String FAIL_LOCAL_CHECK = "LOCAL_SELF_CHECK_FAILED";
 
     private static final int CODE_OK = 200;
     private static final int CODE_BAD_REQUEST = 400;
@@ -104,6 +120,22 @@ public class MedicalRecordEvidenceService {
     /** 可配置更短租期（毫秒）；未配置时使用锁实现的安全默认值。 */
     @Value("${meditrust.evidence.lock-ttl-millis:0}")
     private long evidenceLockTtlMillis = 0L;
+
+    /** #126 首次发送后的确认宽限期（秒），宽限期内只观察、不重发。 */
+    @Value("${meditrust.evidence.reconcile.grace-seconds:60}")
+    private long evidenceGraceSeconds = 60L;
+
+    /** #126 首次自动重试的退避间隔（秒），此后每次翻倍。 */
+    @Value("${meditrust.evidence.reconcile.retry-base-seconds:60}")
+    private long evidenceRetryBaseSeconds = 60L;
+
+    /** #126 退避间隔封顶（分钟）。 */
+    @Value("${meditrust.evidence.reconcile.retry-max-backoff-minutes:30}")
+    private long evidenceRetryMaxBackoffMinutes = 30L;
+
+    /** #126 自动重试次数上限。 */
+    @Value("${meditrust.evidence.reconcile.max-auto-retries:3}")
+    private int evidenceMaxAutoRetries = 3;
 
     // ------------------------------------------------------------------
     // 签署
@@ -217,6 +249,13 @@ public class MedicalRecordEvidenceService {
             ev.setFailReason(null);
             // 重新签署后旧回执（含 seed marker / 上一次失败留下的 tx）已不再属于当前签名，必须清空
             ev.clearReceipt();
+            ev.setChainTxStatus(null);
+            ev.setPendingTxHash(null);
+            ev.setFirstSentAt(null);
+            ev.setNextRetryAt(null);
+            ev.setRetryCount(0);
+            ev.setRetryable(null);
+            ev.setFailCode(null);
             ev.setAnchorContractId(null);
             ev.setAnchorContractAddress(null);
             ev.setOperatorId(actor.getInfoId());
@@ -524,7 +563,27 @@ public class MedicalRecordEvidenceService {
             cmd.setOperatorId(actor.getInfoId());
 
             EvidenceOnChainReceipt receipt;
-            if (pending.registryBacked) {
+            if (gateway instanceof TrackedEvidenceGateway) {
+                // #126：FISCO 网关预签名后先在广播前持久化 pending_tx_hash，再把同一份已签交易广播一次。
+                // 观察者落库失败/租约已丢时抛异常 → 不广播（绝不出现「记录了哈希但发的是另一笔交易」）。
+                final String[] predicted = new String[1];
+                receipt = ((TrackedEvidenceGateway) gateway).storeEvidenceTrackingPendingHash(
+                        pending.targetGroup, pending.anchorAddress, cmd, hashToPersist -> {
+                            predicted[0] = hashToPersist;
+                            Boolean persisted = inShortTransaction(() -> recordPendingTxHash(pending, hashToPersist, actor));
+                            if (persisted == null || !persisted.booleanValue()) {
+                                throw new ConcurrentEvidenceTransition();
+                            }
+                        });
+                if (predicted[0] != null) {
+                    if (receipt != null && !isEmpty(receipt.getTxHash())
+                            && !receipt.getTxHash().trim().equalsIgnoreCase(predicted[0].trim())) {
+                        // 广播已发生但回执哈希与发送前记录的不一致：结果未知，保持 PENDING 交对账，不当作成功也不重发。
+                        throw new EvidenceWriteFailure("TX_HASH_MISMATCH",
+                                "广播回执的交易哈希与发送前记录不一致，结果未知，等待对账确认", true);
+                    }
+                }
+            } else if (pending.registryBacked) {
                 // 只向短事务 A 锁定的目标合约写，不在 RPC 时重新解析可能已切换的 ACTIVE。
                 receipt = gateway.storeEvidenceAt(pending.targetGroup, pending.anchorAddress, cmd);
             } else {
@@ -611,8 +670,8 @@ public class MedicalRecordEvidenceService {
                 return out;
             }
             out.put("code", CODE_BAD_REQUEST);
-            out.put("msg", (failure.retryable ? "存证失败，可重试：" : "存证失败：") + failure.getMessage());
-            out.put("status", MedicalRecordEvidence.STATUS_FAILED);
+            out.put("msg", (failure.retryable ? "存证结果待确认，可重试：" : "存证失败：") + failure.getMessage());
+            out.put("status", failure.retryable ? MedicalRecordEvidence.STATUS_PENDING : MedicalRecordEvidence.STATUS_FAILED);
             out.put("failCode", failure.failCode);
             out.put("retryable", failure.retryable);
             return out;
@@ -637,10 +696,30 @@ public class MedicalRecordEvidenceService {
         ev.setAnchorContractId(attempt.anchorContractId);
         ev.setAnchorContractAddress(attempt.anchorAddress);
         ev.setGroupId(attempt.targetGroup);
-        // PENDING 不展示回执：写入前清掉旧/seed 回执；pending_tx_hash/chain_tx_status 留给 #126 对账任务。
+        // PENDING 不展示回执：写入前清掉旧/seed 回执（SQL 守卫保住已确认历史回执）；
+        // pending_tx_hash 是本次尝试的独立字段，确认成功后才会转正到 tx_hash。
         ev.setChainTxStatus(null);
         ev.setPendingTxHash(null);
         ev.setNextRetryAt(null);
+        // #126：首次发送时间只记一次（最早一次发送），自动重试不重置它；宽限期与退避都从 first_sent_at 起算。
+        java.util.Date now = new java.util.Date(nowMillis());
+        long graceMs = graceMillis();
+        if (existing != null && existing.getFirstSentAt() != null && !isTerminalFailure(existing)) {
+            ev.setFirstSentAt(existing.getFirstSentAt());
+        } else {
+            ev.setFirstSentAt(now);
+        }
+        ev.setNextRetryAt(new java.util.Date(now.getTime() + graceMs));
+        ev.setRetryable(Boolean.TRUE);
+        if (existing == null || existing.getRetryCount() == null) {
+            ev.setRetryCount(0);
+        }
+        // 旧的终态失败（无 pending_tx_hash）由医生手动重新发起：视为新一轮，自动重试预算清零。
+        if (existing != null && isTerminalFailure(existing)) {
+            ev.setFirstSentAt(now);
+            ev.setNextRetryAt(new java.util.Date(now.getTime() + graceMs));
+            ev.setRetryCount(0);
+        }
         if (existing == null) {
             int inserted = evidenceMapper.insertEvidence(ev);
             if (inserted != 1) {
@@ -658,6 +737,35 @@ public class MedicalRecordEvidenceService {
         }
         attempt.evidence = ev;
         return attempt;
+    }
+
+    /**
+     * #126 广播前观察者：把预签名得到的交易哈希写入独立的 pending_tx_hash（不是 tx_hash）。
+     * 只有当前行仍是本次 PENDING 尝试才允许写；写失败/已被并发推进则抛异常，调用方不广播交易。
+     */
+    private Boolean recordPendingTxHash(EvidenceAttempt pending, String hashToPersist, MedicalActor actor) {
+        if (hashToPersist == null || hashToPersist.trim().isEmpty()) {
+            return Boolean.FALSE;
+        }
+        MedicalRecordEvidence ev = reloadEvidenceForUpdate(pending.evidence, true, null);
+        if (ev == null) {
+            throw new ConcurrentEvidenceTransition();
+        }
+        if (!MedicalRecordEvidence.STATUS_PENDING.equals(ev.getStatus())) {
+            throw new ConcurrentEvidenceTransition();
+        }
+        ev.setPendingTxHash(hashToPersist.trim());
+        ev.setRetryable(Boolean.TRUE);
+        ev.setOperatorId(actor.getInfoId());
+        if (!updateEvidenceGuarded(ev, MedicalRecordEvidence.STATUS_PENDING)) {
+            throw new ConcurrentEvidenceTransition();
+        }
+        // 同步内存上下文，让同一次请求后续的持久化看到最新 pending_tx_hash。
+        if (pending.evidence != null) {
+            pending.evidence.setPendingTxHash(hashToPersist.trim());
+            pending.evidence.setRetryable(Boolean.TRUE);
+        }
+        return Boolean.TRUE;
     }
 
     /** 短事务 B（恢复成功）：链上回执已核对一致；有旧行则按当前状态乐观更新，没有则补登真实回执行。 */
@@ -713,9 +821,7 @@ public class MedicalRecordEvidenceService {
         ev.setAnchorContractId(attempt.anchorContractId);
         ev.setAnchorContractAddress(targetAddress);
         ev.setGroupId(targetGroup);
-        ev.setChainTxStatus(null);
-        ev.setPendingTxHash(null);
-        ev.setNextRetryAt(null);
+        // fillFromReceipt 已清 pendingTxHash/firstSentAt/nextRetryAt/chainTxStatus/retryable。
         if (!updateEvidenceGuarded(ev, MedicalRecordEvidence.STATUS_PENDING)) {
             throw new ConcurrentEvidenceTransition();
         }
@@ -731,31 +837,73 @@ public class MedicalRecordEvidenceService {
         return ev;
     }
 
-    /** 短事务 B（失败/冲突）：仅当前仍为 PENDING 才允许 PENDING→FAILED；保留本地三要素，清旧回执，不改病历。 */
+    /**
+     * 短事务 B（失败/未知）：仅当前仍为 PENDING 才允许推进。
+     *
+     * <ul>
+     *   <li>retryable=true（超时/空回执等结果未知）：保持 PENDING + retryable=true + 稳定 failCode，
+     *       由 #126 对账任务先查链再决定是否重试；pending_tx_hash 保留供按哈希查回执。</li>
+     *   <li>retryable=false（回滚/合约拒绝/确定性失败）：PENDING→FAILED、retryable=false、清 pending_tx_hash，
+     *       等待医生显式重新发起；绝不自动重发。</li>
+     * </ul>
+     * 两条路径都不直接清空 Java 侧的已确认 tx_hash：SQL 守卫保证历史已确认回执永不被失败尝试覆盖。
+     */
     private Boolean persistWriteFailure(EvidenceAttempt attempt, EvidenceWriteFailure failure, Exception e, MedicalActor actor) {
         MedicalRecordEvidence ev = reloadEvidenceForUpdate(attempt.evidence, true, null);
         if (ev == null) {
             return Boolean.FALSE;
         }
-        ev.clearReceipt();
-        ev.setRecordId(attempt.recordId);
-        ev.setVersionNo(attempt.versionNo);
-        ev.setContentHash(attempt.hash);
-        ev.setDoctorSignature(attempt.signature);
-        ev.setSignerPubKey(attempt.signerPubKey);
-        ev.setStatus(MedicalRecordEvidence.STATUS_FAILED);
-        ev.setFailCode(failure.failCode);
-        ev.setFailReason(failure.detail == null ? safeMsg(e) : failure.getMessage());
-        ev.setOperatorId(actor.getInfoId());
-        ev.setChainTxStatus(null);
-        ev.setPendingTxHash(null);
+        if (failure.retryable) {
+            // 结果未知：保持 PENDING，等待对账。旧回执字段只有非确认真实行才会被 SQL 清掉。
+            ev.setRecordId(attempt.recordId);
+            ev.setVersionNo(attempt.versionNo);
+            ev.setContentHash(attempt.hash);
+            ev.setDoctorSignature(attempt.signature);
+            ev.setSignerPubKey(attempt.signerPubKey);
+            ev.setStatus(MedicalRecordEvidence.STATUS_PENDING);
+            ev.setFailCode(failure.failCode);
+            ev.setFailReason(failure.detail == null ? safeMsg(e) : failure.getMessage());
+            ev.setRetryable(Boolean.TRUE);
+            ev.setOperatorId(actor.getInfoId());
+            ev.setChainTxStatus(null);
+            if (ev.getFirstSentAt() == null) {
+                long now = System.currentTimeMillis();
+                ev.setFirstSentAt(new java.util.Date(now));
+                ev.setNextRetryAt(new java.util.Date(now + graceMillis()));
+            }
+            // tx_hash 等回执字段置空（SQL 守卫对已确认真实行保留旧值）；pending_tx_hash 保留。
+            ev.setTxHash(null);
+            ev.setBlockNumber(null);
+            ev.setContractAddress(null);
+            ev.setEvidenceTime(null);
+        } else {
+            ev.setRecordId(attempt.recordId);
+            ev.setVersionNo(attempt.versionNo);
+            ev.setContentHash(attempt.hash);
+            ev.setDoctorSignature(attempt.signature);
+            ev.setSignerPubKey(attempt.signerPubKey);
+            ev.setStatus(MedicalRecordEvidence.STATUS_FAILED);
+            ev.setFailCode(failure.failCode);
+            ev.setFailReason(failure.detail == null ? safeMsg(e) : failure.getMessage());
+            ev.setRetryable(Boolean.FALSE);
+            ev.setOperatorId(actor.getInfoId());
+            ev.setChainTxStatus(null);
+            ev.setPendingTxHash(null);
+            ev.setNextRetryAt(null);
+            ev.setFirstSentAt(null);
+            // 失败尝试不得冒充已确认回执；已确认历史由 SQL 守卫保护。
+            ev.setTxHash(null);
+            ev.setBlockNumber(null);
+            ev.setContractAddress(null);
+            ev.setEvidenceTime(null);
+        }
         if (!updateEvidenceGuarded(ev, MedicalRecordEvidence.STATUS_PENDING)) {
             throw new ConcurrentEvidenceTransition();
         }
         return Boolean.TRUE;
     }
 
-    /** 恢复冲突：已有本地行则按当前状态前置条件标 FAILED 并清回执；版本/签名/哈希原样保留。 */
+    /** 恢复冲突：已有本地行则按当前状态前置条件标 FAILED（retryable=false）；版本/签名/哈希原样保留，旧确认真实回执由 SQL 守卫保护。 */
     private void persistConflictFailure(EvidenceAttempt attempt, String failCode, String message, MedicalActor actor) {
         if (attempt.existing == null) {
             return;
@@ -768,7 +916,14 @@ public class MedicalRecordEvidenceService {
         ev.setStatus(MedicalRecordEvidence.STATUS_FAILED);
         ev.setFailCode(failCode);
         ev.setFailReason(message);
-        ev.clearReceipt();
+        ev.setRetryable(Boolean.FALSE);
+        ev.setPendingTxHash(null);
+        ev.setNextRetryAt(null);
+        ev.setFirstSentAt(null);
+        ev.setTxHash(null);
+        ev.setBlockNumber(null);
+        ev.setContractAddress(null);
+        ev.setEvidenceTime(null);
         ev.setOperatorId(actor.getInfoId());
         if (!updateEvidenceGuarded(ev, expected)) {
             throw new ConcurrentEvidenceTransition();
@@ -1002,6 +1157,414 @@ public class MedicalRecordEvidenceService {
             return a;
         }
     }
+    // ==================================================================
+    // #126 后台对账：先查链 → 回读核对自动确认 / 回滚转失败 / 宽限与有限退避重发
+    // ==================================================================
+
+    /**
+     * 对账一条 PENDING 存证（调用方已持有该行对应的 Redis 写锁）。
+     * 顺序固定：按 pending_tx_hash 查回执 → 查不到再按锚定合约 + 存证事件 topic 回扫定位交易 → 仍查不到才按宽限/退避决定是否重发。
+     * 任何分支都不在已确认/已回滚时重发；链不可用只保持 PENDING 等下一轮。
+     *
+     * @return true 表示本轮对该行做了推进（确认/失败/重发/记录尝试），false 表示只观察或跳过
+     */
+    public boolean reconcileEvidence(MedicalRecordEvidence candidate) {
+        if (candidate == null || candidate.getId() == null
+                || !MedicalRecordEvidence.STATUS_PENDING.equals(candidate.getStatus())) {
+            return false;
+        }
+        MedicalRecordEvidence ev = evidenceMapper.selectById(candidate.getId());
+        if (ev == null || ev.getId() == null || !ev.getId().equals(candidate.getId())
+                || !MedicalRecordEvidence.STATUS_PENDING.equals(ev.getStatus())) {
+            return false;
+        }
+        Long recordId = ev.getRecordId();
+        Integer versionNo = ev.getVersionNo() == null ? 1 : ev.getVersionNo();
+        String hash = ev.getContentHash();
+        if (recordId == null || isEmpty(hash)) {
+            return false;
+        }
+        Integer group = ContractRegistryService.groupIdOf(ev, defaultGroupId());
+        String anchor = ContractRegistryService.anchorAddressOf(ev);
+
+        // 1) 已知本次尝试的交易哈希（或历史上 PENDING 行自带的 txHash）→ 直接查回执。
+        String txGuess = !isEmpty(ev.getPendingTxHash()) ? ev.getPendingTxHash().trim()
+                : (!isEmpty(ev.getTxHash()) && !MedicalRecordEvidence.SEED_TX_HASH.equals(ev.getTxHash()) ? ev.getTxHash().trim() : null);
+        ChainTransactionReceipt receipt = null;
+        if (txGuess != null) {
+            try {
+                receipt = gateway.queryTransactionReceipt(txGuess);
+            } catch (Exception e) {
+                // 链节点不可用不是交易失败：保留 PENDING，等下一轮；不消耗重试次数。
+                log.warn("存证对账查询回执失败，保持 PENDING: recordId={} error={}", recordId, safeMsg(e));
+                return false;
+            }
+        }
+        // 2) 查不到回执（或没有哈希）：事件回扫兜底定位该存证的原始交易，再查一次回执。
+        if (receipt == null) {
+            String locatedTxHash = null;
+            try {
+                EvidenceOnChainReceipt located = isEmpty(anchor)
+                        ? gateway.queryEvidenceWithTx(recordId, versionNo, hash)
+                        : gateway.queryEvidenceWithTxAt(group, anchor, recordId, versionNo, hash);
+                if (located != null && MedicalRecordEvidence.STATUS_EVIDENCED.equals(located.getStatus())
+                        && !isEmpty(located.getTxHash())) {
+                    locatedTxHash = located.getTxHash().trim();
+                }
+            } catch (Exception e) {
+                log.debug("存证对账事件回扫未命中: recordId={} error={}", recordId, safeMsg(e));
+            }
+            if (locatedTxHash != null && !locatedTxHash.equals(txGuess)) {
+                try {
+                    receipt = gateway.queryTransactionReceipt(locatedTxHash);
+                } catch (Exception e) {
+                    log.warn("存证对账按事件定位交易查回执失败，保持 PENDING: recordId={} error={}", recordId, safeMsg(e));
+                    return false;
+                }
+                txGuess = locatedTxHash;
+            }
+        }
+        // 3) 找到回执：成功 → 回读核对后自动确认；非 0/明确失败 → FAILED retryable=false；状态未知 → 继续观察。
+        if (receipt != null) {
+            String status = receipt.getStatus();
+            if (isChainSuccessStatus(status)) {
+                return confirmReconciledFromReceipt(ev, receipt, txGuess, anchor, group);
+            }
+            if (!isEmpty(status)) {
+                String raw = status.trim();
+                return markReconcileFailed(ev, FAIL_RECEIPT_REVERT,
+                        "链上交易已回滚（receipt status=" + raw + "），存证未生效；已标失败且不自动重发");
+            }
+            // status null/blank：交易可能尚在执行/未落块，不能当成成功也不能当成回滚，继续观察。
+            return false;
+        }
+
+        // 4) 链上查无回执：宽限期保护 → 到期才有限退避重发 → 超限转人工。
+        long now = nowMillis();
+        long grace = graceMillis();
+        if (ev.getFirstSentAt() == null) {
+            // 历史无发送时间的 PENDING 行：从本轮起算观察窗口，先给足宽限期，绝不立即重发未知交易。
+            Boolean started = inShortTransaction(() -> {
+                MedicalRecordEvidence cur = reloadEvidenceForUpdate(ev, true, null);
+                if (cur == null) {
+                    throw new ConcurrentEvidenceTransition();
+                }
+                if (cur.getFirstSentAt() == null) {
+                    cur.setFirstSentAt(new java.util.Date(now));
+                    cur.setNextRetryAt(new java.util.Date(now + grace));
+                    cur.setRetryable(Boolean.TRUE);
+                    if (cur.getRetryCount() == null) {
+                        cur.setRetryCount(0);
+                    }
+                    if (!updateEvidenceGuarded(cur, MedicalRecordEvidence.STATUS_PENDING)) {
+                        throw new ConcurrentEvidenceTransition();
+                    }
+                }
+                return Boolean.TRUE;
+            });
+            return started != null && started;
+        }
+        long firstSentAt = ev.getFirstSentAt().getTime();
+        long dueAt = ev.getNextRetryAt() != null ? ev.getNextRetryAt().getTime() : firstSentAt + grace;
+        if (now < Math.max(dueAt, firstSentAt + grace)) {
+            // 确认宽限期内（或退避未到）：只继续观察，不重发。
+            return false;
+        }
+        int retryCount = ev.getRetryCount() == null ? 0 : ev.getRetryCount();
+        if (retryCount >= maxAutoRetries()) {
+            return markReconcileFailed(ev, FAIL_RETRY_EXHAUSTED,
+                    "超过确认宽限期且链上仍无回执，已自动重试 " + retryCount + " 次达到上限，请人工核对处理");
+        }
+        return retryEvidence(ev, retryCount);
+    }
+
+    /** 对账成功分支：回执成功 → 按目标合约回读三要素并本地验签 → 自动确认 EVIDENCED（不新发交易）。 */
+    private boolean confirmReconciledFromReceipt(MedicalRecordEvidence ev, ChainTransactionReceipt receipt,
+                                                 String candidateHash, String anchor, Integer group) {
+        String txHash = !isEmpty(receipt.getTxHash()) ? receipt.getTxHash().trim() : candidateHash;
+        if (isEmpty(txHash) || !txHash.matches("^0x[0-9a-fA-F]{64}$")) {
+            log.warn("存证对账回执缺少合法交易哈希，保持 PENDING: recordId={}", ev.getRecordId());
+            return false;
+        }
+        String to = receipt.getTo();
+        String targetAnchor = anchor;
+        if (!isEmpty(to)) {
+            if (!isEmpty(targetAnchor) && !targetAnchor.equalsIgnoreCase(to.trim())) {
+                log.warn("存证对账回执 to 与锚定合约不一致，保持 PENDING: recordId={} to={} anchor={}",
+                        ev.getRecordId(), to, targetAnchor);
+                return false;
+            }
+            if (isEmpty(targetAnchor)) {
+                targetAnchor = to.trim();
+            }
+        }
+        EvidenceOnChainReceipt readback;
+        try {
+            readback = isEmpty(targetAnchor)
+                    ? gateway.queryEvidence(ev.getRecordId(), ev.getVersionNo() == null ? 1 : ev.getVersionNo(), ev.getContentHash())
+                    : gateway.queryEvidenceAt(group, targetAnchor, ev.getRecordId(), ev.getVersionNo() == null ? 1 : ev.getVersionNo(), ev.getContentHash());
+        } catch (Exception e) {
+            log.warn("存证对账回读失败，保持 PENDING: recordId={} error={}", ev.getRecordId(), safeMsg(e));
+            return false;
+        }
+        if (readback == null || !MedicalRecordEvidence.STATUS_EVIDENCED.equals(readback.getStatus())
+                || !chainRecordMatchesLocal(readback, ev.getContentHash(), ev.getDoctorSignature(), ev.getSignerPubKey())) {
+            // 回执成功但回读不一致/尚未可见：绝不确认成 EVIDENCED，也不重发，等下一轮核对；超限由宽限分支转人工。
+            log.warn("存证对账回执成功但链上回读不一致或尚不可见，保持 PENDING: recordId={}", ev.getRecordId());
+            return false;
+        }
+        String blockNumber = !isEmpty(receipt.getBlockNumber()) ? receipt.getBlockNumber().trim() : readback.getBlockNumber();
+        final String fTxHash = txHash;
+        final String fAnchor = targetAnchor;
+        Boolean confirmed = inShortTransaction(() ->
+                confirmReconciledEvidence(ev, readback, fTxHash, blockNumber, fAnchor, group));
+        if (confirmed != null && confirmed) {
+            auditReconcile(ev.getRecordId(), true);
+            return true;
+        }
+        return false;
+    }
+
+    /** 短事务 B（对账确认）：只允许当前仍为 PENDING 的行推进为 EVIDENCED；tx_hash 在此刻才从 pending_tx_hash/回执转正。 */
+    private Boolean confirmReconciledEvidence(MedicalRecordEvidence snapshot, EvidenceOnChainReceipt readback,
+                                              String txHash, String blockNumber, String anchor, Integer group) {
+        MedicalRecordEvidence ev = reloadEvidenceForUpdate(snapshot, true, null);
+        if (ev == null) {
+            throw new ConcurrentEvidenceTransition();
+        }
+        ev.setTxHash(txHash);
+        ev.setBlockNumber(blockNumber);
+        ev.setContractAddress(!isEmpty(anchor) ? anchor : readback.getContractAddress());
+        ev.setEvidenceTime(readback.getEvidenceTime());
+        ev.setStatus(MedicalRecordEvidence.STATUS_EVIDENCED);
+        ev.setFailCode(null);
+        ev.setFailReason(null);
+        ev.setPendingTxHash(null);
+        ev.setFirstSentAt(null);
+        ev.setNextRetryAt(null);
+        ev.setRetryable(null);
+        ev.setChainTxStatus(null);
+        if (ev.getGroupId() == null) {
+            ev.setGroupId(group);
+        }
+        if (!updateEvidenceGuarded(ev, MedicalRecordEvidence.STATUS_PENDING)) {
+            throw new ConcurrentEvidenceTransition();
+        }
+        recordAnchorTrail(ev, "RECONCILE");
+        MedicalRecord before = medicalRecordMapper.selectMedicalRecordById(ev.getRecordId());
+        EvidenceAttempt attempt = new EvidenceAttempt();
+        attempt.recordId = ev.getRecordId();
+        attempt.versionNo = ev.getVersionNo();
+        attempt.hash = ev.getContentHash();
+        MedicalActor systemActor = new MedicalActor();
+        systemActor.setMedicalRole("SYSTEM");
+        systemActor.setRealName("存证对账");
+        systemActor.setInfoId(ev.getOperatorId() != null ? ev.getOperatorId() : 0L);
+        if (!promoteRecordToEvidenced(attempt, systemActor, before)) {
+            throw new ConcurrentEvidenceTransition();
+        }
+        return Boolean.TRUE;
+    }
+
+    /** 对账终态失败：revert/非0 或自动重试耗尽。retryable=false、清进行中哈希；已有确认真实回执由 SQL 守卫保护。 */
+    private boolean markReconcileFailed(MedicalRecordEvidence snapshot, String failCode, String reason) {
+        Long recordId = snapshot.getRecordId();
+        Boolean done = inShortTransaction(() -> {
+            MedicalRecordEvidence ev = reloadEvidenceForUpdate(snapshot, true, null);
+            if (ev == null) {
+                throw new ConcurrentEvidenceTransition();
+            }
+            ev.setStatus(MedicalRecordEvidence.STATUS_FAILED);
+            ev.setFailCode(failCode);
+            ev.setFailReason(reason != null && reason.length() > 400 ? reason.substring(0, 400) : reason);
+            ev.setRetryable(Boolean.FALSE);
+            ev.setPendingTxHash(null);
+            ev.setNextRetryAt(null);
+            ev.setFirstSentAt(null);
+            ev.setChainTxStatus(null);
+            ev.setTxHash(null);
+            ev.setBlockNumber(null);
+            ev.setContractAddress(null);
+            ev.setEvidenceTime(null);
+            if (!updateEvidenceGuarded(ev, MedicalRecordEvidence.STATUS_PENDING)) {
+                throw new ConcurrentEvidenceTransition();
+            }
+            return Boolean.TRUE;
+        });
+        boolean ok = done != null && done;
+        if (ok) {
+            auditReconcile(recordId, false);
+        }
+        return ok;
+    }
+
+    /** 对账重试：只在超过宽限期且自动重试次数未达上限时由 {@link #reconcileEvidence} 调用；每次至多广播一笔。 */
+    private boolean retryEvidence(MedicalRecordEvidence snapshot, int previousRetryCount) {
+        Long recordId = snapshot.getRecordId();
+        Integer versionNo = snapshot.getVersionNo() == null ? 1 : snapshot.getVersionNo();
+        String hash = snapshot.getContentHash();
+        String signature = snapshot.getDoctorSignature();
+        String signerPubKey = snapshot.getSignerPubKey();
+        Integer group = ContractRegistryService.groupIdOf(snapshot, defaultGroupId());
+        String anchor = ContractRegistryService.anchorAddressOf(snapshot);
+        // 重发前本地自检：三要素缺失/签名验不通 → 转人工，绝不把坏数据发上链。
+        if (isEmpty(hash) || isEmpty(signature) || isEmpty(signerPubKey)
+                || !signatureService.verify(hash, signature, signerPubKey)) {
+            return markReconcileFailed(snapshot, FAIL_LOCAL_CHECK, "对账自动重试前本地签名自检失败，已转人工处理");
+        }
+        EvidenceStoreCommand cmd = new EvidenceStoreCommand();
+        cmd.setRecordId(recordId);
+        cmd.setVersionNo(versionNo);
+        cmd.setContentHash(hash);
+        cmd.setDoctorSignature(signature);
+        cmd.setSignerPubKey(signerPubKey);
+        cmd.setOperatorId(snapshot.getOperatorId());
+        try {
+            EvidenceOnChainReceipt storedReceipt;
+            // #126 审查修正：重试次数在「本次重试真正开始」时计入（与未开启预签名的 legacy 路径一致），
+            // 观察者只负责把预签名哈希写入 pending_tx_hash，不再改变 retry_count / next_retry_at。
+            // 这样无论是预签名前失败、观察者落库冲突、广播超时还是回执回滚，都受「最多 3 次自动重试」约束，不会无限重试。
+            Boolean persisted = inShortTransaction(() -> recordRetryAttempt(snapshot, null, previousRetryCount, true));
+            if (persisted == null || !persisted.booleanValue()) {
+                return false;
+            }
+            if (gateway instanceof TrackedEvidenceGateway) {
+                try {
+                    storedReceipt = ((TrackedEvidenceGateway) gateway).storeEvidenceTrackingPendingHash(group, anchor, cmd, predictedHash -> {
+                        Boolean saved = inShortTransaction(() -> recordRetryAttempt(snapshot, predictedHash, previousRetryCount, false));
+                        if (saved == null || !saved.booleanValue()) {
+                            throw new ConcurrentEvidenceTransition();
+                        }
+                    });
+                } catch (ConcurrentEvidenceTransition e) {
+                    // 观察者落库冲突：契约保证网关不会广播；转由外层按竞态处理。
+                    throw e;
+                } catch (PreBroadcastEvidenceException preSignUnavailable) {
+                    // 确认未广播：与首次存证一致，回退旧存证路径（本次重试已计入 retry_count）。
+                    log.debug("重试预签名不可用，回退旧存证路径: {}", preSignUnavailable.getMessage());
+                    storedReceipt = isEmpty(anchor) ? gateway.storeEvidence(cmd) : gateway.storeEvidenceAt(group, anchor, cmd);
+                }
+            } else {
+                storedReceipt = isEmpty(anchor) ? gateway.storeEvidence(cmd) : gateway.storeEvidenceAt(group, anchor, cmd);
+            }
+            if (storedReceipt != null && snapshot.getPendingTxHash() != null && !isEmpty(storedReceipt.getTxHash())
+                    && !storedReceipt.getTxHash().trim().equalsIgnoreCase(snapshot.getPendingTxHash().trim())) {
+                throw new EvidenceWriteFailure("TX_HASH_MISMATCH", "重试广播回执的交易哈希与发送前记录不一致，等待对账确认", true);
+            }
+            requireSuccessfulReceipt(storedReceipt);
+            String target = !isEmpty(storedReceipt.getContractAddress()) ? storedReceipt.getContractAddress().trim() : anchor;
+            EvidenceOnChainReceipt readback = isEmpty(target)
+                    ? gateway.queryEvidence(recordId, versionNo, hash)
+                    : gateway.queryEvidenceAt(group, target, recordId, versionNo, hash);
+            if (readback == null || !MedicalRecordEvidence.STATUS_EVIDENCED.equals(readback.getStatus())
+                    || !chainRecordMatchesLocal(readback, hash, signature, signerPubKey)) {
+                throw new EvidenceWriteFailure("CHAIN_STATE_CONFLICT", "重试写入后链上回读与本地快照不一致，结果未确认", true);
+            }
+            if (isEmpty(target)) {
+                target = anchor;
+            }
+            if (isEmpty(target)) {
+                target = readback.getContractAddress();
+            }
+            final String fTarget = target;
+            final String fBlock = reviewBlockOrReceipt(storedReceipt, readback);
+            final String fReceiptHash = storedReceipt.getTxHash();
+            Boolean confirmed = inShortTransaction(() ->
+                    confirmReconciledEvidence(snapshot, readback, fReceiptHash, fBlock, fTarget, group));
+            if (confirmed != null && confirmed) {
+                auditReconcile(recordId, true);
+                return true;
+            }
+            return false;
+        } catch (Exception e) {
+            if (e instanceof ConcurrentEvidenceTransition) {
+                return false;
+            }
+            EvidenceWriteFailure failure = e instanceof EvidenceWriteFailure
+                    ? (EvidenceWriteFailure) e : classifyEvidenceWriteFailure(e);
+            if (failure.retryable) {
+                Boolean kept = inShortTransaction(() -> {
+                    MedicalRecordEvidence cur = reloadEvidenceForUpdate(snapshot, true, null);
+                    if (cur == null) {
+                        throw new ConcurrentEvidenceTransition();
+                    }
+                    cur.setFailCode(failure.failCode);
+                    String msg = failure.getMessage();
+                    cur.setFailReason(msg != null && msg.length() > 400 ? msg.substring(0, 400) : msg);
+                    cur.setRetryable(Boolean.TRUE);
+                    if (!updateEvidenceGuarded(cur, MedicalRecordEvidence.STATUS_PENDING)) {
+                        throw new ConcurrentEvidenceTransition();
+                    }
+                    return Boolean.TRUE;
+                });
+                if (kept != null && kept) {
+                    auditReconcile(recordId, false);
+                    // 本次自动重试已计入 retry_count/next_retry_at 并推进了退避；结果未知保持 PENDING，让任务计为已推进。
+                    return true;
+                }
+                return false;
+            }
+            // 确定性失败（revert/合约拒绝等）：转 FAILED 且不再自动重发。
+            return markReconcileFailed(snapshot, failure.failCode, failure.getMessage());
+        }
+    }
+
+    private String reviewBlockOrReceipt(EvidenceOnChainReceipt storedReceipt, EvidenceOnChainReceipt readback) {
+        if (storedReceipt != null && !isEmpty(storedReceipt.getBlockNumber())) {
+            return storedReceipt.getBlockNumber();
+        }
+        return readback != null ? readback.getBlockNumber() : null;
+    }
+
+    /**
+     * @param countThisAttempt true=本次重试尝试开始即计入 retry_count 并排下一次退避；
+     *                          false=仅预签名观察者阶段：补记 pending_tx_hash（广播前），不改变已由 true 计入的 retry_count 与 next_retry_at。
+     */
+    private Boolean recordRetryAttempt(MedicalRecordEvidence snapshot, String predictedHash, int previousRetryCount, boolean countThisAttempt) {
+        MedicalRecordEvidence ev = reloadEvidenceForUpdate(snapshot, true, null);
+        if (ev == null) {
+            throw new ConcurrentEvidenceTransition();
+        }
+        int newCount = countThisAttempt ? previousRetryCount + 1 : (ev.getRetryCount() == null ? previousRetryCount : ev.getRetryCount());
+        ev.setRetryCount(newCount);
+        ev.setPendingTxHash(!isEmpty(predictedHash) ? predictedHash.trim() : ev.getPendingTxHash());
+        ev.setRetryable(Boolean.TRUE);
+        ev.setFailCode(null);
+        ev.setFailReason(null);
+        ev.setChainTxStatus(null);
+        long now = nowMillis();
+        if (ev.getFirstSentAt() == null) {
+            ev.setFirstSentAt(new java.util.Date(now));
+        }
+        if (countThisAttempt) {
+            // 退避间隔按"刚完成的这次重试序号"取值：第1次重试成功后等 base(60s)，随后 120s、240s…封顶 30 分钟；
+            // 下一次到期时间取 now+max(grace, backoff(newCount))，不是额外再叠加一个宽限期。
+            long wait = Math.max(graceMillis(), retryBackoffMillis(newCount));
+            ev.setNextRetryAt(new java.util.Date(now + wait));
+        }
+        if (!updateEvidenceGuarded(ev, MedicalRecordEvidence.STATUS_PENDING)) {
+            throw new ConcurrentEvidenceTransition();
+        }
+        snapshot.setRetryCount(newCount);
+        snapshot.setPendingTxHash(ev.getPendingTxHash());
+        snapshot.setFirstSentAt(ev.getFirstSentAt());
+        snapshot.setNextRetryAt(ev.getNextRetryAt());
+        return Boolean.TRUE;
+    }
+
+    private static boolean isChainSuccessStatus(String status) {
+        return status != null && ("0x0".equalsIgnoreCase(status.trim()) || "0".equals(status.trim()));
+    }
+
+    /** 对账写审计：系统主体独立记 RECORD_WRITE(EVIDENCE)，失败/成功都可按 record:{id} 溯源。 */
+    private void auditReconcile(Long recordId, boolean success) {
+        try {
+            auditService.recordWrite("SYSTEM", "存证对账", "EVIDENCE", "record:" + recordId, success);
+        } catch (Exception e) {
+            log.warn("存证对账审计写入失败: recordId={} error={}", recordId, e.getClass().getSimpleName());
+        }
+    }
+
     // ------------------------------------------------------------------
     // 验真
     // ------------------------------------------------------------------
@@ -1121,6 +1684,12 @@ public class MedicalRecordEvidenceService {
         ev.setFailCode(null);
         ev.setFailReason(null);
         ev.setOperatorId(operatorId);
+        // #126：确认成功后，进行中的哈希/重试/失败尝试痕迹全部清掉；已确认回执只来自本次 receipt。
+        ev.setPendingTxHash(null);
+        ev.setFirstSentAt(null);
+        ev.setNextRetryAt(null);
+        ev.setRetryable(null);
+        ev.setChainTxStatus(null);
     }
 
     /** 写前自检拒绝：稳定失败码 + 明确不可重试，记录本身仍是未存证的签署态。 */
@@ -1212,6 +1781,16 @@ public class MedicalRecordEvidenceService {
         out.put("evidenceTime", ev.getEvidenceTime());
         out.put("evidenceStatus", ev.getStatus());
         out.put("status", recordStatus);
+        // #126 稳定失败语义：PENDING 只暴露 pendingTxHash 不暴露 txHash；真实回执只来自已确认行。
+        if (ev.getFailCode() != null && !ev.getFailCode().trim().isEmpty()) {
+            out.put("failCode", ev.getFailCode());
+        }
+        boolean pending = MedicalRecordEvidence.STATUS_PENDING.equals(ev.getStatus())
+                || !ev.isRealChainReceipt() && !MedicalRecordEvidence.STATUS_FAILED.equals(ev.getStatus());
+        out.put("retryable", ev.getRetryable() != null ? ev.getRetryable() : pending);
+        if (pending && ev.getPendingTxHash() != null && !ev.getPendingTxHash().trim().isEmpty()) {
+            out.put("pendingTxHash", ev.getPendingTxHash());
+        }
         if (ContractRegistryService.anchorAddressOf(ev) != null) {
             out.put("anchorContractAddress", ContractRegistryService.anchorAddressOf(ev));
             out.put("groupId", ev.getGroupId() != null ? ev.getGroupId() : defaultGroupId());
@@ -1220,6 +1799,54 @@ public class MedicalRecordEvidenceService {
 
     private Integer defaultGroupId() {
         return evidenceDefaultGroupId == null ? 1 : evidenceDefaultGroupId;
+    }
+
+    /** #126 确认宽限期（毫秒），默认 60s，可配置，恒为正。 */
+    public long graceMillis() {
+        long seconds = evidenceGraceSeconds > 0L ? evidenceGraceSeconds : 60L;
+        return seconds * 1000L;
+    }
+
+    /**
+     * #126 第 nextRetryNumber 次（从 1 起）自动重试前的退避（毫秒）：base * 2^(k-1)，封顶 30 分钟（可配置）。
+     * 例：base=60s → 60s、120s、240s…最大 1800s。
+     */
+    public long retryBackoffMillis(int nextRetryNumber) {
+        long base = evidenceRetryBaseSeconds > 0L ? evidenceRetryBaseSeconds : 60L;
+        long capSeconds = evidenceRetryMaxBackoffMinutes > 0L ? evidenceRetryMaxBackoffMinutes : 30L;
+        long capMillis = capSeconds * 60_000L;
+        int exp = Math.max(0, Math.min(nextRetryNumber - 1, 30));
+        long delay = base * 1000L;
+        for (int i = 0; i < exp && delay < capMillis; i++) {
+            delay = delay * 2L;
+        }
+        return Math.min(delay, capMillis);
+    }
+
+    /** #126 下一次自动重试的等待 = max(宽限期, 退避)，保证绝不早于宽限期重发。 */
+    public long nextRetryDelayMillis(int nextRetryNumber) {
+        return Math.max(graceMillis(), retryBackoffMillis(nextRetryNumber));
+    }
+
+    /** #126 最多自动重试次数，默认 3。 */
+    public int maxAutoRetries() {
+        return evidenceMaxAutoRetries > 0 ? evidenceMaxAutoRetries : 3;
+    }
+
+    /** 供对账任务读取配置：是否启用自动重试。 */
+    public boolean autoRetryEnabled() {
+        return evidenceMaxAutoRetries > 0;
+    }
+
+    /** 当前时间（毫秒）；独立成方法便于测试覆盖。 */
+    protected long nowMillis() {
+        return System.currentTimeMillis();
+    }
+
+    /** 是否是不可自动重试的终态失败（回滚/合约拒绝/超限转人工），医生手动重试时视为新一轮。 */
+    private boolean isTerminalFailure(MedicalRecordEvidence ev) {
+        return MedicalRecordEvidence.STATUS_FAILED.equals(ev.getStatus())
+                && (ev.getPendingTxHash() == null || ev.getPendingTxHash().trim().isEmpty());
     }
 
     private void applyAnchorAfterFill(MedicalRecordEvidence ev, String existingAnchor, Long anchorContractId,

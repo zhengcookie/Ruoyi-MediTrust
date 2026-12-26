@@ -23,6 +23,8 @@
         <result property="retryCount" column="retry_count"/>
         <result property="nextRetryAt" column="next_retry_at"/>
         <result property="failCode" column="fail_code"/>
+        <result property="firstSentAt" column="first_sent_at"/>
+        <result property="retryable" column="retryable"/>
         <result property="createdAt" column="created_at"/>
         <result property="updatedAt" column="updated_at"/>
     </resultMap>
@@ -33,6 +35,7 @@
                status, fail_reason, operator_id,
                anchor_contract_id, anchor_contract_address, group_id, chain_tx_status,
                pending_tx_hash, retry_count, next_retry_at, fail_code,
+               first_sent_at, retryable,
                created_at, updated_at
         from medical_record_evidence
     </sql>
@@ -55,6 +58,7 @@
             status, fail_reason, operator_id,
             anchor_contract_id, anchor_contract_address, group_id, chain_tx_status,
             pending_tx_hash, retry_count, next_retry_at, fail_code,
+            first_sent_at, retryable,
             created_at, updated_at
         ) values (
             #{recordId}, #{versionNo}, #{contentHash}, #{doctorSignature}, #{signerPubKey},
@@ -62,6 +66,7 @@
             #{status}, #{failReason}, #{operatorId},
             #{anchorContractId}, #{anchorContractAddress}, COALESCE(#{groupId}, 1), #{chainTxStatus},
             #{pendingTxHash}, COALESCE(#{retryCount}, 0), #{nextRetryAt}, #{failCode},
+            #{firstSentAt}, #{retryable},
             sysdate(), sysdate()
         )
     </insert>
@@ -72,11 +77,23 @@
             <if test="contentHash != null">content_hash = #{contentHash},</if>
             <if test="doctorSignature != null">doctor_signature = #{doctorSignature},</if>
             <if test="signerPubKey != null">signer_pub_key = #{signerPubKey},</if>
-            <!-- 回执字段必须可清空：失败/重签时旧 tx/block/marker 不能残留为当前存证 -->
-            tx_hash = #{txHash},
-            block_number = #{blockNumber},
-            contract_address = #{contractAddress},
-            evidence_time = #{evidenceTime},
+            <!--
+              #126：已确认上链的真实回执是历史事实，任何后续失败/重试/过期租约/重签更新都不得清空或覆盖它。
+              守卫只看更新前的旧行（status 在本句之后才赋值，MySQL 单表 SET 从左到右求值）；
+              未确认行与 seed 占位 marker 仍可被清空，避免旧伪回执残留为当前存证。
+            -->
+            tx_hash = CASE WHEN status = 'EVIDENCED' AND tx_hash LIKE '0x%' AND tx_hash &lt;&gt; 'demo-local-seed-not-onchain'
+                            AND contract_address IS NOT NULL AND contract_address &lt;&gt; '' AND contract_address &lt;&gt; 'demo-local-seed'
+                           THEN tx_hash ELSE #{txHash} END,
+            block_number = CASE WHEN status = 'EVIDENCED' AND tx_hash LIKE '0x%' AND tx_hash &lt;&gt; 'demo-local-seed-not-onchain'
+                                 AND contract_address IS NOT NULL AND contract_address &lt;&gt; '' AND contract_address &lt;&gt; 'demo-local-seed'
+                                THEN block_number ELSE #{blockNumber} END,
+            contract_address = CASE WHEN status = 'EVIDENCED' AND tx_hash LIKE '0x%' AND tx_hash &lt;&gt; 'demo-local-seed-not-onchain'
+                                     AND contract_address IS NOT NULL AND contract_address &lt;&gt; '' AND contract_address &lt;&gt; 'demo-local-seed'
+                                    THEN contract_address ELSE #{contractAddress} END,
+            evidence_time = CASE WHEN status = 'EVIDENCED' AND tx_hash LIKE '0x%' AND tx_hash &lt;&gt; 'demo-local-seed-not-onchain'
+                                  AND contract_address IS NOT NULL AND contract_address &lt;&gt; '' AND contract_address &lt;&gt; 'demo-local-seed'
+                                 THEN evidence_time ELSE #{evidenceTime} END,
             <if test="status != null">status = #{status},</if>
             fail_reason = #{failReason},
             <if test="operatorId != null">operator_id = #{operatorId},</if>
@@ -88,6 +105,8 @@
             <if test="retryCount != null">retry_count = #{retryCount},</if>
             next_retry_at = #{nextRetryAt},
             fail_code = #{failCode},
+            first_sent_at = #{firstSentAt},
+            retryable = #{retryable},
             updated_at = sysdate()
         </set>
         where id = #{id}
@@ -95,6 +114,14 @@
             and status = #{expectedStatus}
         </if>
     </update>
+    <!-- #126 对账任务：只取 PENDING；到期的优先，其次按 id 稳定排序，避免饿死 -->
+    <select id="selectPendingForReconcile" resultMap="EvidenceResult">
+        <include refid="selectVo"/>
+        where status = 'PENDING'
+        order by case when next_retry_at is null then 0 else 1 end, next_retry_at asc, id asc
+        limit #{limit}
+    </select>
+
     <!-- T9 运营汇总：存证状态计数与最近成功存证时间（聚合查询，不加载正文） -->
     <select id="countByStatus" resultType="int">
         select count(1) from medical_record_evidence where status = #{status}

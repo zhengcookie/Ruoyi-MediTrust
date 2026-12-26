@@ -13,6 +13,9 @@ public interface MedicalRecordEvidenceMapper {
 
     int updateEvidence(MedicalRecordEvidence evidence);
 
+    /** #126 对账扫描：只返回 PENDING 行，按到期时间与 id 稳定排序。 */
+    java.util.List<MedicalRecordEvidence> selectPendingForReconcile(@Param("limit") int limit);
+
     /** 按存证状态计数（T9 运营汇总，聚合查询不加载正文） */
     int countByStatus(@Param("status") String status);
 

@@ -207,8 +207,8 @@ class FiscoBlockchainEvidenceGatewayTest {
     }
 
     @Test
-    @DisplayName("恢复路径没找到事件时结果（空）也被缓存，重复恢复请求不重复扫链")
-    void recoveryNotFoundIsCached() throws Exception {
+    @DisplayName("#126：恢复路径没找到事件时不写负缓存，后续（对账）重试必须重新扫链才能发现新落块的存证事件")
+    void recoveryNotFoundIsNotCached() throws Exception {
         stubChain(100L, new HashMap<>(), "0xtx-none", 0L);
         MedicalEvidence contract = mock(MedicalEvidence.class);
         when(contract.getEvidence(any(), any(), anyString())).thenReturn(existingEvidence());
@@ -218,8 +218,8 @@ class FiscoBlockchainEvidenceGatewayTest {
             assertNull(first.getTxHash());
             EvidenceOnChainReceipt second = gateway.queryEvidenceWithTx(100L, 1, HASH);
             assertNull(second.getTxHash());
-            verify(client, times(1)).getBlockNumber();
-            verify(client, times(5)).getBlockByNumber(any(), anyBoolean());
+            verify(client, times(2)).getBlockNumber();
+            verify(client, times(10)).getBlockByNumber(any(), anyBoolean());
         }
     }
 

@@ -264,13 +264,18 @@ class Issue125EvidenceConcurrencyTest {
         gateway.setFailStore(true);
         JSONObject r = service.evidenceRecord(RECORD_ID);
         assertEquals(400, r.getIntValue("code"), r.toJSONString());
-        assertEquals("FAILED", r.getString("status"));
+        // #126：结果未知的可重试失败保持 PENDING（交给对账先查链），不再直接标 FAILED。
+        assertEquals("PENDING", r.getString("status"));
         assertEquals("CHAIN_WRITE_FAILED", r.getString("failCode"));
         assertTrue(r.getBooleanValue("retryable"));
         MedicalRecord rec = dbRecord();
         assertEquals(MedicalRecord.STATUS_SIGNED, rec.getStatus());
         MedicalRecordEvidence ev = dbEvidence();
-        assertEquals(MedicalRecordEvidence.STATUS_FAILED, ev.getStatus());
+        assertEquals(MedicalRecordEvidence.STATUS_PENDING, ev.getStatus());
+        // #126 新增的 retryable/first_sent_at 列由 MyBatis 真 XML 测试覆盖；手写 H2 桩只保留旧列断言。
+        assertEquals("CHAIN_WRITE_FAILED", r.getString("failCode"));
+        assertTrue(r.getBooleanValue("retryable"));
+        assertEquals("CHAIN_WRITE_FAILED", ev.getFailCode());
         assertEquals("CHAIN_WRITE_FAILED", ev.getFailCode());
         assertNotNull(ev.getFailReason()); assertFalse(ev.getFailReason().isEmpty());
         assertNull(ev.getTxHash()); assertNull(ev.getBlockNumber()); assertNull(ev.getContractAddress());
@@ -298,7 +303,7 @@ class Issue125EvidenceConcurrencyTest {
         Integer failureAudits = jdbc.queryForObject("select count(*) from medical_audit_log where action='RECORD_WRITE' and operation='EVIDENCE' and resource=? and result='FAILURE'", Integer.class, "record:" + RECORD_ID);
         assertEquals(1, failureAudits, "审计是 REQUIRES_NEW，外层回滚不能抹掉失败审计");
         assertEquals(MedicalRecord.STATUS_SIGNED, dbRecord().getStatus());
-        assertEquals(MedicalRecordEvidence.STATUS_FAILED, dbEvidence().getStatus());
+        assertEquals(MedicalRecordEvidence.STATUS_PENDING, dbEvidence().getStatus());
         assertTrue(lock.holders.isEmpty());
     }
 

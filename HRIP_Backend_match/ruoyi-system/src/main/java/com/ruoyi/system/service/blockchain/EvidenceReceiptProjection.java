@@ -10,6 +10,10 @@ import org.springframework.stereotype.Service;
  * <p>seed 数据里的本地占位 marker 不是链上回执（见 {@link MedicalRecordEvidence#isRealChainReceipt()}）。
  * 只有真实回执才允许带出 txHash / blockNumber / contractAddress / evidenceTime 与 EVIDENCED；
  * 否则验真响应只能报 PENDING（真实失败可报 FAILED + failReason），不得把占位值当证据。
+ *
+ * <p>#126：无论 PENDING / FAILED / EVIDENCED，都稳定带出 failCode 与 retryable：
+ * PENDING（结果未知或等待自动重试）为 true；回滚/合约拒绝/冲突/超过重试上限为 false；
+ * 已确认成功的行为 false 且 failCode 为空。pendingTxHash 只给 PENDING 排查用，绝不冒充 txHash。
  */
 @Service
 public class EvidenceReceiptProjection {
@@ -28,11 +32,14 @@ public class EvidenceReceiptProjection {
             out.put("txHash", ev.getTxHash());
             out.put("blockNumber", ev.getBlockNumber());
             out.put("evidenceTime", ev.getEvidenceTime());
+            putRetryFacts(out, ev, false);
         } else if (MedicalRecordEvidence.STATUS_FAILED.equals(ev.getStatus())) {
             out.put("evidenceStatus", MedicalRecordEvidence.STATUS_FAILED);
             out.put("failReason", ev.getFailReason());
+            putRetryFacts(out, ev, false);
         } else {
             out.put("evidenceStatus", MedicalRecordEvidence.STATUS_PENDING);
+            putRetryFacts(out, ev, true);
         }
     }
 
@@ -48,11 +55,28 @@ public class EvidenceReceiptProjection {
             out.put("evidenceTime", ev.getEvidenceTime());
             out.put("evidenceStatus", ev.getStatus());
             out.put("failReason", ev.getFailReason());
+            putRetryFacts(out, ev, false);
         } else if (MedicalRecordEvidence.STATUS_FAILED.equals(ev.getStatus())) {
             out.put("evidenceStatus", MedicalRecordEvidence.STATUS_FAILED);
             out.put("failReason", ev.getFailReason());
+            putRetryFacts(out, ev, false);
         } else {
             out.put("evidenceStatus", MedicalRecordEvidence.STATUS_PENDING);
+            putRetryFacts(out, ev, true);
         }
+    }
+
+    /** 稳定失败码与可重试语义；PENDING 永不带任何链上回执字段。 */
+    private void putRetryFacts(JSONObject out, MedicalRecordEvidence ev, boolean pending) {
+        if (!pending) {
+            out.remove("pendingTxHash");
+        } else if (ev.getPendingTxHash() != null && !ev.getPendingTxHash().trim().isEmpty()) {
+            out.put("pendingTxHash", ev.getPendingTxHash());
+        }
+        if (ev.getFailCode() != null && !ev.getFailCode().trim().isEmpty()) {
+            out.put("failCode", ev.getFailCode());
+        }
+        boolean retryable = ev.getRetryable() != null ? ev.getRetryable().booleanValue() : pending;
+        out.put("retryable", retryable);
     }
 }

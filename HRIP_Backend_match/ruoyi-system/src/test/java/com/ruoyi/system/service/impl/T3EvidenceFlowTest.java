@@ -434,7 +434,9 @@ class T3EvidenceFlowTest {
         gateway.setFailStore(true);
         JSONObject failed = svc.evidenceRecord(100L);
         assertEquals(400, failed.getIntValue("code"), "failed: " + failed);
-        assertEquals(MedicalRecordEvidence.STATUS_FAILED, stored.getStatus());
+        // #126：非确定性的链写入失败结果未知，先保持 PENDING 交给对账；旧 seed 占位仍必须清空。
+        assertEquals(MedicalRecordEvidence.STATUS_PENDING, stored.getStatus());
+        assertNull(stored.getPendingTxHash());
         assertNull(stored.getTxHash(), "失败后不能保留旧 txHash/marker");
         assertNull(stored.getBlockNumber());
         assertNull(stored.getContractAddress());
