@@ -174,4 +174,10 @@ public interface IBlockService {
 
     /** T02 管理员：当前写入合约（ACTIVE_WRITE）信息 */
     JSONObject getActiveWriteContract();
+
+    /** #127 T09 管理员：存量 EVIDENCED 三摞体检（HEALTHY / MISSING_RECEIPT_ONLY / ANCHOR_INVALID） */
+    JSONObject checkEvidenceHealth(String category, Integer pageNum, Integer pageSize);
+
+    /** #127 T09 管理员：对仅缺回执记录补登链上原始交易哈希与区块高度（绝不发新交易） */
+    JSONObject backfillEvidenceOriginalReceipt(Long evidenceId, String reason);
 }

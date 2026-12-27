@@ -168,7 +168,8 @@ public class StrictEvidenceVerifier {
             add(reasons, "TX_HASH_INVALID");
         } else {
             try {
-                ChainTransactionReceipt receipt = gateway.queryTransactionReceipt(txHash);
+                ChainTransactionReceipt receipt = gateway.queryTransactionReceipt(
+                        ContractRegistryService.groupIdOf(ev, defaultGroupId), txHash);
                 if (receipt == null) {
                     add(reasons, "TX_RECEIPT_MISSING");
                 } else {

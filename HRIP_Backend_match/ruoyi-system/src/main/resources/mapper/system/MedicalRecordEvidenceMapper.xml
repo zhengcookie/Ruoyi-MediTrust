@@ -131,4 +131,33 @@
         select max(evidence_time) from medical_record_evidence where status = 'EVIDENCED'
     </select>
 
+    <!-- #127 T09 体检：只取 EVIDENCED 证据行，不触碰病历正文 -->
+    <select id="selectEvidencedForHealthCheck" resultMap="EvidenceResult">
+        <include refid="selectVo"/>
+        where status = 'EVIDENCED'
+        order by id asc
+    </select>
+
+    <!--
+      #127 T09 原交易回执补登：乐观锁（expectedTxHash 与读取时一致才更新）保证并发补登/重试幂等且不覆盖并发确认的新回执。
+      只写回执字段（tx_hash / block_number / 缺失时的 contract_address），绝不触碰签署哈希、签名、公钥或状态。
+    -->
+    <update id="backfillOriginalReceipt">
+        update medical_record_evidence
+        set tx_hash = #{txHash},
+            block_number = #{blockNumber},
+            contract_address = case
+                when contract_address is null or contract_address = '' or contract_address = 'demo-local-seed'
+                then #{contractAddress} else contract_address end,
+            pending_tx_hash = null,
+            fail_reason = null,
+            fail_code = null,
+            retryable = 0,
+            updated_at = sysdate()
+        where id = #{id}
+          and status = 'EVIDENCED'
+          and version_no = #{expectedVersionNo}
+          and (tx_hash = #{expectedTxHash} or (tx_hash is null and #{expectedTxHash} is null))
+    </update>
+
 </mapper>

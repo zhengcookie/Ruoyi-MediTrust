@@ -9,6 +9,7 @@ import com.ruoyi.system.service.blockchain.PreBroadcastEvidenceException;
 import com.ruoyi.system.service.blockchain.TrackedEvidenceGateway;
 import org.fisco.bcos.sdk.BcosSDK;
 import org.fisco.bcos.sdk.abi.FunctionEncoder;
+import org.fisco.bcos.sdk.abi.FunctionReturnDecoder;
 import org.fisco.bcos.sdk.abi.datatypes.Function;
 import org.fisco.bcos.sdk.abi.datatypes.Type;
 import org.fisco.bcos.sdk.abi.datatypes.Utf8String;
@@ -77,6 +78,13 @@ public class FiscoBlockchainEvidenceGateway implements TrackedEvidenceGateway {
      */
     @Value("${fisco.tx-recovery.max-blocks:1000}")
     private long txRecoveryMaxBlocks = 1000;
+
+    /**
+     * 历史体检/补登回扫「当年」原始存证事件的最大区块窗口（独立于日常对账的小窗口，默认 100 万区块）。
+     * 正向命中后按存证键缓存，重复查询不再扫链。
+     */
+    @Value("${fisco.tx-recovery.historical-max-blocks:1000000}")
+    private long historicalRecoveryMaxBlocks = 1000000L;
 
     /** 找回结果缓存上限（按 recordId+versionNo+contentHash 作键，LRU 淘汰） */
     static final int TX_CACHE_MAX_ENTRIES = 512;
@@ -148,7 +156,6 @@ public class FiscoBlockchainEvidenceGateway implements TrackedEvidenceGateway {
         return targetClient.getCryptoSuite().getCryptoKeyPair();
     }
 
-    /** 找回的原始交易位置（不可变）；Optional.empty() 表示该范围内未找到 */
     private static final class TxLocation {
         final String txHash;
         final String blockNumber;
@@ -159,10 +166,11 @@ public class FiscoBlockchainEvidenceGateway implements TrackedEvidenceGateway {
         }
     }
 
-    private final Map<String, Optional<TxLocation>> txLocationCache =
-            Collections.synchronizedMap(new LinkedHashMap<String, Optional<TxLocation>>(16, 0.75f, true) {
+    /** 只缓存确认命中的 TxLocation，不使用 Optional 负缓存。 */
+    private final Map<String, TxLocation> txLocationCache =
+            Collections.synchronizedMap(new LinkedHashMap<String, TxLocation>(16, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<String, Optional<TxLocation>> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<String, TxLocation> eldest) {
                     return size() > TX_CACHE_MAX_ENTRIES;
                 }
             });
@@ -406,12 +414,17 @@ public class FiscoBlockchainEvidenceGateway implements TrackedEvidenceGateway {
      */
     @Override
     public ChainTransactionReceipt queryTransactionReceipt(String txHash) throws Exception {
+        return queryTransactionReceipt(null, txHash);
+    }
+
+    @Override
+    public ChainTransactionReceipt queryTransactionReceipt(Integer targetGroupId, String txHash) throws Exception {
         if (txHash == null || txHash.trim().isEmpty()) {
             return null;
         }
         try {
-            ensureChainClient();
-            BcosTransactionReceipt response = client.getTransactionReceipt(txHash.trim());
+            Client targetClient = clientForGroup(targetGroupId);
+            BcosTransactionReceipt response = targetClient.getTransactionReceipt(txHash.trim());
             TransactionReceipt receipt = response == null || response.getTransactionReceipt() == null
                     ? null : response.getTransactionReceipt().orElse(null);
             if (receipt == null) {
@@ -478,81 +491,175 @@ public class FiscoBlockchainEvidenceGateway implements TrackedEvidenceGateway {
     }
 
     private void fillTxFromEventWithClient(EvidenceOnChainReceipt out, Client scanClient, String addr, Long recordId, int versionNo, String contentHash) {
-        String cacheKey = normalizeHex(addr) + "|" + recordId + "|" + versionNo + "|" + contentHash;
-        try {
-            if (txLocationCache.containsKey(cacheKey)) {
-                Optional<TxLocation> cached = txLocationCache.get(cacheKey);
-                if (cached != null && cached.isPresent()) {
-                    out.setTxHash(cached.get().txHash);
-                    out.setBlockNumber(cached.get().blockNumber);
-                }
-                return;
-            }
-            Client client = scanClient;
-            byte[] id = pad32(BigInteger.valueOf(recordId));
-            byte[] ver = pad32(BigInteger.valueOf(versionNo));
-            byte[] hashBytes = contentHash.getBytes(StandardCharsets.UTF_8);
-            byte[] packed = new byte[64 + hashBytes.length];
-            System.arraycopy(id, 0, packed, 0, 32);
-            System.arraycopy(ver, 0, packed, 32, 32);
-            System.arraycopy(hashBytes, 0, packed, 64, hashBytes.length);
-            String expectedKey = normalizeHex(Keccak256.calculateHash(packed));
-            String expectedAddr = normalizeHex(addr);
+        scanCached(out, scanClient, addr, recordId, versionNo, contentHash,
+                txRecoveryMaxBlocks > 0 ? txRecoveryMaxBlocks : 1);
+    }
 
-            BigInteger latest = client.getBlockNumber().getBlockNumber();
-            if (latest == null) {
+    private void scanCached(EvidenceOnChainReceipt out, Client scanClient, String addr, Long recordId, int versionNo,
+                            String contentHash, long maxBlocks) {
+        Integer targetGroupId = groupId;
+        if (scanClient != null && scanClient.getGroupId() != null) {
+            targetGroupId = scanClient.getGroupId();
+        }
+        String cacheKey = cacheKey(targetGroupId, addr, recordId, versionNo, contentHash);
+        try {
+            TxLocation cached = txLocationCache.get(cacheKey);
+            if (cached != null) {
+                out.setTxHash(cached.txHash);
+                out.setBlockNumber(cached.blockNumber);
                 return;
             }
-            long tip = latest.longValue();
-            long maxBlocks = txRecoveryMaxBlocks > 0 ? txRecoveryMaxBlocks : 1;
-            long lowest = Math.max(0L, tip - maxBlocks + 1);
-            for (long bn = tip; bn >= lowest; bn--) {
-                BcosBlock block = client.getBlockByNumber(BigInteger.valueOf(bn), false);
-                if (block == null || block.getBlock() == null || block.getBlock().getTransactions() == null) {
-                    continue;
-                }
-                for (BcosBlock.TransactionResult<?> tr : block.getBlock().getTransactions()) {
-                    Object v = tr.get();
-                    String txHash = v instanceof String ? (String) v : (v == null ? null : v.toString());
-                    if (txHash == null || txHash.isEmpty()) {
-                        continue;
-                    }
-                    BcosTransactionReceipt response = client.getTransactionReceipt(txHash);
-                    TransactionReceipt receipt = response == null ? null
-                            : response.getTransactionReceipt() == null ? null
-                            : response.getTransactionReceipt().orElse(null);
-                    if (receipt == null) {
-                        continue;
-                    }
-                    String status = receipt.getStatus();
-                    if (!isSuccessfulReceiptStatus(status)) {
-                        continue;
-                    }
-                    List<TransactionReceipt.Logs> logs = receipt.getLogs();
-                    if (logs == null) {
-                        continue;
-                    }
-                    for (TransactionReceipt.Logs log : logs) {
-                        if (!expectedAddr.equals(normalizeHex(log.getAddress()))) {
-                            continue;
-                        }
-                        List<String> topics = log.getTopics();
-                        if (topics == null || topics.size() < 2 || !expectedKey.equals(normalizeHex(topics.get(1)))) {
-                            continue;
-                        }
-                        TxLocation found = new TxLocation(
-                                receipt.getTransactionHash() != null ? receipt.getTransactionHash() : txHash,
-                                receipt.getBlockNumber());
-                        txLocationCache.put(cacheKey, Optional.of(found));
-                        out.setTxHash(found.txHash);
-                        out.setBlockNumber(found.blockNumber);
-                        return;
-                    }
-                }
-            }
-            // #126：窗口内未命中不写负缓存。待上链交易可能在后续区块才落盘，对账需要重新扫描事件。
+                scanEvidenceStoredEvent(out, scanClient, addr, recordId, versionNo, contentHash, cacheKey, maxBlocks);
         } catch (Exception ignored) {
             // 事件查询失败不阻断验真；txHash 留空，不能伪造回执
+        }
+    }
+
+    private String cacheKey(Integer targetGroupId, String addr, Long recordId, Integer versionNo, String contentHash) {
+        int gid = targetGroupId != null ? targetGroupId : (groupId != null ? groupId : 1);
+        return gid + "|" + normalizeHex(addr) + "|" + recordId + "|" + versionNo + "|" + contentHash;
+    }
+
+    private void scanEvidenceStoredEvent(EvidenceOnChainReceipt out, Client scanClient, String addr,
+                                         Long recordId, int versionNo, String contentHash, String cacheKey) throws Exception {
+        scanEvidenceStoredEvent(out, scanClient, addr, recordId, versionNo, contentHash, cacheKey,
+                txRecoveryMaxBlocks > 0 ? txRecoveryMaxBlocks : 1);
+    }
+
+    private void scanEvidenceStoredEvent(EvidenceOnChainReceipt out, Client scanClient, String addr,
+                                         Long recordId, int versionNo, String contentHash, String cacheKey,
+                                         long maxBlocks) throws Exception {
+        Client client = scanClient;
+        if (client == null) {
+            return;
+        }
+        byte[] id = pad32(BigInteger.valueOf(recordId));
+        byte[] ver = pad32(BigInteger.valueOf(versionNo));
+        byte[] hashBytes = contentHash.getBytes(StandardCharsets.UTF_8);
+        byte[] packed = new byte[64 + hashBytes.length];
+        System.arraycopy(id, 0, packed, 0, 32);
+        System.arraycopy(ver, 0, packed, 32, 32);
+        System.arraycopy(hashBytes, 0, packed, 64, hashBytes.length);
+        String expectedKey = normalizeHex(Keccak256.calculateHash(packed));
+        String expectedAddr = normalizeHex(addr);
+        String expectedRecordIdTopic = normalizeHex(Numeric.toHexString(pad32(BigInteger.valueOf(recordId))));
+        String expectedVersionTopic = normalizeHex(Numeric.toHexString(pad32(BigInteger.valueOf(versionNo))));
+        String expectedSigTopic = normalizeHex(Keccak256.calculateHash(
+                "EvidenceStored(bytes32,uint256,uint256,string,address)".getBytes(StandardCharsets.UTF_8)));
+
+        BigInteger latest = client.getBlockNumber().getBlockNumber();
+        if (latest == null) {
+            return;
+        }
+        long tip = latest.longValue();
+        long lowest = Math.max(0L, tip - maxBlocks + 1);
+        for (long bn = tip; bn >= lowest; bn--) {
+            BcosBlock block = client.getBlockByNumber(BigInteger.valueOf(bn), false);
+            if (block == null || block.getBlock() == null || block.getBlock().getTransactions() == null) {
+                continue;
+            }
+            for (BcosBlock.TransactionResult<?> tr : block.getBlock().getTransactions()) {
+                Object v = tr.get();
+                String txHash = v instanceof String ? (String) v : (v == null ? null : v.toString());
+                if (txHash == null || txHash.isEmpty()) {
+                    continue;
+                }
+                BcosTransactionReceipt response = client.getTransactionReceipt(txHash);
+                TransactionReceipt receipt = response == null ? null
+                        : response.getTransactionReceipt() == null ? null
+                        : response.getTransactionReceipt().orElse(null);
+                if (receipt == null || !isSuccessfulReceiptStatus(receipt.getStatus())) {
+                    continue;
+                }
+                List<TransactionReceipt.Logs> logs = receipt.getLogs();
+                if (logs == null) {
+                    continue;
+                }
+                for (TransactionReceipt.Logs log : logs) {
+                if (!expectedAddr.equals(normalizeHex(log.getAddress()))) {
+                        continue;
+                    }
+                    List<String> topics = log.getTopics();
+                    if (!matchesEvidenceStoredLog(topics, expectedSigTopic, expectedKey,
+                            expectedRecordIdTopic, expectedVersionTopic, contentHash, log.getData())) {
+                        continue;
+                    }
+                    String foundHash = receipt.getTransactionHash() != null ? receipt.getTransactionHash() : txHash;
+                    String foundBlock = receipt.getBlockNumber() != null ? receipt.getBlockNumber()
+                            : "0x" + Long.toHexString(bn);
+                    TxLocation found = new TxLocation(foundHash, foundBlock);
+                    txLocationCache.put(cacheKey, found);
+                    out.setTxHash(found.txHash);
+                    out.setBlockNumber(found.blockNumber);
+                    return;
+                }
+            }
+        }
+        // #126 / #127：窗口内未命中绝不写负缓存。待上链交易可能在后续区块才落盘，重复查询必须重新扫描事件。
+    }
+
+    private static boolean matchesEvidenceStoredLog(List<String> topics, String expectedSigTopic,
+                                                     String expectedKey, String expectedRecordIdTopic,
+                                                     String expectedVersionTopic, String contentHash, String data) {
+        // EvidenceStored(bytes32,uint256,uint256,string,address) 的完整 topic 布局：
+        // [事件签名 topic0, indexed key topic1, indexed recordId topic2, indexed versionNo topic3]；非完整布局一律不算命中。
+        if (topics == null || topics.size() < 4) {
+            return false;
+        }
+        if (!expectedSigTopic.equals(normalizeHex(topics.get(0)))
+                || !expectedKey.equals(normalizeHex(topics.get(1)))) {
+            return false;
+        }
+        return expectedRecordIdTopic.equals(normalizeHex(topics.get(2)))
+                && expectedVersionTopic.equals(normalizeHex(topics.get(3)))
+                && dataContentHashMatches(data, contentHash);
+    }
+
+    private static boolean dataContentHashMatches(String data, String contentHash) {
+        String raw = data == null ? "" : data.trim();
+        if (raw.isEmpty()) {
+            return false;
+        }
+        if (raw.startsWith("0x") || raw.startsWith("0X")) {
+            raw = raw.substring(2);
+        }
+        try {
+            @SuppressWarnings("unchecked")
+            TypeReference<Type> utf8Ref = (TypeReference<Type>) (TypeReference<?>) new TypeReference<Utf8String>() {};
+            @SuppressWarnings("unchecked")
+            TypeReference<Type> addrRef = (TypeReference<Type>) (TypeReference<?>) new TypeReference<org.fisco.bcos.sdk.abi.datatypes.Address>() {};
+            List<Type> decoded = FunctionReturnDecoder.decode(raw, Arrays.asList(utf8Ref, addrRef));
+            return !decoded.isEmpty() && contentHash.equals(String.valueOf(decoded.get(0).getValue()));
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    @Override
+    public EvidenceOnChainReceipt findEvidenceTransaction(Integer targetGroupId, String contractAddress,
+                                                         Long recordId, Integer versionNo, String contentHash) throws Exception {
+        String addr = requireAddress(contractAddress);
+        if (recordId == null || recordId <= 0 || versionNo == null || versionNo <= 0
+                || contentHash == null || contentHash.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            Client targetClient = clientForGroup(targetGroupId);
+            String key = cacheKey(targetGroupId, addr, recordId, versionNo, contentHash);
+            TxLocation cached = txLocationCache.get(key);
+            EvidenceOnChainReceipt out = new EvidenceOnChainReceipt();
+            out.setContractAddress(addr);
+            out.setStatus("EVIDENCED");
+            if (cached != null) {
+                out.setTxHash(cached.txHash);
+                out.setBlockNumber(cached.blockNumber);
+                return out;
+            }
+            scanEvidenceStoredEvent(out, targetClient, addr, recordId, versionNo, contentHash, key,
+                    historicalRecoveryMaxBlocks > 0 ? historicalRecoveryMaxBlocks : 1);
+            return out.getTxHash() == null ? null : out;
+        } finally {
+            com.ruoyi.system.service.blockchain.ChainInterrupts.clearIfLeaked("findEvidenceTransaction");
         }
     }
 
@@ -567,7 +674,7 @@ public class FiscoBlockchainEvidenceGateway implements TrackedEvidenceGateway {
         return out;
     }
 
-    private String normalizeHex(String value) {
+    private static String normalizeHex(String value) {
         if (value == null) {
             return "";
         }
@@ -652,7 +759,8 @@ public class FiscoBlockchainEvidenceGateway implements TrackedEvidenceGateway {
             EvidenceOnChainReceipt out = doQueryEvidence(addr, recordId, versionNo, contentHash, targetGroupId);
             if (out != null && "EVIDENCED".equals(out.getStatus())) {
                 Client targetClient = clientForGroup(targetGroupId);
-                fillTxFromEventOnClient(out, targetClient, addr, recordId, versionNo == null ? 1 : versionNo, nvl(contentHash));
+                fillTxFromEventWithClient(out, targetClient, addr, recordId,
+                        versionNo == null ? 1 : versionNo, nvl(contentHash));
             }
             return out;
         } finally {

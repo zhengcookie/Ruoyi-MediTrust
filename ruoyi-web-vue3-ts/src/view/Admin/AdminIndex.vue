@@ -55,6 +55,7 @@ const modules = [
   { name: "病历元数据", ticket: "T7", summary: "病历版本、内容哈希与上链状态（不含正文）" },
   { name: "审计日志", ticket: "T8", summary: "授权与访问审计记录的检索（已脱敏，可过滤分页）" },
   { name: "运营汇总", ticket: "T9", summary: "存证统计 + 用户/挂号/病历状态分布" },
+  { name: "历史体检", ticket: "T09（#127）", summary: "存量 EVIDENCED 三摞摸底与仅缺回执原交易补登（不发新交易）" },
 ];
 
 onMounted(async () => {

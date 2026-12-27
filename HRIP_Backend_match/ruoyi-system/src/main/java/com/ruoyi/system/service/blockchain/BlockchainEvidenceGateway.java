@@ -43,6 +43,11 @@ public interface BlockchainEvidenceGateway {
         throw new UnsupportedOperationException("当前链网关未实现按交易哈希查询回执: queryTransactionReceipt");
     }
 
+    /** 按证据所在群组查询原始交易回执（默认沿用单群组实现，多群组网关覆写以选对链客户端）。 */
+    default ChainTransactionReceipt queryTransactionReceipt(Integer groupId, String txHash) throws Exception {
+        return queryTransactionReceipt(txHash);
+    }
+
     /**
      * 按指定合约地址写入存证（T02：新存证写入当前 ACTIVE_WRITE 合约）。
      *
@@ -65,5 +70,20 @@ public interface BlockchainEvidenceGateway {
     /** 恢复路径专用：按证据自身锚定地址 + 群组查询并补回原始交易哈希。 */
     default EvidenceOnChainReceipt queryEvidenceWithTxAt(Integer groupId, String contractAddress, Long recordId, Integer versionNo, String contentHash) throws Exception {
         return queryEvidenceAt(groupId, contractAddress, recordId, versionNo, contentHash);
+    }
+
+    /**
+     * #127 T09：事件回扫定位某 (recordId, versionNo, contentHash) 在该锚定合约上发生过的原始 EvidenceStored 交易。
+     *
+     * <p>只读操作，绝不发送交易；只返回已确认包含匹配事件的原始交易哈希与区块高度，找不到时返回 null。
+     * 实现方只缓存正向命中结果，未命中结果绝不写负缓存。
+     */
+    default EvidenceOnChainReceipt findEvidenceTransaction(Integer groupId, String contractAddress,
+                                                           Long recordId, Integer versionNo, String contentHash) throws Exception {
+        EvidenceOnChainReceipt out = queryEvidenceWithTxAt(groupId, contractAddress, recordId, versionNo, contentHash);
+        if (out == null || out.getTxHash() == null || out.getTxHash().trim().isEmpty()) {
+            return null;
+        }
+        return out;
     }
 }

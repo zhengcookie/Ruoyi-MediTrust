@@ -131,6 +131,12 @@ const constantRoutes: Array<RouteRecordRaw> = [
         component: () => import("../view/Admin/OperationSummary.vue"),
         meta: { roles: ["admin"], title: "运营汇总" },
       },
+      {
+        path: "history-health",
+        name: "adminEvidenceHealth",
+        component: () => import("../view/Admin/EvidenceHealth.vue"),
+        meta: { roles: ["admin"], title: "历史体检" },
+      },
     ],
   },
   {

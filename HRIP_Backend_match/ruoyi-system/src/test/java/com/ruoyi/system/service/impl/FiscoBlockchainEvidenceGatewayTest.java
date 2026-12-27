@@ -8,6 +8,7 @@ import org.fisco.bcos.sdk.client.protocol.response.BcosBlock;
 import org.fisco.bcos.sdk.client.protocol.response.BcosTransactionReceipt;
 import org.fisco.bcos.sdk.client.protocol.response.BlockNumber;
 import org.fisco.bcos.sdk.crypto.hash.Keccak256;
+import org.fisco.bcos.sdk.utils.Numeric;
 import org.fisco.bcos.sdk.model.TransactionReceipt;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -101,6 +102,10 @@ class FiscoBlockchainEvidenceGatewayTest {
 
     /** 每个区块最多放一笔交易；blockTxs 决定某块里的交易哈希 */
     private void stubChain(long tip, Map<Long, String> blockTxs, String matchingTx, long matchingBlock) {
+        stubChain(tip, blockTxs, matchingTx, matchingBlock, true);
+    }
+
+    private void stubChain(long tip, Map<Long, String> blockTxs, String matchingTx, long matchingBlock, boolean fullLayout) {
         when(client.getBlockNumber()).thenReturn(tip(tip));
         when(client.getBlockByNumber(any(BigInteger.class), anyBoolean())).thenAnswer(inv -> {
             BigInteger n = inv.getArgument(0);
@@ -125,8 +130,19 @@ class FiscoBlockchainEvidenceGatewayTest {
                 TransactionReceipt.Logs log = new TransactionReceipt.Logs();
                 log.setAddress(CONTRACT);
                 List<String> topics = new ArrayList<>();
-                topics.add("0xevent-signature");
-                topics.add("0x" + expectedKey());
+                if (fullLayout) {
+                    String sigTopic = Keccak256.calculateHash(
+                            "EvidenceStored(bytes32,uint256,uint256,string,address)".getBytes(StandardCharsets.UTF_8))
+                            .toLowerCase();
+                    topics.add("0x" + sigTopic);
+                    topics.add("0x" + expectedKey());
+                    topics.add("0x" + toHex64(100L));
+                    topics.add("0x" + toHex64(1L));
+                    log.setData(encodeStringAndAddress(HASH, CONTRACT));
+                } else {
+                    topics.add("0xevent-signature");
+                    topics.add("0x" + expectedKey());
+                }
                 log.setTopics(topics);
                 r.setLogs(Collections.singletonList(log));
                 r.setBlockNumber("0x" + Long.toHexString(matchingBlock));
@@ -137,6 +153,23 @@ class FiscoBlockchainEvidenceGatewayTest {
             resp.setResult(r);
             return resp;
         });
+    }
+
+    private static String toHex64(long v) {
+        return String.format("%064x", v);
+    }
+
+    private static String encodeStringAndAddress(String text, String address) {
+        org.fisco.bcos.sdk.abi.datatypes.Function fn = new org.fisco.bcos.sdk.abi.datatypes.Function(
+                "EvidenceStored",
+                java.util.Arrays.<org.fisco.bcos.sdk.abi.datatypes.Type>asList(
+                        new org.fisco.bcos.sdk.abi.datatypes.Utf8String(text),
+                        new org.fisco.bcos.sdk.abi.datatypes.Address(address)),
+                Collections.emptyList());
+        String full = new org.fisco.bcos.sdk.abi.FunctionEncoder(
+                new org.fisco.bcos.sdk.crypto.CryptoSuite(org.fisco.bcos.sdk.model.CryptoType.ECDSA_TYPE)).encode(fn);
+        String hex = full.startsWith("0x") ? full.substring(2) : full;
+        return "0x" + hex.substring(8);
     }
 
     private Tuple8<BigInteger, BigInteger, String, String, String, String, BigInteger, Boolean> existingEvidence() {
@@ -246,6 +279,21 @@ class FiscoBlockchainEvidenceGatewayTest {
         f.setAccessible(true);
         long v = f.getLong(fresh);
         assertTrue(v > 0, "default window must be positive");
+    }
+
+    @Test
+    @DisplayName("#127：日志缺完整 topic 三元组（topics<4）不命中；完整 topic 签名/三元组 + 地址 + data contentHash 才命中")
+    void incompleteOrWrongTopicsNeverMatch() throws Exception {
+        Map<Long, String> txs = new HashMap<>();
+        txs.put(98L, "0xtx98");
+        stubChain(100L, txs, "0xtx98", 98L, false);
+        MedicalEvidence contract = mock(MedicalEvidence.class);
+        when(contract.getEvidence(any(), any(), anyString())).thenReturn(existingEvidence());
+        try (MockedStatic<MedicalEvidence> ms = mockStatic(MedicalEvidence.class)) {
+            ms.when(() -> MedicalEvidence.load(anyString(), any(), any())).thenReturn(contract);
+            assertNull(gateway.queryEvidenceWithTx(100L, 1, HASH).getTxHash(),
+                    "缺少 topic[2]/topic[3]/topic[0] 完整布局的日志不得当作原始存证交易");
+        }
     }
 
     @Test

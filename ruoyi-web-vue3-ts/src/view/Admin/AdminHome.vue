@@ -23,6 +23,7 @@ const ICONS: Record<string, unknown> = {
   adminRecordMetadata: Document,
   adminAuditLog: Tickets,
   adminOperationSummary: TrendCharts,
+  adminEvidenceHealth: DataAnalysis,
 };
 
 /**

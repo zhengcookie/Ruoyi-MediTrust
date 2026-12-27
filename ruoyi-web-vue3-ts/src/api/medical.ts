@@ -768,3 +768,82 @@ export function verifyMedicalRecord(recordId: number) {
     params: { recordId },
   });
 }
+
+// ==================== #127 T09：历史已存证三摞体检与原交易补登（仅管理员） ====================
+
+export type EvidenceHealthCategory = "HEALTHY" | "MISSING_RECEIPT_ONLY" | "ANCHOR_INVALID";
+
+export interface EvidenceHealthItem {
+  evidenceId: number;
+  id: number;
+  recordId: number;
+  versionNo: number;
+  contentHash?: string;
+  txHash?: string;
+  blockNumber?: string;
+  anchorContractAddress?: string;
+  groupId?: number;
+  category: EvidenceHealthCategory;
+  repairable: boolean;
+  reasonCodes: string[];
+  strictVerificationStatus?: string;
+  chainReceipt?: boolean;
+  txReceiptVerified?: boolean;
+  pubKeyChainMatch?: boolean;
+}
+
+export interface EvidenceHealthSummary {
+  HEALTHY: number;
+  MISSING_RECEIPT_ONLY: number;
+  ANCHOR_INVALID: number;
+  CHAIN_UNAVAILABLE?: number;
+  totalEvidenced: number;
+}
+
+export interface EvidenceHealthPage {
+  code: number;
+  msg?: string;
+  summary: EvidenceHealthSummary;
+  total: number;
+  pageNum: number;
+  pageSize: number;
+  rows: EvidenceHealthItem[];
+}
+
+export interface EvidenceHealthQuery {
+  category?: EvidenceHealthCategory | "";
+  pageNum?: number;
+  pageSize?: number;
+}
+
+/** 管理员三摞只读体检：不发送任何链上写交易 */
+export function getEvidenceHealth(query: EvidenceHealthQuery = {}) {
+  return server.requestT<EvidenceHealthPage>({
+    url: "/admin/evidenceHealth",
+    method: "get",
+    params: query,
+  });
+}
+
+export interface BackfillReceiptResult {
+  code: number;
+  msg?: string;
+  evidenceId?: number;
+  recordId?: number;
+  versionNo?: number;
+  txHash?: string;
+  blockNumber?: string;
+  category?: EvidenceHealthCategory;
+  repaired?: boolean;
+  alreadyFilled?: boolean;
+  trusted?: boolean;
+}
+
+/** 管理员确认后对仅缺回执记录补登链上原交易哈希（绝不发新交易） */
+export function backfillEvidenceReceipt(evidenceId: number, reason?: string) {
+  return server.requestT<BackfillReceiptResult>({
+    url: "/admin/evidenceHealth/backfillReceipt",
+    method: "post",
+    params: { evidenceId, reason: reason || undefined },
+  });
+}

@@ -276,6 +276,27 @@ public class BlockController {
         return blockService.getActiveWriteContract();
     }
 
+    /** #127 T09 管理员：存量 EVIDENCED 三摞只读体检（Service 内同样做管理员校验） */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @GetMapping(path = "/admin/evidenceHealth", produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject checkEvidenceHealth(@RequestParam(value = "category", required = false) String category,
+                                          @RequestParam(value = "pageNum", required = false) Integer pageNum,
+                                          @RequestParam(value = "pageSize", required = false) Integer pageSize) {
+        return blockService.checkEvidenceHealth(category, pageNum, pageSize);
+    }
+
+    /** #127 T09 管理员：仅缺回执记录原交易补登（只写回原交易哈希，绝不发新交易） */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @RequestMapping(path = "/admin/evidenceHealth/backfillReceipt", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject backfillEvidenceReceipt(@RequestParam("evidenceId") Long evidenceId,
+                                              @RequestParam(value = "reason", required = false) String reason) {
+        return blockService.backfillEvidenceOriginalReceipt(evidenceId, reason);
+    }
+
     @ResponseBody
     @CrossOrigin
     @PreAuthorize("@ss.hasAnyRoles('doctor,admin')")
