@@ -43,6 +43,7 @@ import com.ruoyi.system.service.VerificationCodeService;
 import com.ruoyi.system.service.blockchain.EvidenceReceiptProjection;
 import com.ruoyi.system.service.blockchain.ContractRegistryService;
 import com.ruoyi.system.service.blockchain.EvidenceHealthCheckService;
+import com.ruoyi.system.service.blockchain.EvidenceReanchorService;
 import com.ruoyi.system.service.blockchain.OnlineDemoAccessGate;
 
 import org.fisco.bcos.sdk.abi.datatypes.generated.tuples.generated.*;
@@ -125,6 +126,8 @@ public class BlockServiceImpl implements IBlockService {
     private ContractRegistryService contractRegistryService;
     @Resource
     private EvidenceHealthCheckService evidenceHealthCheckService;
+    @Resource
+    private EvidenceReanchorService evidenceReanchorService;
     @Resource
     private MedicalRecordEvidenceMapper evidenceMapper;
     /** 在线演示入口守门与回执投影都在 service/blockchain 缝（ADR-0001），这里只薄调用。 */
@@ -2048,6 +2051,21 @@ public class BlockServiceImpl implements IBlockService {
     @Override
     public JSONObject backfillEvidenceOriginalReceipt(Long evidenceId, String reason) {
         return evidenceHealthCheckService.backfillOriginalReceipt(evidenceId, reason);
+    }
+
+    @Override
+    public JSONObject switchContractWriteTarget(Long contractId) {
+        return contractRegistryService.switchActiveWrite(contractId);
+    }
+
+    @Override
+    public JSONObject rollbackContractWriteToV1() {
+        return contractRegistryService.rollbackToV1();
+    }
+
+    @Override
+    public JSONObject reanchorEvidenceToCurrentWrite(Long evidenceId, String reason) {
+        return evidenceReanchorService.reanchorToCurrentWrite(evidenceId, reason);
     }
 
     @Override

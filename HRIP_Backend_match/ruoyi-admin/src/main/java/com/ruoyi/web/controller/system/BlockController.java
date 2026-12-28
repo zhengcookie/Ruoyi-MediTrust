@@ -297,6 +297,34 @@ public class BlockController {
         return blockService.backfillEvidenceOriginalReceipt(evidenceId, reason);
     }
 
+    /** #130 管理员：切换当前写入合约（Service 内同样做管理员校验与事务切换） */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @RequestMapping(path = "/contractRegistry/switch", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject switchContractRegistry(@RequestParam("contractId") Long contractId) {
+        return blockService.switchContractWriteTarget(contractId);
+    }
+
+    /** #130 管理员：一键回滚当前写入合约到 V1 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @RequestMapping(path = "/contractRegistry/rollbackV1", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject rollbackContractRegistryToV1() {
+        return blockService.rollbackContractWriteToV1();
+    }
+
+    /** #130 管理员：ANCHOR_INVALID 逐条确认重锚定到当前写入合约并归档原锚定历史 */
+    @ResponseBody
+    @CrossOrigin
+    @PreAuthorize("@ss.hasRole('admin')")
+    @RequestMapping(path = "/admin/evidenceHealth/reanchor", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    public JSONObject reanchorEvidence(@RequestParam("evidenceId") Long evidenceId,
+                                       @RequestParam(value = "reason", required = false) String reason) {
+        return blockService.reanchorEvidenceToCurrentWrite(evidenceId, reason);
+    }
+
     @ResponseBody
     @CrossOrigin
     @PreAuthorize("@ss.hasAnyRoles('doctor,admin')")

@@ -37,4 +37,19 @@ public interface MedicalRecordEvidenceMapper {
                                 @Param("txHash") String txHash,
                                 @Param("blockNumber") String blockNumber,
                                 @Param("contractAddress") String contractAddress);
+
+    /**
+     * #130 管理员确认重锚定：专门切换当前锚定指针到新合约交易（绕过 updateEvidence 的不可变守卫），
+     * 仅当行仍 EVIDENCED 且版本号、旧 tx_hash 未变时更新；绝不改动 content_hash / doctor_signature / signer_pub_key / status。
+     */
+    int reanchorEvidence(@Param("id") Long id,
+                         @Param("expectedVersionNo") Integer expectedVersionNo,
+                         @Param("expectedTxHash") String expectedTxHash,
+                         @Param("txHash") String txHash,
+                         @Param("blockNumber") String blockNumber,
+                         @Param("contractAddress") String contractAddress,
+                         @Param("anchorContractId") Long anchorContractId,
+                         @Param("anchorContractAddress") String anchorContractAddress,
+                         @Param("groupId") Integer groupId,
+                         @Param("evidenceTime") Long evidenceTime);
 }

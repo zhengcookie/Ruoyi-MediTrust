@@ -252,7 +252,7 @@ public class EvidenceHealthCheckService {
         return out;
     }
 
-    private JSONObject classifyRow(MedicalRecordEvidence ev) {
+    JSONObject classifyRow(MedicalRecordEvidence ev) {
         JSONObject item = new JSONObject();
         item.put("evidenceId", ev.getId());
         item.put("id", ev.getId());
@@ -316,6 +316,8 @@ public class EvidenceHealthCheckService {
 
         item.put("category", category);
         item.put("repairable", CATEGORY_MISSING_RECEIPT_ONLY.equals(category));
+        item.put("localFactsClean", localFactsClean);
+        item.put("reanchorable", CATEGORY_ANCHOR_INVALID.equals(category) && localFactsClean);
         item.put("reasonCodes", reasons);
         if (strict != null) {
             item.put("strictVerificationStatus", strict.getString("verificationStatus"));

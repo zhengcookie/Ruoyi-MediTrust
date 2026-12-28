@@ -1,12 +1,55 @@
 <template>
   <div class="admin-evidence-health medical-page">
-    <MedicalPageHeader title="历史存证体检" description="对存量已存证（EVIDENCED）记录做只读三摞摸底；仅「仅缺回执」记录可补登链上原交易哈希，全程绝不新发交易。">
+    <MedicalPageHeader title="历史存证体检" description="对存量已存证（EVIDENCED）记录做三摞摸底；支持合约写入目标切换/回滚与 ANCHOR_INVALID 逐条确认重锚定，验真严格规则不放松。">
       <template #actions>
         <el-button type="primary" :loading="loading" @click="load">重新体检</el-button>
       </template>
     </MedicalPageHeader>
 
     <el-alert v-if="errorText" type="warning" :closable="false" show-icon :title="errorText" class="block-gap" />
+    <el-alert v-if="actionError" type="error" :closable="false" show-icon :title="actionError" class="block-gap" />
+
+    <el-card shadow="never" class="medical-panel contract-card block-gap" v-loading="contractsLoading">
+      <div class="contract-card-head">
+        <div>
+          <div class="contract-card-title">合约写入目标（仅新存证写当前 ACTIVE_WRITE，历史证据按自身锚定地址验真）</div>
+          <div class="contract-current">
+            当前写入合约：
+            <el-tag type="success" size="small">{{ activeWriteVersionLabel || "未加载" }}</el-tag>
+            <span v-if="activeWrite?.contractAddress" class="contract-address">{{ activeWrite.contractAddress }}</span>
+          </div>
+        </div>
+        <div class="contract-actions">
+          <el-button
+            v-if="v2Contract"
+            type="primary"
+            size="small"
+            :disabled="isCurrentWrite(v2Contract) || switching"
+            :loading="switching"
+            @click="confirmSwitchTarget(v2Contract)"
+          >
+            切换到 V2
+          </el-button>
+          <el-button
+            v-if="v1Contract"
+            type="warning"
+            size="small"
+            :disabled="isCurrentWrite(v1Contract) || switching"
+            :loading="switching"
+            @click="confirmRollbackV1"
+          >
+            一键回滚到 V1
+          </el-button>
+        </div>
+      </div>
+      <div class="contract-list">
+        <div v-for="c in contracts" :key="c.id" class="contract-item">
+          <span class="contract-name">{{ c.contractVersion || "—" }} · {{ c.contractName || ("#" + c.id) }}</span>
+          <span class="contract-addr">{{ c.contractAddress || "（无地址）" }}</span>
+          <el-tag :type="c.role === 'ACTIVE_WRITE' ? 'success' : 'info'" size="small">{{ c.role || "—" }}</el-tag>
+        </div>
+      </div>
+    </el-card>
 
     <div class="summary-grid">
       <el-card
@@ -46,7 +89,7 @@
         <el-table-column label="原因码" min-width="220" show-overflow-tooltip>
           <template #default="scope">{{ (scope.row.reasonCodes || []).join(", ") || "—" }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="160" fixed="right">
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="scope">
             <el-button
               v-if="scope.row.category === 'MISSING_RECEIPT_ONLY'"
@@ -57,7 +100,18 @@
             >
               补登原回执
             </el-button>
-            <span v-else-if="scope.row.category === 'ANCHOR_INVALID'" class="muted">待人工重锚定工具</span>
+            <template v-else-if="scope.row.category === 'ANCHOR_INVALID'">
+              <el-button
+                v-if="canReanchor(scope.row)"
+                type="warning"
+                size="small"
+                :loading="reanchoringId === scope.row.evidenceId"
+                @click="confirmReanchor(scope.row)"
+              >
+                {{ reanchorButtonLabel }}
+              </el-button>
+              <span v-else class="muted">本地原始签名缺失或无效，需由责任医生重新签署后再存证</span>
+            </template>
             <span v-else class="muted">无需处理</span>
           </template>
         </el-table-column>
@@ -82,11 +136,24 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import MedicalPageHeader from "@/components/MedicalPageHeader.vue";
-import { backfillEvidenceReceipt, getEvidenceHealth } from "@/api/medical";
-import type { EvidenceHealthCategory, EvidenceHealthItem, EvidenceHealthSummary } from "@/api/medical";
+import {
+  backfillEvidenceReceipt,
+  getActiveWriteContract,
+  getContractRegistryList,
+  getEvidenceHealth,
+  reanchorEvidence,
+  rollbackContractWriteToV1,
+  switchContractWriteTarget,
+} from "@/api/medical";
+import type {
+  ContractRegistryItem,
+  EvidenceHealthCategory,
+  EvidenceHealthItem,
+  EvidenceHealthSummary,
+} from "@/api/medical";
 import { describeAdminApiError } from "./errorText";
 
 const summaryCards: Array<{ key: EvidenceHealthCategory; label: string; desc: string }> = [
@@ -103,7 +170,41 @@ const pageNum = ref(1);
 const pageSize = ref(20);
 const loading = ref(false);
 const backfillingId = ref<number | null>(null);
+const reanchoringId = ref<number | null>(null);
 const errorText = ref("");
+const actionError = ref("");
+const contracts = ref<ContractRegistryItem[]>([]);
+const activeWrite = ref<ContractRegistryItem | null>(null);
+const contractsLoading = ref(false);
+const switching = ref(false);
+
+const activeGroupId = computed(() => activeWrite.value?.groupId ?? contracts.value.find((c) => c.role === "ACTIVE_WRITE")?.groupId);
+function inActiveGroup(c: ContractRegistryItem) {
+  return activeGroupId.value == null || c.groupId == null || c.groupId === activeGroupId.value;
+}
+const v1Contract = computed(() =>
+  contracts.value.find((c) => inActiveGroup(c) && (c.contractVersion || "").trim().toUpperCase() === "V1")
+);
+const v2Contract = computed(() =>
+  contracts.value.find((c) => inActiveGroup(c) && (c.contractVersion || "").trim().toUpperCase() === "V2")
+);
+const activeWriteVersionLabel = computed(() => {
+  if (activeWrite.value?.contractVersion) return activeWrite.value.contractVersion;
+  const activeFromList = contracts.value.find((c) => c.role === "ACTIVE_WRITE");
+  return activeFromList?.contractVersion || "";
+});
+const reanchorButtonLabel = computed(() =>
+  activeWriteVersionLabel.value ? `重锚定到当前写入合约（${activeWriteVersionLabel.value}）` : "重锚定到当前写入合约"
+);
+
+function isCurrentWrite(row: ContractRegistryItem) {
+  if (activeWrite.value?.id != null) return activeWrite.value.id === row.id;
+  return row.role === "ACTIVE_WRITE";
+}
+
+function canReanchor(row: EvidenceHealthItem) {
+  return row.reanchorable !== false && row.localFactsClean !== false;
+}
 
 function tagType(category: EvidenceHealthCategory) {
   if (category === "HEALTHY") return "success";
@@ -181,12 +282,167 @@ async function confirmBackfill(row: EvidenceHealthItem) {
   }
 }
 
-onMounted(load);
+async function loadContracts() {
+  contractsLoading.value = true;
+  try {
+    const [listRes, activeRes] = await Promise.all([getContractRegistryList(), getActiveWriteContract()]);
+    if (listRes.code === 200) {
+      contracts.value = listRes.contracts || [];
+    }
+    if (activeRes.code === 200) {
+      activeWrite.value = activeRes.activeWrite || null;
+    }
+  } catch (error) {
+    actionError.value = describeAdminApiError(error, "合约写入目标查询");
+  } finally {
+    contractsLoading.value = false;
+  }
+}
+
+async function confirmSwitchTarget(target: ContractRegistryItem) {
+  actionError.value = "";
+  try {
+    await ElMessageBox.confirm(
+      `确认将当前群组的写入合约从 ${activeWriteVersionLabel.value || "当前值"} 切换到 ${target.contractVersion || target.id}（${target.contractAddress || ""}）？原 ACTIVE_WRITE 将自动降为 READ_ONLY，历史已存证记录仍去各自原锚定地址验真。`,
+      "确认切换写入合约",
+      { type: "warning", confirmButtonText: "确认切换", cancelButtonText: "取消" }
+    );
+  } catch {
+    return;
+  }
+  switching.value = true;
+  try {
+    const res = await switchContractWriteTarget(target.id);
+    if (res.code !== 200) {
+      actionError.value = res.msg || "切换写入合约失败";
+      ElMessage.error(actionError.value);
+      return;
+    }
+    ElMessage.success("写入合约已切换");
+    await Promise.all([loadContracts(), load()]);
+  } catch (error) {
+    actionError.value = describeAdminApiError(error, "写入合约切换");
+    ElMessage.error(actionError.value);
+  } finally {
+    switching.value = false;
+  }
+}
+
+async function confirmRollbackV1() {
+  actionError.value = "";
+  try {
+    await ElMessageBox.confirm(
+      "确认一键回滚当前写入合约到 V1？回滚后新存证写回 V1，已写入 V2 的证据仍去 V2 验真且严格规则不放松。",
+      "确认回滚到 V1",
+      { type: "warning", confirmButtonText: "确认回滚", cancelButtonText: "取消" }
+    );
+  } catch {
+    return;
+  }
+  switching.value = true;
+  try {
+    const res = await rollbackContractWriteToV1();
+    if (res.code !== 200) {
+      actionError.value = res.msg || "回滚到 V1 失败";
+      ElMessage.error(actionError.value);
+      return;
+    }
+    ElMessage.success("已回滚当前写入合约到 V1");
+    await Promise.all([loadContracts(), load()]);
+  } catch (error) {
+    actionError.value = describeAdminApiError(error, "回滚到 V1");
+    ElMessage.error(actionError.value);
+  } finally {
+    switching.value = false;
+  }
+}
+
+async function confirmReanchor(row: EvidenceHealthItem) {
+  actionError.value = "";
+  const targetLabel = activeWriteVersionLabel.value || "当前写入合约";
+  try {
+    await ElMessageBox.confirm(
+      `确认将病历 #${row.recordId}（证据 #${row.evidenceId}，版本 ${row.versionNo}）重锚定到当前写入合约（${targetLabel}）？系统会先核验本地原始医生签名并写入回读目标合约，核验一致后更新当前锚定凭据并完整归档原锚定历史。`,
+      "确认重锚定到当前写入合约",
+      { type: "warning", confirmButtonText: "确认重锚定", cancelButtonText: "取消" }
+    );
+  } catch {
+    return;
+  }
+  reanchoringId.value = row.evidenceId;
+  try {
+    const res = await reanchorEvidence(row.evidenceId, "管理员体检页面逐条确认重锚定到当前写入合约");
+    if (res.code !== 200) {
+      const codes = res.reasonCodes && res.reasonCodes.length ? `（${res.reasonCodes.join(", ")}）` : "";
+      actionError.value = (res.msg || "重锚定失败") + codes;
+      ElMessage.error(actionError.value);
+      return;
+    }
+    ElMessage.success(res.msg || "重锚定成功");
+    await Promise.all([load(), loadContracts()]);
+  } catch (error) {
+    actionError.value = describeAdminApiError(error, "重锚定");
+    ElMessage.error(actionError.value);
+  } finally {
+    reanchoringId.value = null;
+  }
+}
+
+onMounted(() => {
+  load();
+  loadContracts();
+});
 </script>
 
 <style scoped>
 .block-gap {
   margin-bottom: 16px;
+}
+
+.contract-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.contract-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.contract-current {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.contract-address {
+  font-family: monospace;
+  color: var(--medical-text-secondary);
+}
+
+.contract-list {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.contract-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.contract-addr {
+  font-family: monospace;
+  color: var(--medical-text-secondary);
 }
 
 .summary-grid {

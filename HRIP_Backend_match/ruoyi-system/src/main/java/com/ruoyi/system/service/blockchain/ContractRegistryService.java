@@ -137,14 +137,59 @@ public class ContractRegistryService {
             out.put("msg", "合约台账记录不存在：" + contractId);
             return out;
         }
+        if (!notBlank(target.getContractAddress())) {
+            out.put("code", CODE_BAD_REQUEST);
+            out.put("msg", "目标合约未配置有效合约地址：" + contractId);
+            return out;
+        }
         int groupId = target.getGroupId() == null ? defaultGroupId() : target.getGroupId();
+        return promoteActiveWrite(target, groupId, "CONTRACT_SWITCH_ACTIVE_WRITE");
+    }
+
+    /**
+     * #130 一键回滚到 V1：与切换同一事务语义（先降级同群组其余 ACTIVE_WRITE，再提升 V1），
+     * 已写入 V2 的历史证据仍按各自锚定地址去 V2 验真，规则不放松。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public JSONObject rollbackToV1() {
+        JSONObject denied = requireAdmin("contract:registry:rollback-v1");
+        if (denied != null) {
+            return denied;
+        }
+        int groupId = defaultGroupId();
+        List<MedicalContractRegistry> all = registryMapper.selectAll(groupId);
+        MedicalContractRegistry v1 = null;
+        if (all != null) {
+            for (MedicalContractRegistry c : all) {
+                if (c != null && "V1".equalsIgnoreCase(c.getContractVersion() == null ? "" : c.getContractVersion().trim())
+                        && notBlank(c.getContractAddress())) {
+                    v1 = c;
+                    break;
+                }
+            }
+        }
+        JSONObject out = new JSONObject();
+        if (v1 == null) {
+            out.put("code", CODE_BAD_REQUEST);
+            out.put("msg", "当前群组未找到可用的 V1 合约台账记录，无法回滚");
+            return out;
+        }
+        int targetGroup = v1.getGroupId() == null ? groupId : v1.getGroupId();
+        JSONObject outOk = promoteActiveWrite(v1, targetGroup, "CONTRACT_ROLLBACK_V1");
+        outOk.put("contractVersion", "V1");
+        return outOk;
+    }
+
+    /** 事务内提升目标为同群组唯一 ACTIVE_WRITE 并记管理员审计。 */
+    private JSONObject promoteActiveWrite(MedicalContractRegistry target, int groupId, String auditAction) {
         registryMapper.demoteActiveWrite(groupId, target.getId());
         registryMapper.updateRole(target.getId(), MedicalContractRegistry.ROLE_ACTIVE_WRITE);
         if (auditService != null) {
             MedicalActor actor = actorResolver.current();
-            auditService.adminWrite(actor.getMedicalRole(), actor.getRealName(), "CONTRACT_SWITCH_ACTIVE_WRITE",
+            auditService.adminWrite(actor.getMedicalRole(), actor.getRealName(), auditAction,
                     "group:" + groupId + ",contract:" + target.getId());
         }
+        JSONObject out = new JSONObject();
         out.put("code", CODE_OK);
         out.put("contractId", target.getId());
         out.put("groupId", groupId);

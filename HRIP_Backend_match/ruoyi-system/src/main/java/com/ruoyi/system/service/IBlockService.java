@@ -180,4 +180,13 @@ public interface IBlockService {
 
     /** #127 T09 管理员：对仅缺回执记录补登链上原始交易哈希与区块高度（绝不发新交易） */
     JSONObject backfillEvidenceOriginalReceipt(Long evidenceId, String reason);
+
+    /** #130 管理员：切换当前群组 ACTIVE_WRITE 写入合约 */
+    JSONObject switchContractWriteTarget(Long contractId);
+
+    /** #130 管理员：一键回滚写入合约到 V1 */
+    JSONObject rollbackContractWriteToV1();
+
+    /** #130 管理员：逐条确认重锚定 ANCHOR_INVALID 证据到当前写入合约并归档旧锚定历史 */
+    JSONObject reanchorEvidenceToCurrentWrite(Long evidenceId, String reason);
 }

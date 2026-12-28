@@ -790,6 +790,8 @@ export interface EvidenceHealthItem {
   chainReceipt?: boolean;
   txReceiptVerified?: boolean;
   pubKeyChainMatch?: boolean;
+  localFactsClean?: boolean;
+  reanchorable?: boolean;
 }
 
 export interface EvidenceHealthSummary {
@@ -843,6 +845,91 @@ export interface BackfillReceiptResult {
 export function backfillEvidenceReceipt(evidenceId: number, reason?: string) {
   return server.requestT<BackfillReceiptResult>({
     url: "/admin/evidenceHealth/backfillReceipt",
+    method: "post",
+    params: { evidenceId, reason: reason || undefined },
+  });
+}
+
+// ==================== #130：合约写入目标切换/回滚与 ANCHOR_INVALID 重锚定（仅管理员） ====================
+
+export interface ContractRegistryItem {
+  id: number;
+  contractName?: string;
+  contractVersion?: string;
+  contractAddress?: string;
+  groupId?: number;
+  role?: string;
+  remark?: string;
+}
+
+export interface ContractRegistryListResult {
+  code: number;
+  msg?: string;
+  contracts?: ContractRegistryItem[];
+}
+
+export interface ActiveWriteContractResult {
+  code: number;
+  msg?: string;
+  groupId?: number;
+  activeWrite?: ContractRegistryItem | null;
+}
+
+export interface ContractSwitchResult {
+  code: number;
+  msg?: string;
+  contractId?: number;
+  groupId?: number;
+  contractVersion?: string;
+}
+
+export interface ReanchorEvidenceResult {
+  code: number;
+  msg?: string;
+  evidenceId?: number;
+  reanchored?: boolean;
+  trusted?: boolean;
+  requireResign?: boolean;
+  category?: string;
+  reasonCodes?: string[];
+  anchorContractAddress?: string;
+  txHash?: string;
+  blockNumber?: string;
+}
+
+export function getContractRegistryList() {
+  return server.requestT<ContractRegistryListResult>({
+    url: "/contractRegistry/list",
+    method: "get",
+  });
+}
+
+export function getActiveWriteContract() {
+  return server.requestT<ActiveWriteContractResult>({
+    url: "/contractRegistry/activeWrite",
+    method: "get",
+  });
+}
+
+export function switchContractWriteTarget(contractId: number) {
+  return server.requestT<ContractSwitchResult>({
+    url: "/contractRegistry/switch",
+    method: "post",
+    params: { contractId },
+  });
+}
+
+export function rollbackContractWriteToV1() {
+  return server.requestT<ContractSwitchResult>({
+    url: "/contractRegistry/rollbackV1",
+    method: "post",
+  });
+}
+
+/** 管理员逐条确认后对 ANCHOR_INVALID 证据重锚定到当前写入合约并归档旧锚定凭据 */
+export function reanchorEvidence(evidenceId: number, reason?: string) {
+  return server.requestT<ReanchorEvidenceResult>({
+    url: "/admin/evidenceHealth/reanchor",
     method: "post",
     params: { evidenceId, reason: reason || undefined },
   });

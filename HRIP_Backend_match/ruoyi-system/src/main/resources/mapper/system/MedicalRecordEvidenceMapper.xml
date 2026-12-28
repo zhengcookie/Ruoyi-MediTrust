@@ -114,6 +114,32 @@
             and status = #{expectedStatus}
         </if>
     </update>
+    <!-- #130 重锚定：仅在管理员完成链上写入+回读核验后调用，乐观锁防并发覆盖，绝不动签署事实 -->
+    <update id="reanchorEvidence">
+        update medical_record_evidence
+        set tx_hash = #{txHash},
+            block_number = #{blockNumber},
+            contract_address = #{contractAddress},
+            anchor_contract_id = #{anchorContractId},
+            anchor_contract_address = #{anchorContractAddress},
+            group_id = #{groupId},
+            evidence_time = #{evidenceTime},
+            fail_reason = null,
+            chain_tx_status = null,
+            pending_tx_hash = null,
+            fail_code = null,
+            retryable = null,
+            next_retry_at = null,
+            updated_at = sysdate()
+        where id = #{id}
+          and status = 'EVIDENCED'
+          and version_no = #{expectedVersionNo}
+          and (
+            tx_hash = #{expectedTxHash}
+            or (tx_hash is null and #{expectedTxHash} is null)
+          )
+    </update>
+
     <!-- #126 对账任务：只取 PENDING；到期的优先，其次按 id 稳定排序，避免饿死 -->
     <select id="selectPendingForReconcile" resultMap="EvidenceResult">
         <include refid="selectVo"/>

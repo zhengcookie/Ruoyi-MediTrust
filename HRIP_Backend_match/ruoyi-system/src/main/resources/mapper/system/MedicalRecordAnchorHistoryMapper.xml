@@ -23,7 +23,7 @@
             tx_hash, block_number, anchor_status, operator_id, source, created_at
         ) values (
             #{recordId}, #{versionNo}, #{evidenceId}, #{anchorContractId}, #{contractAddress}, COALESCE(#{groupId}, 1),
-            #{txHash}, #{blockNumber}, COALESCE(#{anchorStatus}, 'ANCHORED'), #{operatorId}, #{source}, sysdate()
+            #{txHash}, #{blockNumber}, COALESCE(#{anchorStatus}, 'ANCHORED'), #{operatorId}, #{source}, COALESCE(#{createdAt}, sysdate())
         )
     </insert>
 
