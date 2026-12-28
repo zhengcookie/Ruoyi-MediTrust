@@ -2034,6 +2034,11 @@ public class BlockServiceImpl implements IBlockService {
     }
 
     @Override
+    public JSONObject verifyMedicalRecord(Long recordId, Integer versionNo) {
+        return evidenceService.verifyRecord(recordId, versionNo);
+    }
+
+    @Override
     public JSONObject listContractRegistry() {
         return contractRegistryService.listContractsForAdmin();
     }

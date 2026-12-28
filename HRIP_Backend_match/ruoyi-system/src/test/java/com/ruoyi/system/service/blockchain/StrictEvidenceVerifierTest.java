@@ -326,6 +326,26 @@ class StrictEvidenceVerifierTest {
                 List.of(verify.getParameterTypes()));
     }
 
+    @Test
+    @DisplayName("#118 US7：病历升到 v2 后 v1 历史版本快照独立验真仍可信，不被主表最新哈希误杀；快照篡改仍拒")
+    void historicalVersionTrustedIndependentlyOfCurrentRecordHash() {
+        // 模拟病历已升版到 v2：主表 contentHash 与快照都是 v2 内容，而待验的是 v1 version 快照
+        record.setVersionNo(2);
+        record.setCurrentMedicalHistory("高热五天，已复诊");
+        String v2Snapshot = MedicalRecordCanonicalizer.canonicalJson(
+                MedicalRecordHasher.canonicalFieldsForVersion(record, MedicalRecordVersion.CANONICAL_V1));
+        record.setContentHash(MedicalRecordHasher.hashSnapshot(v2Snapshot, MedicalRecordVersion.CANONICAL_V1));
+
+        JSONObject out = verify();
+        assertTrue(out.getBooleanValue("trusted"), "历史版本应基于自身快照独立验真: " + out.toJSONString());
+        assertEquals(Integer.valueOf(1), out.getInteger("versionNo"));
+        assertTrue(out.getBooleanValue("hashMatch"));
+
+        // 快照自身被篡改仍必须失败
+        version.setContentHash("0000000000000000000000000000000000000000000000000000000000000000");
+        assertFalse(verify().getBooleanValue("trusted"), "历史快照哈希被篡改必须判不可信");
+    }
+
     /** 可控链读数：只记录验真实际查询的群组、合约与交易，不替验真作任何结论。 */
     private static class StrictGateway implements BlockchainEvidenceGateway {
         private EvidenceOnChainReceipt evidenceOnChain;

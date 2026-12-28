@@ -832,7 +832,15 @@ public class FiscoBlockchainEvidenceGateway implements TrackedEvidenceGateway {
             return false;
         }
         String normalized = status.trim();
-        return "0x0".equalsIgnoreCase(normalized) || "0".equals(normalized);
+        try {
+            if (normalized.startsWith("0x") || normalized.startsWith("0X")) {
+                String hex = normalized.substring(2);
+                return !hex.isEmpty() && hex.matches("[0-9a-fA-F]+") && new java.math.BigInteger(hex, 16).signum() == 0;
+            }
+            return normalized.matches("[0-9]+") && new java.math.BigInteger(normalized).signum() == 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     private String nvl(String s) {

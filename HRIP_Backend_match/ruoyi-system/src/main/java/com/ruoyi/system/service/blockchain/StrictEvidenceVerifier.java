@@ -65,25 +65,30 @@ public class StrictEvidenceVerifier {
         }
         hashMatch = snapshotHash != null && versionHash != null && snapshotHash.equals(versionHash);
 
-        String liveHash = null;
-        try {
-            liveHash = MedicalRecordHasher.hash(record, canonicalVersion);
-        } catch (RuntimeException e) {
-            add(reasons, "RECORD_HASH_UNAVAILABLE");
-        }
-        if (versionHash != null && liveHash != null && !versionHash.equals(liveHash)) {
-            add(reasons, "RECORD_CONTENT_MISMATCH");
-            hashMatch = false;
-        } else if (versionHash != null && liveHash == null) {
-            hashMatch = false;
-        }
-        String recordHash = nonBlank(record.getContentHash());
-        if (recordHash == null) {
-            add(reasons, "RECORD_HASH_MISSING");
-            hashMatch = false;
-        } else if (versionHash != null && !recordHash.equals(versionHash)) {
-            add(reasons, "RECORD_HASH_MISMATCH");
-            hashMatch = false;
+        // #118 US7：仅当主表就是待验版本时才比对主表正文/哈希；病历升版后旧版本凭自身快照独立验真。
+        boolean currentRecordVersion = record.getVersionNo() == null || version.getVersionNo() == null
+                || record.getVersionNo().equals(version.getVersionNo());
+        if (currentRecordVersion) {
+            String liveHash = null;
+            try {
+                liveHash = MedicalRecordHasher.hash(record, canonicalVersion);
+            } catch (RuntimeException e) {
+                add(reasons, "RECORD_HASH_UNAVAILABLE");
+            }
+            if (versionHash != null && liveHash != null && !versionHash.equals(liveHash)) {
+                add(reasons, "RECORD_CONTENT_MISMATCH");
+                hashMatch = false;
+            } else if (versionHash != null && liveHash == null) {
+                hashMatch = false;
+            }
+            String recordHash = nonBlank(record.getContentHash());
+            if (recordHash == null) {
+                add(reasons, "RECORD_HASH_MISSING");
+                hashMatch = false;
+            } else if (versionHash != null && !recordHash.equals(versionHash)) {
+                add(reasons, "RECORD_HASH_MISMATCH");
+                hashMatch = false;
+            }
         }
         if (ev != null) {
             String evHash = nonBlank(ev.getContentHash());

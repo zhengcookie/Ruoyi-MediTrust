@@ -580,6 +580,70 @@ class Issue130ContractSwitchAndReanchorTest {
     }
 
     @Test
+    @DisplayName("#118 重锚定先终验后提交：StrictEvidenceVerifier 终验不通过时本地指针不动、不新增锚定历史且写失败审计")
+    void reanchorPreCommitStrictVerificationFailureKeepsOldPointer() throws Exception {
+        createSignedRecord(100L);
+        asDoctor();
+        assertEquals(200, evidenceService.evidenceRecord(100L).getIntValue("code"));
+        MedicalRecordEvidence ev = evidenceOf(100L);
+        String oldTx = ev.getTxHash();
+        ChainTransactionReceipt badOld = new ChainTransactionReceipt();
+        badOld.setTxHash(oldTx);
+        badOld.setTo(V1_ADDR);
+        badOld.setStatus("0x1");
+        badOld.setBlockNumber(ev.getBlockNumber());
+        gateway.putTxReceipt(oldTx, badOld);
+        asAdmin();
+        assertEquals(200, registryService.switchActiveWrite(2L).getIntValue("code"));
+        int historyBefore = historyRows.size();
+
+        StrictEvidenceVerifier failingVerifier = mock(StrictEvidenceVerifier.class);
+        JSONObject untrusted = new JSONObject();
+        untrusted.put("trusted", false);
+        untrusted.put("verificationStatus", "MISMATCH");
+        when(failingVerifier.verify(any(), any(), any(), anyInt())).thenReturn(untrusted);
+        EvidenceReanchorService svc = new EvidenceReanchorService(evidenceMapper, recordMapper, versionMapper, historyMapper,
+                registryService, healthService, actorResolver, auditService, gateway, failingVerifier);
+
+        JSONObject res = svc.reanchorToCurrentWrite(ev.getId(), "终验不通过回归测试");
+        assertNotEquals(200, res.getIntValue("code"), res.toJSONString());
+        assertEquals(oldTx, ev.getTxHash(), "终验不通过时本地 tx_hash 必须保持原锚定，绝不先提交再验");
+        assertEquals(V1_ADDR, ContractRegistryService.anchorAddressOf(ev));
+        assertEquals(historyBefore, historyRows.size(), "终验不通过不得写入新锚定历史");
+        assertTrue(gateway.storeAddresses.stream().anyMatch(V2_ADDR::equalsIgnoreCase), "链上 V2 交易已写入供排查");
+        verify(auditService, atLeastOnce()).recordWrite(eq("admin"), anyString(), eq(99L), eq("EVIDENCE_RE_ANCHOR"), eq(String.valueOf(ev.getId())), eq(false));
+    }
+
+    @Test
+    @DisplayName("#118 US7：显式指定历史版本号 verifyRecord(recordId, versionNo) 与体检在升版后仍验证 v1 原合约存证")
+    void explicitHistoricalVersionVerifyAndHealthStayTrusted() throws Exception {
+        createSignedRecord(100L);
+        asDoctor();
+        assertEquals(200, evidenceService.evidenceRecord(100L).getIntValue("code"));
+        MedicalRecordEvidence ev1 = evidenceOf(100L);
+        MedicalRecordVersion v1Version = versions.get(100L);
+
+        MedicalRecord v2 = new MedicalRecord();
+        org.springframework.beans.BeanUtils.copyProperties(records.get(100L), v2);
+        v2.setVersionNo(2);
+        v2.setCurrentMedicalHistory("高热");
+        String snap2 = MedicalRecordCanonicalizer.canonicalJson(MedicalRecordHasher.canonicalFieldsForVersion(v2, 1));
+        v2.setContentHash(MedicalRecordHasher.hashSnapshot(snap2, 1));
+        records.put(100L, v2);
+        when(versionMapper.selectByRecordAndVersion(100L, 1)).thenReturn(v1Version);
+
+        asDoctor();
+        JSONObject historical = evidenceService.verifyRecord(100L, 1);
+        assertEquals(200, historical.getIntValue("code"), historical.toJSONString());
+        assertEquals(Integer.valueOf(1), historical.getInteger("versionNo"));
+        assertTrue(historical.getBooleanValue("trusted"), historical.toJSONString());
+
+        asAdmin();
+        assertNotNull(healthItem(EvidenceHealthCheckService.CATEGORY_HEALTHY, ev1.getId()),
+                "病历升版后 v1 存证体检仍应 HEALTHY");
+    }
+
+    @Test
     @DisplayName("真实 MyBatis XML + H2：reanchorEvidence 绕过 updateEvidence 不可变守卫、不动签署字段且乐观锁拦截旧期望")
     void h2ReanchorSqlBypassesImmutableGuardAndOptimisticLocks() throws Exception {
         JdbcDataSource raw = new JdbcDataSource();

@@ -111,7 +111,8 @@ public class EvidenceReconciliationTask {
             return false;
         }
         Integer versionNo = row.getVersionNo() == null ? 1 : row.getVersionNo();
-        Integer group = row.getGroupId() == null ? 1 : row.getGroupId();
+        Integer resolvedGroup = evidenceService.resolveEvidenceGroupId(row.getGroupId());
+        Integer group = resolvedGroup != null ? resolvedGroup : (row.getGroupId() != null ? row.getGroupId() : 1);
         String key = perRowLockKey(group, recordId, versionNo, row.getContentHash());
         String holder = UUID.randomUUID().toString();
         long ttl = batchLockTtlMillis > 0L ? batchLockTtlMillis : 240_000L;
@@ -119,6 +120,11 @@ public class EvidenceReconciliationTask {
             return false;
         }
         try {
+            try {
+                evidenceWriteLock.renew(key, holder, ttl);
+            } catch (Exception ignored) {
+                // 续租失败不阻断本轮对账，由原有 TTL 兜底
+            }
             return evidenceService.reconcileEvidence(row);
         } finally {
             try {

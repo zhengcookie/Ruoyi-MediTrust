@@ -141,7 +141,6 @@ public class MedicalRecordEvidenceService {
     // 签署
     // ------------------------------------------------------------------
 
-    @Transactional(rollbackFor = Exception.class)
     public JSONObject signRecord(Long recordId) {
         JSONObject out = new JSONObject();
         MedicalActor actor = actorResolver.current();
@@ -179,111 +178,120 @@ public class MedicalRecordEvidenceService {
             return out;
         }
 
-        boolean writesStarted = false;
+        // #118：显式短事务提交后再写成功审计；任何中途失败由短事务自行回滚，失败审计在 REQUIRES_NEW 中独立提交，
+        // 不再依赖 @Transactional + setRollbackOnly（避免代理提交抛 UnexpectedRollbackException 且审计随主事务回滚）。
         try {
-            // #122：签署公钥快照必须固化到该版本的 version 行；版本行缺失时无法固化，任何写入前直接拒绝
-            MedicalRecordVersion version = versionMapper.selectByRecordAndVersion(recordId, versionNo);
-            if (version == null) {
-                auditSign(actor, resource, false);
-                out.put("code", CODE_BAD_REQUEST);
-                out.put("msg", "签署失败：版本快照缺失，无法固化签署公钥快照");
-                return out;
-            }
-            MedicalUserProfile doctorProfile = profileMapper.selectByInfoId(record.getDoctorId());
-            if (doctorProfile == null) {
-                auditSign(actor, resource, false);
-                out.put("code", CODE_BAD_REQUEST);
-                out.put("msg", "未找到医生档案");
-                return out;
-            }
-            String masterKey = signatureService.resolveMasterKey(signMasterKey);
-            ensureDoctorKey(doctorProfile, masterKey);
-
-            int canonicalVersion = resolveCanonicalVersionForSign(record, version);
-            if (canonicalVersion == MedicalRecordVersion.CANONICAL_V2) {
-                JSONObject diagnosisError = validateDiagnosesForFinalize(record);
-                if (diagnosisError != null) {
-                    // P7：诊断校验失败也必须留下 RECORD_WRITE 失败审计
-                    auditSign(actor, resource, false);
-                    return diagnosisError;
-                }
-            }
-            String hash = computeRecordHash(record, canonicalVersion);
-            // #123：签名与哈希必须绑定同一份不可变快照。先规范化当前病历字段并固化到版本行，
-            // 验真只从此快照重算；不再假定版本行里天然有一份与签名一致的 snapshot。
-            String snapshotJson = MedicalRecordCanonicalizer.canonicalJson(
-                    MedicalRecordHasher.canonicalFieldsForVersion(record, canonicalVersion));
-            // 从第一次写库起任何失败都必须回滚，包括快照已写但签名或公钥固化失败的路径。
-            writesStarted = true;
-            int frozenSnapshotRows = versionMapper.updateSnapshot(recordId, versionNo, snapshotJson);
-            if (frozenSnapshotRows != 1) {
-                throw new IllegalStateException("签署快照固化失败：版本快照不存在或未更新");
-            }
-            version.setSnapshot(snapshotJson);
-            String signature = signatureService.sign(hash, doctorProfile.getSignPrivKeyCipher(), masterKey);
-            // #122：签署时把当时的医生签名公钥固化进该版本，之后验签/存证只认这份快照，医生换钥也不影响旧版本。
-            String signerPubKey = doctorProfile.getSignPubKey();
-
-            // 快照列先落库并核对影响行数：没写进版本行的「快照」不算固化，后续状态/存证一律不写
-            int snapshotRows = versionMapper.updateSignerPubKey(recordId, versionNo, signerPubKey);
-            if (snapshotRows != 1) {
-                throw new IllegalStateException("签署公钥快照固化失败：版本快照不存在或未更新");
-            }
-            record.setContentHash(hash);
-            medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_SIGNED, versionNo, hash,
-                    String.valueOf(actor.getInfoId()));
-            versionMapper.updateContentHashAndSignature(recordId, versionNo, hash, signature);
-            version.setCanonicalVersion(canonicalVersion);
-            version.setContentHash(hash);
-            version.setDoctorSignature(signature);
-            version.setSignerPubKey(signerPubKey);
-            versionMapper.updateCanonicalVersion(recordId, versionNo, canonicalVersion);
-
-            MedicalRecordEvidence ev = existing != null ? existing : new MedicalRecordEvidence();
-            ev.setRecordId(recordId);
-            ev.setVersionNo(versionNo);
-            ev.setContentHash(hash);
-            ev.setDoctorSignature(signature);
-            ev.setSignerPubKey(signerPubKey);
-            ev.setStatus(MedicalRecordEvidence.STATUS_PENDING);
-            ev.setFailReason(null);
-            // 重新签署后旧回执（含 seed marker / 上一次失败留下的 tx）已不再属于当前签名，必须清空
-            ev.clearReceipt();
-            ev.setChainTxStatus(null);
-            ev.setPendingTxHash(null);
-            ev.setFirstSentAt(null);
-            ev.setNextRetryAt(null);
-            ev.setRetryCount(0);
-            ev.setRetryable(null);
-            ev.setFailCode(null);
-            ev.setAnchorContractId(null);
-            ev.setAnchorContractAddress(null);
-            ev.setOperatorId(actor.getInfoId());
-            persistEvidence(ev, existing == null);
-
-            auditSign(actor, resource, true);
-            out.put("code", CODE_OK);
-            out.put("msg", "病历已签署");
-            out.put("recordId", recordId);
-            out.put("versionNo", versionNo);
-            out.put("contentHash", hash);
-            out.put("signature", signature);
-            out.put("signerPubKey", signerPubKey);
-            out.put("status", MedicalRecord.STATUS_SIGNED);
-            return out;
-        } catch (Exception e) {
-            if (writesStarted) {
+            JSONObject signed = inShortTransaction(() -> {
                 try {
-                    TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
-                } catch (RuntimeException ignored) {
-                    // 无事务上下文（纯单测直调）：没有可回滚的事务
+                    return doSignRecordInTx(recordId, actor, record, resource, existing, versionNo, out);
+                } catch (RuntimeException re) {
+                    throw re;
+                } catch (Exception ex) {
+                    throw new IllegalStateException(ex.getMessage(), ex);
                 }
+            });
+            if (signed != null && Integer.valueOf(CODE_OK).equals(signed.get("code"))) {
+                auditSign(actor, resource, true);
             }
+            return signed != null ? signed : out;
+        } catch (Exception e) {
             auditSign(actor, resource, false);
             out.put("code", CODE_BAD_REQUEST);
             out.put("msg", "签署失败：" + safeMsg(e));
             return out;
         }
+    }
+
+    private JSONObject doSignRecordInTx(Long recordId, MedicalActor actor, MedicalRecord record, String resource,
+                                        MedicalRecordEvidence existing, Integer versionNo, JSONObject out) throws Exception {
+        // #122：签署公钥快照必须固化到该版本的 version 行；版本行缺失时无法固化，任何写入前直接拒绝
+        MedicalRecordVersion version = versionMapper.selectByRecordAndVersion(recordId, versionNo);
+        if (version == null) {
+            auditSign(actor, resource, false);
+            out.put("code", CODE_BAD_REQUEST);
+            out.put("msg", "签署失败：版本快照缺失，无法固化签署公钥快照");
+            return out;
+        }
+        MedicalUserProfile doctorProfile = profileMapper.selectByInfoId(record.getDoctorId());
+        if (doctorProfile == null) {
+            auditSign(actor, resource, false);
+            out.put("code", CODE_BAD_REQUEST);
+            out.put("msg", "未找到医生档案");
+            return out;
+        }
+        String masterKey = signatureService.resolveMasterKey(signMasterKey);
+        ensureDoctorKey(doctorProfile, masterKey);
+
+        int canonicalVersion = resolveCanonicalVersionForSign(record, version);
+        if (canonicalVersion == MedicalRecordVersion.CANONICAL_V2) {
+            JSONObject diagnosisError = validateDiagnosesForFinalize(record);
+            if (diagnosisError != null) {
+                // P7：诊断校验失败也必须留下 RECORD_WRITE 失败审计
+                auditSign(actor, resource, false);
+                return diagnosisError;
+            }
+        }
+        String hash = computeRecordHash(record, canonicalVersion);
+        // #123：签名与哈希必须绑定同一份不可变快照。先规范化当前病历字段并固化到版本行，
+        // 验真只从此快照重算；不再假定版本行里天然有一份与签名一致的 snapshot。
+        String snapshotJson = MedicalRecordCanonicalizer.canonicalJson(
+                MedicalRecordHasher.canonicalFieldsForVersion(record, canonicalVersion));
+        // 从第一次写库起任何失败都必须回滚，包括快照已写但签名或公钥固化失败的路径。
+        int frozenSnapshotRows = versionMapper.updateSnapshot(recordId, versionNo, snapshotJson);
+        if (frozenSnapshotRows != 1) {
+            throw new IllegalStateException("签署快照固化失败：版本快照不存在或未更新");
+        }
+        version.setSnapshot(snapshotJson);
+        String signature = signatureService.sign(hash, doctorProfile.getSignPrivKeyCipher(), masterKey);
+        // #122：签署时把当时的医生签名公钥固化进该版本，之后验签/存证只认这份快照，医生换钥也不影响旧版本。
+        String signerPubKey = doctorProfile.getSignPubKey();
+
+        // 快照列先落库并核对影响行数：没写进版本行的「快照」不算固化，后续状态/存证一律不写
+        int snapshotRows = versionMapper.updateSignerPubKey(recordId, versionNo, signerPubKey);
+        if (snapshotRows != 1) {
+            throw new IllegalStateException("签署公钥快照固化失败：版本快照不存在或未更新");
+        }
+        record.setContentHash(hash);
+        medicalRecordMapper.updateStatus(recordId, MedicalRecord.STATUS_SIGNED, versionNo, hash,
+                String.valueOf(actor.getInfoId()));
+        versionMapper.updateContentHashAndSignature(recordId, versionNo, hash, signature);
+        version.setCanonicalVersion(canonicalVersion);
+        version.setContentHash(hash);
+        version.setDoctorSignature(signature);
+        version.setSignerPubKey(signerPubKey);
+        versionMapper.updateCanonicalVersion(recordId, versionNo, canonicalVersion);
+
+        MedicalRecordEvidence ev = existing != null ? existing : new MedicalRecordEvidence();
+        ev.setRecordId(recordId);
+        ev.setVersionNo(versionNo);
+        ev.setContentHash(hash);
+        ev.setDoctorSignature(signature);
+        ev.setSignerPubKey(signerPubKey);
+        ev.setStatus(MedicalRecordEvidence.STATUS_PENDING);
+        ev.setFailReason(null);
+        // 重新签署后旧回执（含 seed marker / 上一次失败留下的 tx）已不再属于当前签名，必须清空
+        ev.clearReceipt();
+        ev.setChainTxStatus(null);
+        ev.setPendingTxHash(null);
+        ev.setFirstSentAt(null);
+        ev.setNextRetryAt(null);
+        ev.setRetryCount(0);
+        ev.setRetryable(null);
+        ev.setFailCode(null);
+        ev.setAnchorContractId(null);
+        ev.setAnchorContractAddress(null);
+        ev.setOperatorId(actor.getInfoId());
+        persistEvidence(ev, existing == null);
+
+        out.put("code", CODE_OK);
+        out.put("msg", "病历已签署");
+        out.put("recordId", recordId);
+        out.put("versionNo", versionNo);
+        out.put("contentHash", hash);
+        out.put("signature", signature);
+        out.put("signerPubKey", signerPubKey);
+        out.put("status", MedicalRecord.STATUS_SIGNED);
+        return out;
     }
 
     // ------------------------------------------------------------------
@@ -1035,7 +1043,18 @@ public class MedicalRecordEvidenceService {
 
     /** #125：SIGN 审计写入认证主体 sys_user_id（仅用于按本人匹配可见性，不回显）。 */
     private void auditSign(MedicalActor actor, String resource, boolean success) {
-        auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), actor.getSysUserId(), "SIGN", resource, success);
+        if (transactionManager == null) {
+            auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), actor.getSysUserId(), "SIGN", resource, success);
+            return;
+        }
+        try {
+            inShortTransaction(() -> {
+                auditService.recordWrite(actor.getMedicalRole(), actor.getRealName(), actor.getSysUserId(), "SIGN", resource, success);
+                return Boolean.TRUE;
+            });
+        } catch (Exception e) {
+            log.warn("签署审计独立事务落库失败: resource={} error={}", resource, e.getClass().getSimpleName());
+        }
     }
 
     /** 失败/冲突审计独立 REQUIRES_NEW：主业务回滚不抹掉「谁在何时存证失败」的证据。纯 mockito 未注入事务时直通。 */
@@ -1085,6 +1104,11 @@ public class MedicalRecordEvidenceService {
     private String lockKey(Integer groupId, Long recordId, Integer versionNo, String contentHash) {
         return "meditrust:evidence:lock:g" + (groupId == null ? defaultGroupId() : groupId)
                 + ":r" + recordId + ":v" + versionNo + ":h" + contentHash;
+    }
+
+    /** 供定时对账任务计算与存证互斥完全一致的行锁群组：groupId 为空时使用本服务 defaultGroupId。 */
+    public Integer resolveEvidenceGroupId(Integer groupId) {
+        return groupId == null ? defaultGroupId() : groupId;
     }
 
     private long lockTtlMillis() {
@@ -1193,7 +1217,7 @@ public class MedicalRecordEvidenceService {
         ChainTransactionReceipt receipt = null;
         if (txGuess != null) {
             try {
-                receipt = gateway.queryTransactionReceipt(txGuess);
+                receipt = gateway.queryTransactionReceipt(group, txGuess);
             } catch (Exception e) {
                 // 链节点不可用不是交易失败：保留 PENDING，等下一轮；不消耗重试次数。
                 log.warn("存证对账查询回执失败，保持 PENDING: recordId={} error={}", recordId, safeMsg(e));
@@ -1216,7 +1240,7 @@ public class MedicalRecordEvidenceService {
             }
             if (locatedTxHash != null && !locatedTxHash.equals(txGuess)) {
                 try {
-                    receipt = gateway.queryTransactionReceipt(locatedTxHash);
+                    receipt = gateway.queryTransactionReceipt(group, locatedTxHash);
                 } catch (Exception e) {
                     log.warn("存证对账按事件定位交易查回执失败，保持 PENDING: recordId={} error={}", recordId, safeMsg(e));
                     return false;
@@ -1287,16 +1311,15 @@ public class MedicalRecordEvidenceService {
             return false;
         }
         String to = receipt.getTo();
-        String targetAnchor = anchor;
-        if (!isEmpty(to)) {
-            if (!isEmpty(targetAnchor) && !targetAnchor.equalsIgnoreCase(to.trim())) {
-                log.warn("存证对账回执 to 与锚定合约不一致，保持 PENDING: recordId={} to={} anchor={}",
-                        ev.getRecordId(), to, targetAnchor);
-                return false;
-            }
-            if (isEmpty(targetAnchor)) {
-                targetAnchor = to.trim();
-            }
+        if (isEmpty(to)) {
+            log.warn("存证对账回执缺少 to 合约地址，保持 PENDING: recordId={}", ev.getRecordId());
+            return false;
+        }
+        String targetAnchor = !isEmpty(anchor) ? anchor : to.trim();
+        if (!isEmpty(anchor) && !anchor.trim().equalsIgnoreCase(to.trim())) {
+            log.warn("存证对账回执 to 与锚定合约不一致，保持 PENDING: recordId={} to={} anchor={}",
+                    ev.getRecordId(), to, anchor);
+            return false;
         }
         EvidenceOnChainReceipt readback;
         try {
@@ -1314,6 +1337,10 @@ public class MedicalRecordEvidenceService {
             return false;
         }
         String blockNumber = !isEmpty(receipt.getBlockNumber()) ? receipt.getBlockNumber().trim() : readback.getBlockNumber();
+        if (isEmpty(blockNumber)) {
+            log.warn("存证对账回执与回读均缺区块高度，保持 PENDING: recordId={}", ev.getRecordId());
+            return false;
+        }
         final String fTxHash = txHash;
         final String fAnchor = targetAnchor;
         Boolean confirmed = inShortTransaction(() ->
@@ -1449,7 +1476,7 @@ public class MedicalRecordEvidenceService {
             }
             if (storedReceipt != null && snapshot.getPendingTxHash() != null && !isEmpty(storedReceipt.getTxHash())
                     && !storedReceipt.getTxHash().trim().equalsIgnoreCase(snapshot.getPendingTxHash().trim())) {
-                throw new EvidenceWriteFailure("TX_HASH_MISMATCH", "重试广播回执的交易哈希与发送前记录不一致，等待对账确认", true);
+                throw new EvidenceWriteFailure("TX_HASH_MISMATCH", "重试广播回执的交易哈希与发送前记录不一致，结果分叉不自动重发", false);
             }
             requireSuccessfulReceipt(storedReceipt);
             String target = !isEmpty(storedReceipt.getContractAddress()) ? storedReceipt.getContractAddress().trim() : anchor;
@@ -1458,7 +1485,7 @@ public class MedicalRecordEvidenceService {
                     : gateway.queryEvidenceAt(group, target, recordId, versionNo, hash);
             if (readback == null || !MedicalRecordEvidence.STATUS_EVIDENCED.equals(readback.getStatus())
                     || !chainRecordMatchesLocal(readback, hash, signature, signerPubKey)) {
-                throw new EvidenceWriteFailure("CHAIN_STATE_CONFLICT", "重试写入后链上回读与本地快照不一致，结果未确认", true);
+                throw new EvidenceWriteFailure("CHAIN_STATE_CONFLICT", "重试写入后链上回读与本地快照不一致，冲突不自动重发", false);
             }
             if (isEmpty(target)) {
                 target = anchor;
@@ -1553,13 +1580,29 @@ public class MedicalRecordEvidenceService {
     }
 
     private static boolean isChainSuccessStatus(String status) {
-        return status != null && ("0x0".equalsIgnoreCase(status.trim()) || "0".equals(status.trim()));
+        if (status == null) return false;
+        String t = status.trim();
+        try {
+            if (t.startsWith("0x") || t.startsWith("0X")) {
+                String hex = t.substring(2);
+                return !hex.isEmpty() && hex.matches("[0-9a-fA-F]+") && new java.math.BigInteger(hex, 16).signum() == 0;
+            }
+            return t.matches("[0-9]+") && new java.math.BigInteger(t).signum() == 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     /** 对账写审计：系统主体独立记 RECORD_WRITE(EVIDENCE)，失败/成功都可按 record:{id} 溯源。 */
     private void auditReconcile(Long recordId, boolean success) {
         try {
-            auditService.recordWrite("SYSTEM", "存证对账", "EVIDENCE", "record:" + recordId, success);
+            Long doctorSysUserId = null;
+            if (medicalRecordMapper != null) {
+                MedicalRecord rec = medicalRecordMapper.selectMedicalRecordById(recordId);
+                doctorSysUserId = rec != null ? rec.getDoctorSysUserId() : null;
+            }
+            // 归属到病历责任医生的 sys_user_id，医生本人审计查询方可看到本次对账存证记录
+            auditService.recordWrite("SYSTEM", "存证对账", doctorSysUserId, "EVIDENCE", "record:" + recordId, success);
         } catch (Exception e) {
             log.warn("存证对账审计写入失败: recordId={} error={}", recordId, e.getClass().getSimpleName());
         }
@@ -1570,6 +1613,11 @@ public class MedicalRecordEvidenceService {
     // ------------------------------------------------------------------
 
     public JSONObject verifyRecord(Long recordId) {
+        return verifyRecord(recordId, null);
+    }
+
+    /** #118 US7：显式指定版本号独立验真；versionNo 为空或小于 1 时取当前版本。 */
+    public JSONObject verifyRecord(Long recordId, Integer requestedVersionNo) {
         JSONObject out = new JSONObject();
         MedicalActor actor = actorResolver.current();
         MedicalRecord record = medicalRecordMapper.selectMedicalRecordById(recordId);
@@ -1594,7 +1642,8 @@ public class MedicalRecordEvidenceService {
             return out;
         }
 
-        Integer versionNo = record.getVersionNo() == null ? 1 : record.getVersionNo();
+        Integer versionNo = (requestedVersionNo != null && requestedVersionNo > 0)
+                ? requestedVersionNo : (record.getVersionNo() == null ? 1 : record.getVersionNo());
         MedicalRecordEvidence ev = evidenceMapper.selectByRecordAndVersion(recordId, versionNo);
         MedicalRecordVersion version = versionMapper.selectByRecordAndVersion(recordId, versionNo);
         if (version == null) {

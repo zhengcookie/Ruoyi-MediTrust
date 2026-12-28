@@ -254,8 +254,9 @@ public class BlockController {
     @CrossOrigin
     @PreAuthorize("@ss.hasAnyRoles('doctor,patient,admin')")
     @GetMapping(path = "/verifyMedicalRecord", produces = MediaType.APPLICATION_JSON_VALUE)
-    public JSONObject verifyMedicalRecord(@RequestParam("recordId") Long recordId) {
-        return blockService.verifyMedicalRecord(recordId);
+    public JSONObject verifyMedicalRecord(@RequestParam("recordId") Long recordId,
+                                          @RequestParam(value = "versionNo", required = false) Integer versionNo) {
+        return blockService.verifyMedicalRecord(recordId, versionNo);
     }
 
     /** T02 管理员：合约台账列表（Service 内同样做管理员校验） */

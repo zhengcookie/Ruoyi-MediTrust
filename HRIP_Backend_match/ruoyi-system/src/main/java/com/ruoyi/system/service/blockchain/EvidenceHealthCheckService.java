@@ -87,7 +87,7 @@ public class EvidenceHealthCheckService {
         if (!filter.isEmpty() && !isKnownCategory(filter)) {
             JSONObject bad = new JSONObject();
             bad.put("code", CODE_BAD_REQUEST);
-            bad.put("msg", "未知体检分类：" + category + "，可选 HEALTHY / MISSING_RECEIPT_ONLY / ANCHOR_INVALID");
+            bad.put("msg", "未知体检分类：" + category + "，可选 HEALTHY / MISSING_RECEIPT_ONLY / ANCHOR_INVALID / CHAIN_UNAVAILABLE");
             return bad;
         }
 

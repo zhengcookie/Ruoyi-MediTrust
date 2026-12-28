@@ -761,17 +761,17 @@ export function getEvidenceSummary() {
 }
 
 // 验真：返回 hashMatch / signatureValid / chainReceipt 三项独立结论
-export function verifyMedicalRecord(recordId: number) {
+export function verifyMedicalRecord(recordId: number, versionNo?: number) {
   return server.requestT<MedicalVerifyResult>({
     url: "/verifyMedicalRecord",
     method: "get",
-    params: { recordId },
+    params: versionNo == null ? { recordId } : { recordId, versionNo },
   });
 }
 
 // ==================== #127 T09：历史已存证三摞体检与原交易补登（仅管理员） ====================
 
-export type EvidenceHealthCategory = "HEALTHY" | "MISSING_RECEIPT_ONLY" | "ANCHOR_INVALID";
+export type EvidenceHealthCategory = "HEALTHY" | "MISSING_RECEIPT_ONLY" | "ANCHOR_INVALID" | "CHAIN_UNAVAILABLE";
 
 export interface EvidenceHealthItem {
   evidenceId: number;

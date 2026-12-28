@@ -119,15 +119,34 @@ UPDATE medical_record_evidence
 SET group_id = @v1_group_id
 WHERE group_id IS NULL;
 
+-- 锚定合约地址优先回填该行自己的真实上链地址（排除本地演示种子），仅缺失时回退配置的 V1 地址
 UPDATE medical_record_evidence
-SET anchor_contract_address = IF(@v1_contract_address IS NOT NULL AND @v1_contract_address <> '', @v1_contract_address, NULL)
-WHERE (anchor_contract_address IS NULL OR anchor_contract_address = '')
-  AND (@v1_contract_address IS NOT NULL AND @v1_contract_address <> '');
+SET anchor_contract_address = CASE
+        WHEN contract_address IS NOT NULL AND contract_address <> '' AND contract_address <> 'demo-local-seed'
+            THEN contract_address
+        ELSE IF(@v1_contract_address IS NOT NULL AND @v1_contract_address <> '', @v1_contract_address, NULL)
+    END
+WHERE (anchor_contract_address IS NULL OR anchor_contract_address = '');
 
-UPDATE medical_record_evidence
-SET anchor_contract_id = @v1_id
-WHERE anchor_contract_id IS NULL AND @v1_id IS NOT NULL
-  AND (anchor_contract_address IS NULL OR @v1_contract_address IS NULL OR LOWER(anchor_contract_address) = LOWER(@v1_contract_address));
+-- 将非 V1 的历史锚定合约地址登记为 READ_ONLY（幂等），保证 anchor_contract_id 指向真实锚定合约而非一律指向 V1
+INSERT INTO medical_contract_registry (contract_name, contract_version, contract_address, group_id, role, remark)
+SELECT DISTINCT 'MedicalEvidence', 'V1-LEGACY', e.anchor_contract_address, COALESCE(e.group_id, @v1_group_id), 'READ_ONLY', '#118 migration registered historical anchor address'
+FROM medical_record_evidence e
+LEFT JOIN medical_contract_registry r
+  ON LOWER(r.contract_address) = LOWER(e.anchor_contract_address)
+ AND r.group_id = COALESCE(e.group_id, @v1_group_id)
+WHERE e.anchor_contract_address IS NOT NULL AND e.anchor_contract_address <> ''
+  AND (@v1_contract_address IS NULL OR LOWER(e.anchor_contract_address) <> LOWER(@v1_contract_address))
+  AND r.id IS NULL;
+
+UPDATE medical_record_evidence e
+SET anchor_contract_id = COALESCE(
+    (SELECT r.id FROM medical_contract_registry r
+     WHERE LOWER(r.contract_address) = LOWER(e.anchor_contract_address)
+       AND r.group_id = COALESCE(e.group_id, @v1_group_id)
+     ORDER BY r.id LIMIT 1),
+    @v1_id)
+WHERE anchor_contract_id IS NULL;
 
 -- 为已上链存量记录补初始锚定留痕（按 evidence_id + anchor_contract_id 去重，幂等）
 INSERT INTO medical_record_anchor_history

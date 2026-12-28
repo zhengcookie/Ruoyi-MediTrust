@@ -168,6 +168,7 @@ public interface IBlockService {
 
     /** 验真：返回 hash_match / signature_valid / chain_receipt 等 */
     JSONObject verifyMedicalRecord(Long recordId);
+    JSONObject verifyMedicalRecord(Long recordId, Integer versionNo);
 
     /** T02 管理员：合约台账列表 */
     JSONObject listContractRegistry();

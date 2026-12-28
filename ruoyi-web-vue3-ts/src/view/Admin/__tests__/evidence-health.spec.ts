@@ -144,6 +144,20 @@ describe("#127 T09 历史已存证三摞体检页面", () => {
     expect(api.backfillEvidenceReceipt).toHaveBeenCalledWith(42, expect.any(String));
   });
 
+  it("链暂不可达作为独立第四桶展示并支持页签切换查询", async () => {
+    const host = await mountView();
+    expect(host.textContent).toContain("链暂不可达");
+    const tab = Array.from(host.querySelectorAll(".el-tabs__item")).find((el) =>
+      el.textContent?.includes("链暂不可达")
+    ) as HTMLElement | undefined;
+    expect(tab).toBeTruthy();
+    tab!.click();
+    await settle();
+    expect(api.getEvidenceHealth).toHaveBeenCalledWith(
+      expect.objectContaining({ category: "CHAIN_UNAVAILABLE" })
+    );
+  });
+
   it("非 200 业务码时展示错误提示而不伪造成功", async () => {
     const host = await mountView();
     expect(host.textContent).toContain("TX_HASH_MISSING");

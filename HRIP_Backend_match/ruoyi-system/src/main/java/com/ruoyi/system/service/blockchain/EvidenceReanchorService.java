@@ -239,6 +239,31 @@ public class EvidenceReanchorService {
                     ? receipt.getEvidenceTime() : Long.valueOf(System.currentTimeMillis() / 1000L);
             final Long adminUserId = actor.getSysUserId();
 
+            // #118：先用新锚定凭据做严格终验，通过后才在本地事务中切换指针；绝不先提交再验。
+            MedicalRecordEvidence previewEv = new MedicalRecordEvidence();
+            org.springframework.beans.BeanUtils.copyProperties(ev, previewEv);
+            previewEv.setStatus(MedicalRecordEvidence.STATUS_EVIDENCED);
+            previewEv.setContentHash(ev.getContentHash());
+            previewEv.setDoctorSignature(localSig);
+            previewEv.setSignerPubKey(pubKey);
+            previewEv.setTxHash(newTxHash);
+            previewEv.setBlockNumber(newBlock);
+            previewEv.setContractAddress(targetAddress);
+            previewEv.setAnchorContractAddress(targetAddress);
+            previewEv.setAnchorContractId(target.getId());
+            previewEv.setGroupId(targetGroupId);
+            previewEv.setEvidenceTime(newEvidenceTime);
+            JSONObject preStrict = strictEvidenceVerifier.verify(record, version, previewEv, canonical);
+            if (preStrict == null || !Boolean.TRUE.equals(preStrict.getBooleanValue("trusted"))) {
+                JSONObject out = reject(actor, evidenceId, 502,
+                        "重锚定终验未通过，本地锚定指针未改动：" + (preStrict == null ? null : preStrict.getJSONArray("reasonCodes")),
+                        "POST_REANCHOR_VERIFY_FAILED");
+                if (preStrict != null) {
+                    out.put("verificationStatus", preStrict.getString("verificationStatus"));
+                }
+                return out;
+            }
+
             try {
                 inShortTransaction(() -> {
                     int updated = evidenceMapper.reanchorEvidence(ev.getId(), ev.getVersionNo(), oldTxHashSnapshot,

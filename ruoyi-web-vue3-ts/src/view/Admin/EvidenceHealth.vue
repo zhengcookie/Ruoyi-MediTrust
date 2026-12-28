@@ -71,6 +71,7 @@
         <el-tab-pane label="仅缺回执（可补登）" name="MISSING_RECEIPT_ONLY" />
         <el-tab-pane label="锚定异常（待重锚定）" name="ANCHOR_INVALID" />
         <el-tab-pane label="健康（原样保留）" name="HEALTHY" />
+        <el-tab-pane label="链暂不可达（待复查）" name="CHAIN_UNAVAILABLE" />
       </el-tabs>
 
       <el-table v-loading="loading" :data="rows" border class="medical-data">
@@ -160,10 +161,11 @@ const summaryCards: Array<{ key: EvidenceHealthCategory; label: string; desc: st
   { key: "MISSING_RECEIPT_ONLY", label: "仅缺回执", desc: "链上记录干净有效，仅本地 tx_hash 缺失或格式不合规" },
   { key: "ANCHOR_INVALID", label: "锚定异常", desc: "链上空签名抢占或哈希/签名/公钥不一致，不能自动补登" },
   { key: "HEALTHY", label: "健康记录", desc: "链上哈希/签名/公钥一致且回执核验通过，原样保留" },
+  { key: "CHAIN_UNAVAILABLE", label: "链暂不可达", desc: "体检时链节点暂不可达，暂不判定锚定损坏，待恢复后复查" },
 ];
 
 const activeTab = ref<EvidenceHealthCategory>("MISSING_RECEIPT_ONLY");
-const summary = ref<Partial<EvidenceHealthSummary>>({ HEALTHY: 0, MISSING_RECEIPT_ONLY: 0, ANCHOR_INVALID: 0 });
+const summary = ref<Partial<EvidenceHealthSummary>>({ HEALTHY: 0, MISSING_RECEIPT_ONLY: 0, ANCHOR_INVALID: 0, CHAIN_UNAVAILABLE: 0 });
 const rows = ref<EvidenceHealthItem[]>([]);
 const total = ref(0);
 const pageNum = ref(1);
@@ -209,6 +211,7 @@ function canReanchor(row: EvidenceHealthItem) {
 function tagType(category: EvidenceHealthCategory) {
   if (category === "HEALTHY") return "success";
   if (category === "MISSING_RECEIPT_ONLY") return "warning";
+  if (category === "CHAIN_UNAVAILABLE") return "info";
   return "danger";
 }
 
@@ -447,7 +450,7 @@ onMounted(() => {
 
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 16px;
 }

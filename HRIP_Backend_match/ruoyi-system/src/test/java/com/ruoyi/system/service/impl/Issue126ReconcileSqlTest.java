@@ -110,6 +110,9 @@ class Issue126ReconcileSqlTest {
         volatile boolean revertReceiptOnly;
         volatile boolean noEventFallbackTx;
         volatile String eventScannedTxHash;
+        volatile Integer lastReceiptGroup;
+        volatile boolean skipTrackingObserver;
+        volatile boolean corruptStoredOnWrite;
         private long seq;
         private String forcedTx;
 
@@ -126,6 +129,7 @@ class Issue126ReconcileSqlTest {
             r.setEvidenceTime(1_800_000_000L + seq); r.setStatus("EVIDENCED");
             r.setContentHash(cmd.getContentHash()); r.setDoctorSignature(cmd.getDoctorSignature()); r.setSignerPubKey(cmd.getSignerPubKey());
             stored.put(key(addr, cmd.getRecordId(), cmd.getVersionNo(), cmd.getContentHash()), r);
+            if (corruptStoredOnWrite) { r.setContentHash("tampered-on-chain-" + seq); }
             ChainTransactionReceipt cr = new ChainTransactionReceipt();
             cr.setTxHash(tx); cr.setTo(addr); cr.setBlockNumber(String.valueOf(seq));
             cr.setStatus(revertOnStore ? "0x1" : "0x0");
@@ -154,13 +158,17 @@ class Issue126ReconcileSqlTest {
             if (preSignUnavailable) throw new com.ruoyi.system.service.blockchain.PreBroadcastEvidenceException("pre-sign unavailable", new IllegalStateException("no blockLimit"));
             if (throwTimeoutBeforeAnything) throw new IllegalStateException("connect timed out");
             String predicted = "0x" + String.format("%064x", 0x126000L + seq + 1);
-            if (observer != null) observer.accept(predicted);
+            if (observer != null && !skipTrackingObserver) observer.accept(predicted);
             forcedTx = predicted;
             return doStore(g, addr, cmd);
         }
         @Override public ChainTransactionReceipt queryTransactionReceipt(String hash) {
             if (hash == null) return null;
             return receipts.get(hash);
+        }
+        @Override public ChainTransactionReceipt queryTransactionReceipt(Integer group, String hash) {
+            lastReceiptGroup = group;
+            return queryTransactionReceipt(hash);
         }
         @Override public EvidenceOnChainReceipt queryEvidence(Long r, Integer v, String h) { return queryEvidenceAt("0xfake-evidence", r, v, h); }
         @Override public EvidenceOnChainReceipt queryEvidenceAt(String addr, Long r, Integer v, String h) {
@@ -183,7 +191,9 @@ class Issue126ReconcileSqlTest {
     static class MemoryLock implements EvidenceWriteLock {
         final Map<String, String> holders = new ConcurrentHashMap<>();
         final AtomicInteger acquireAttempts = new AtomicInteger();
+        volatile String lastKey;
         @Override public boolean tryLock(String key, String holder, long ttl) {
+            lastKey = key;
             acquireAttempts.incrementAndGet();
             return holders.putIfAbsent(key, holder) == null;
         }
@@ -252,6 +262,13 @@ class Issue126ReconcileSqlTest {
                     Boolean.TRUE.equals(inv.getArgument(4)) ? "SUCCESS" : "FAILURE");
             return null;
         }).when(auditService).recordWrite(anyString(), anyString(), anyString(), anyString(), anyBoolean());
+
+        org.mockito.Mockito.doAnswer(inv -> {
+            jdbc.update("insert into medical_audit_log(action,actor,actor_sys_user_id,role,resource,operation,result,created_at) values ('RECORD_WRITE',?,?,?,?,?,?,CURRENT_TIMESTAMP)",
+                    inv.getArgument(1), inv.getArgument(2), inv.getArgument(0), inv.getArgument(4), inv.getArgument(3),
+                    Boolean.TRUE.equals(inv.getArgument(5)) ? "SUCCESS" : "FAILURE");
+            return null;
+        }).when(auditService).recordWrite(anyString(), anyString(), any(), anyString(), anyString(), anyBoolean());
 
         // sign a real canonical fixture so signature verification passes
         MedicalRecord record = new MedicalRecord();
@@ -612,6 +629,148 @@ class Issue126ReconcileSqlTest {
         assertNull(still.getTxHash());
         assertEquals(1, gateway.storeLog.size());
         assertEquals("SIGNED", recordStatus());
+    }
+
+    @Test
+    @DisplayName("#118 对账查回执必须带证据群组且支持 0x00 成功状态码")
+    void reconcileQueriesReceiptWithRowGroupAndAcceptsHexZero00() throws Exception {
+        pendingViaTrackedWrite();
+        setRow("group_id=2");
+        MedicalRecordEvidence p = row();
+        ChainTransactionReceipt r = receipt("0x00");
+        r.setTxHash(p.getPendingTxHash());
+        gateway.receipts.put(p.getPendingTxHash(), r);
+
+        assertEquals(1, task.runBatch(), "0x00 回执应确认为 EVIDENCED");
+        assertEquals(Integer.valueOf(2), gateway.lastReceiptGroup, "查回执必须使用证据所在群组而非默认/空群组");
+        assertEquals("EVIDENCED", row().getStatus());
+    }
+
+    @Test
+    @DisplayName("#118 对账成功回执缺少 to 合约地址时不得凭链上旧记录放宽确认")
+    void reconcileNeverConfirmsReceiptWithoutToAddress() throws Exception {
+        pendingViaTrackedWrite();
+        MedicalRecordEvidence p = row();
+        ChainTransactionReceipt r = receipt("0x0");
+        r.setTxHash(p.getPendingTxHash());
+        r.setTo(null);
+        gateway.receipts.put(p.getPendingTxHash(), r);
+
+        assertEquals(0, task.runBatch());
+        assertEquals("PENDING", row().getStatus(), "回执缺 to 不得确认 EVIDENCED");
+        assertNull(row().getTxHash());
+    }
+
+    @Test
+    @DisplayName("#118 对账发现链上数据冲突 CHAIN_STATE_CONFLICT 标永久失败且绝不自动重发")
+    void reconcileChainStateConflictIsPermanentAndNeverResends() throws Exception {
+        pendingViaTrackedWrite();
+        gateway.corruptStoredOnWrite = true;
+        gateway.stored.clear();
+        gateway.receipts.clear();
+        gateway.storeLog.clear();
+        setRow("status='PENDING', tx_hash=NULL, block_number=NULL, pending_tx_hash=NULL, first_sent_at=?, next_retry_at=?, retry_count=0",
+                new Timestamp(service.now - 120_000L), new Timestamp(service.now - 1_000L));
+        task.runBatch();
+        MedicalRecordEvidence after = row();
+        assertEquals(MedicalRecordEvidence.STATUS_FAILED, after.getStatus(), "链上冲突不得保持 PENDING 自动重试: " + after.getFailCode());
+        assertEquals("CHAIN_STATE_CONFLICT", after.getFailCode());
+        assertEquals(Boolean.FALSE, after.getRetryable());
+        assertEquals(1, gateway.storeLog.size(), "冲突后必须立即转人工，不得再次广播");
+        service.now += 3_600_000L;
+        task.runBatch();
+        assertEquals(1, gateway.storeLog.size(), "下一轮对账也不得自动重试已判冲突的行");
+    }
+
+    @Test
+    @DisplayName("#118 重发后交易哈希与预期不符 TX_HASH_MISMATCH 在对账阶段标永久失败而非继续自动重发")
+    void reconcileTxHashMismatchAfterResendIsNotRetriedAgain() throws Exception {
+        pendingViaTrackedWrite();
+        // 构造无 pending_tx_hash 且已过宽限期的 PENDING 行，走重发分支
+        gateway.receipts.clear(); gateway.stored.clear();
+        setRow("pending_tx_hash=?, tx_hash=NULL, first_sent_at=?, next_retry_at=?, retry_count=0, retryable=1", TX_PENDING,
+                new Timestamp(service.now - 120_000L), new Timestamp(service.now - 1_000L));
+        gateway.skipTrackingObserver = true;
+        gateway.hideReceipt = true;
+
+        assertEquals(1, task.runBatch());
+        MedicalRecordEvidence failed = row();
+        assertEquals("FAILED", failed.getStatus(), "对账重发分叉不得继续 PENDING 重试");
+        assertEquals("TX_HASH_MISMATCH", failed.getFailCode());
+        assertFalse(failed.getRetryable());
+        int storeCount = gateway.storeLog.size();
+        service.now += 3_600_000L;
+        task.runBatch();
+        assertEquals(storeCount, gateway.storeLog.size());
+    }
+
+    @Test
+    @DisplayName("#118 对账成功审计写入病历归属医生 doctor_sys_user_id，使其在本人审计可见")
+    void reconcileAuditCarriesDoctorSysUserIdForDoctorVisibility() throws Exception {
+        pendingViaTrackedWrite();
+        assertEquals(1, task.runBatch());
+        assertEquals("EVIDENCED", row().getStatus());
+        Integer cnt = jdbc.queryForObject(
+                "select count(*) from medical_audit_log where operation='EVIDENCE' and resource='record:126' and result='SUCCESS' and actor_sys_user_id=12",
+                Integer.class);
+        assertEquals(Integer.valueOf(1), cnt, "存证对账成功审计应归属病历医生 sys_user_id=12");
+    }
+
+    @Test
+    @DisplayName("#118 定时对账行锁键 group 缺省值与存证服务 defaultGroupId 一致")
+    void reconcileRowLockUsesDefaultGroupConsistentWithService() throws Exception {
+        inject("evidenceDefaultGroupId", 5);
+        setRow("group_id=NULL, pending_tx_hash=?, first_sent_at=?, next_retry_at=?",
+                TX_PENDING, new Timestamp(service.now), new Timestamp(service.now + 60_000L));
+        task.runBatch();
+        assertTrue(lock.lastKey != null && lock.lastKey.startsWith("meditrust:evidence:lock:g5:r126:"),
+                "行锁 group 应与存证服务 defaultGroupId=5 一致，实际=" + lock.lastKey);
+    }
+
+    @Test
+    @DisplayName("#118 SIGN 写库中途失败返回 400 而非 UnexpectedRollbackException，失败审计独立提交保留")
+    void signMidWriteFailureReturns400AndPersistsIndependentFailureAudit() throws Exception {
+        MedicalRecord r = new MedicalRecord();
+        r.setId(126L);
+        r.setDoctorSysUserId(12L);
+        r.setDoctorId(2L);
+        r.setPatientSysUserId(11L);
+        r.setVersionNo(1);
+        r.setStatus(MedicalRecord.STATUS_COMPLETED);
+        r.setPatientName("张三");
+        r.setCurrentMedicalHistory("咳嗽");
+        when(recordMapper.selectMedicalRecordById(126L)).thenReturn(r);
+
+        com.ruoyi.system.domain.MedicalActor actor = new com.ruoyi.system.domain.MedicalActor();
+        actor.setMedicalRole("doctor");
+        actor.setSysUserId(12L);
+        actor.setInfoId(2L);
+        actor.setRealName("王医生");
+        when(actorResolver.current()).thenReturn(actor);
+
+        com.ruoyi.system.domain.MedicalRecordVersion mv = new com.ruoyi.system.domain.MedicalRecordVersion();
+        mv.setRecordId(126L);
+        mv.setVersionNo(1);
+        mv.setCanonicalVersion(1);
+        when(versionMapper.selectByRecordAndVersion(126L, 1)).thenReturn(mv);
+
+        DoctorSignatureService.KeyMaterial km = signatures.generateKeyMaterial(MASTER_KEY);
+        com.ruoyi.system.domain.MedicalUserProfile prof = new com.ruoyi.system.domain.MedicalUserProfile();
+        prof.setSignPrivKeyCipher(km.getPrivateKeyCipher());
+        prof.setSignPubKey(km.getPublicKeyBase64());
+        when(profileMapper.selectByInfoId(any())).thenReturn(prof);
+        when(versionMapper.updateSnapshot(anyLong(), anyInt(), anyString())).thenReturn(1);
+        // 第二步入库写失败：模拟主事务内已发生写后失败，必须回滚且不冒泡 UnexpectedRollbackException
+        when(versionMapper.updateSignerPubKey(anyLong(), anyInt(), anyString())).thenReturn(0);
+
+        com.alibaba.fastjson2.JSONObject res = org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+                () -> service.signRecord(126L), "signRecord 失败不得抛出 UnexpectedRollbackException");
+        assertEquals(Integer.valueOf(400), res.getInteger("code"), "业务失败应返回 400: " + res.toJSONString());
+
+        Integer failAudit = jdbc.queryForObject(
+                "select count(*) from medical_audit_log where operation='SIGN' and result='FAILURE' and actor_sys_user_id=12",
+                Integer.class);
+        assertTrue(failAudit != null && failAudit >= 1, "业务回滚后 SIGN 失败审计必须独立保留");
     }
 
     /** 仅测试夹具：包装 DataSource，把连接 prepare 的 SQL 中的 MySQL sysdate() 字面量改写为 H2 支持的 NOW()。 */
