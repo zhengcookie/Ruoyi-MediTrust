@@ -52,7 +52,7 @@ docs/research/online-demo-hosting-options.md  免费隧道/托管调研与官方
    ```
 
    拿到的是表结构导出（`--no-data`），`CREATE TABLE` 语句本身不带库名，导入目标库即 `meditrust_online_demo`；`USE`/`-D` 等库选择参数以 `mysql.exe` 的 `--database=` 为准，不要依赖升级脚本里硬编码的 `USE meditrust;`。若用的是含 `USE meditrust;` 的完整备份文件，导入前先把该行删掉再导入在线库。表结构就绪后再用 `reset-online-demo.ps1` 灌入固定种子。Redis 本机 6379。
-3. **本地 env**：复制 `env/online-demo.env.example` 为 `deploy/online-demo/.env`（或任意本地路径，用 `-EnvFile` 指定），填 DB/JWT/新 `MEDITRUST_SIGN_MASTER_KEY`（64 hex）与 `MEDITRUST_RECORD_KEY`、合约地址、账户 pem 路径；`MEDITRUST_LOCAL_DEMO=true`、`MEDITRUST_EXPOSE_VERIFICATION_CODE=false`、`MEDITRUST_REGISTRATION_ENABLED=false`、`MEDITRUST_STARTUP_FAIL_FAST=true`。`SERVER_PORT=8085`。**不要提交**。
+3. **本地 env**：复制 `env/online-demo.env.example` 为 `deploy/online-demo/.env`（或任意本地路径，用 `-EnvFile` 指定），填 DB/JWT/新 `MEDITRUST_SIGN_MASTER_KEY`（64 hex）与 `MEDITRUST_RECORD_KEY`、合约地址（V1，保持为 `ACTIVE_WRITE` 路由）、**新热账户的 MEDITRUST 加密 PEM 路径**（`FISCO_ACCOUNT_FILE_PATH`）与**热账户口令**（`FISCO_ACCOUNT_PASSWORD`，只放本地 env/密钥库，不入 git；不再使用明文 console `*_key_*.pem`，也绝不把 owner 私钥写进运行时 env）；`MEDITRUST_LOCAL_DEMO=true`、`MEDITRUST_EXPOSE_VERIFICATION_CODE=false`、`MEDITRUST_REGISTRATION_ENABLED=false`、`MEDITRUST_STARTUP_FAIL_FAST=true`。`SERVER_PORT=8085`。**不要提交**。
 4. **构建**：
    - 后端：`cd HRIP_Backend_match && mvn -o -q -pl ruoyi-admin -am -DskipTests clean package` → `ruoyi-admin/target/ruoyi-admin.jar`。
    - 前端：`cd ruoyi-web-vue3-ts && npm run build:online-demo`（`vite build --mode online-demo`，读取 `.env.online-demo`：`VITE_ONLINE_DEMO=true`）。

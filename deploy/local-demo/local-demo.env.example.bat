@@ -57,5 +57,9 @@ rem Optional node/cert overrides; defaults match the one-click local single-node
 rem Credentials stay in the gitignored HRIP_Backend_match/secrets directory (or another env-pointed external path), never in src/main/resources.
 rem set FISCO_NODES=127.0.0.1:20200
 rem set FISCO_CERT_PATH=secrets/fisco/conf
-rem set FISCO_ACCOUNT_FILE_PATH=secrets/fisco/account/0Admin_key_0xb4f940e971b07ba2182176b6b068ad8aeb59aa42.pem
+rem Account: a MEDITRUST encrypted PEM for the new hot account (not a plaintext SDK PEM). There is
+rem no default account file/password; the preflight requires both FISCO_ACCOUNT_FILE_PATH and
+rem FISCO_ACCOUNT_PASSWORD (non-empty, not CHANGE_ME). See docs/v2-governance-runbook.md.
+rem set FISCO_ACCOUNT_FILE_PATH=/absolute/path/to/hot-account.pem
+rem set FISCO_ACCOUNT_PASSWORD=
 rem set FISCO_GROUP_ID=1

@@ -73,6 +73,17 @@ public class FiscoBlockchainEvidenceGateway implements TrackedEvidenceGateway {
     private String evidenceContractAddress;
 
     /**
+     * #129：热账户「带口令的加密 PEM」路径（HotAccountPem 格式；不是 SDK 的明文 PKCS#8 PEM）。
+     * 留空表示未配置热账户，SDK 会生成随机只读密钥，链上写入会被拒绝。
+     */
+    @Value("${fisco.account.accountFilePath:}")
+    private String hotAccountFilePath;
+
+    /** #129：热账户加密 PEM 的口令，仅来自环境变量 FISCO_ACCOUNT_PASSWORD；绝不写入日志。 */
+    @Value("${fisco.account.password:}")
+    private String hotAccountPassword;
+
+    /**
      * 找回原始交易时最多向回扫描的区块数（含链尖）。链可以无限增长，扫描必须有上界，
      * 否则一条链上无存证的记录或一笔很旧的存证会把一次请求变成全链扫描。
      */
@@ -139,6 +150,8 @@ public class FiscoBlockchainEvidenceGateway implements TrackedEvidenceGateway {
             if (created == null) {
                 throw new IllegalStateException("FISCO SDK 未返回群组 " + gid + " 的 Client");
             }
+            // #129：每个群组 Client 的 CryptoSuite 都注入同一把解密后的热账户密钥。
+            applyHotAccountKeyPair(created, gid);
             groupSdks.put(gid, createdSdk);
             groupClients.put(gid, created);
             return created;
@@ -195,6 +208,7 @@ public class FiscoBlockchainEvidenceGateway implements TrackedEvidenceGateway {
             if (createdKeyPair == null) {
                 throw new IllegalStateException("FISCO SDK 未返回群组 " + gid + " 的账户密钥");
             }
+            createdKeyPair = applyHotAccountKeyPair(created, createdKeyPair, gid);
             this.sdk = createdSdk;
             this.cryptoKeyPair = createdKeyPair;
             this.client = created;
@@ -202,6 +216,44 @@ public class FiscoBlockchainEvidenceGateway implements TrackedEvidenceGateway {
             stopSdk(createdSdk, e);
             throw e;
         }
+    }
+
+    /**
+     * #129：把配置的热账户「带口令的加密 PEM」解密并注入目标群组 Client 的 CryptoSuite。
+     *
+     * <p>为什么不在 ApplicationContext 里配 accountFilePath/password 交给 SDK：FISCO Java SDK 2.9.1 的
+     * PEMKeyStore 只认明文 PKCS#8 PEM、完全忽略 password；把明文私钥路径给 SDK 等于口令无效。
+     * 因此 SDK 层不配置任何账户，由网关拿到 Client 后自行用 {@link com.ruoyi.system.service.blockchain.HotAccountPem}
+     * 解密（PBKDF2-HMAC-SHA256 + AES-256-GCM）并把派生出的 CryptoKeyPair 设回 CryptoSuite。
+     *
+     * <p>未配置路径（为空）时保持 SDK 行为不变；配置了路径但口令为空时 fail-closed，绝不空口令加载私钥。
+     */
+    private CryptoKeyPair applyHotAccountKeyPair(Client targetClient, CryptoKeyPair sdkKeyPair, int gid) {
+        String path = hotAccountFilePath == null ? "" : hotAccountFilePath.trim();
+        if (path.isEmpty()) {
+            return sdkKeyPair;
+        }
+        if (hotAccountPassword == null || hotAccountPassword.isEmpty()) {
+            throw new IllegalStateException("热账户 PEM 已配置但口令为空：请通过环境变量 FISCO_ACCOUNT_PASSWORD 提供口令");
+        }
+        try {
+            CryptoKeyPair hotKeyPair = com.ruoyi.system.service.blockchain.HotAccountPem.loadKeyPair(
+                    java.nio.file.Paths.get(path), hotAccountPassword.toCharArray());
+            targetClient.getCryptoSuite().setCryptoKeyPair(hotKeyPair);
+            log.info("FISCO 网关已加载群组 {} 的受口令保护热账户: {}", gid, hotKeyPair.getAddress());
+            return hotKeyPair;
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("FISCO 热账户加载失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** 非默认群组：仅当配置了热账户 PEM 时注入解密后的密钥，否则保持 SDK 自身加载的账户。 */
+    private void applyHotAccountKeyPair(Client targetClient, int gid) {
+        String path = hotAccountFilePath == null ? "" : hotAccountFilePath.trim();
+        if (path.isEmpty()) {
+            return;
+        }
+        applyHotAccountKeyPair(targetClient, targetClient.getCryptoSuite().getCryptoKeyPair(), gid);
     }
 
     /** 保留原始建连异常；清理失败的异常附在其 suppressed 中，避免掩盖根因。 */

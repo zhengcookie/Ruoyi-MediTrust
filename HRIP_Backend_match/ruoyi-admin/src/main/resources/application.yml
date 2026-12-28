@@ -196,14 +196,19 @@ meditrust:
 
 fisco:
   # 默认本机单节点与群组 1；FISCO_GROUP_ID 必须是正整数。
-  # 证书/账号私钥外置在本地忽略目录 secrets/fisco（相对后端目录），不进 jar；
-  # 可用 FISCO_CERT_PATH / FISCO_ACCOUNT_FILE_PATH 指向其他外部路径。
+  # 证书目录与热账户 PEM 都在外置目录（例如 secrets/fisco/{conf,account}，已被 .gitignore 忽略），
+  # 绝不打包进 jar 的 classpath 资源；用 FISCO_CERT_PATH / FISCO_ACCOUNT_FILE_PATH 指向外部路径。
+  # #129 起不再提供任何默认私钥文件名（历史泄露的 0Admin_key_0xb4f9...pem 已删除）。
   nodeList: "${FISCO_NODES:127.0.0.1:20200}"
   groupId: ${FISCO_GROUP_ID:1}
   certPath: "${FISCO_CERT_PATH:secrets/fisco/conf}"
 
   contractAddress:
     # issue #87：旧 MedicalPlatform 已退场；不再配置 asset 地址，仅保留 evidence。
+    # V2 切换后由合约登记表 ACTIVE_WRITE 决定写入目标（见 ContractRegistryService）。
     evidence: "${FISCO_EVIDENCE_ADDRESS:}"
   account:
-    accountFilePath: "${FISCO_ACCOUNT_FILE_PATH:secrets/fisco/account/0Admin_key_0xb4f940e971b07ba2182176b6b068ad8aeb59aa42.pem}"
+    # 热账户「带口令的加密 PEM」（HotAccountPem 格式，不是 SDK 明文 PEM）路径；留空 = 只读可用。
+    accountFilePath: "${FISCO_ACCOUNT_FILE_PATH:}"
+    # 口令只从环境变量注入，不落仓库/配置文件；为空时后端拒绝加载热账户（绝不以空口令加载私钥）。
+    password: "${FISCO_ACCOUNT_PASSWORD:}"

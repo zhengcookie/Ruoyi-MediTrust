@@ -45,16 +45,34 @@ port_listening() {
     ss -ltnH "sport = :$1" 2>/dev/null | grep -q .
 }
 
-# 账号私钥：链是新建的，pem 由安装步骤导入；按目录里实际存在的 pem 动态解析，
-# 不写死地址（旧链的 0x 地址在新链上不存在）。
-ACCOUNT_DIR="${PREFIX}/app/account"
-ACCOUNT_PEM="$(find "${ACCOUNT_DIR}" -maxdepth 1 -name '*_key_*.pem' -type f 2>/dev/null | head -n 1 || true)"
+# 热账户（#129）：只认显式配置的 MEDITRUST 加密 PEM（包外文件），不再按目录自动挑选任何 *_key_*.pem，
+# 也绝不回退到 SDK 自生成的明文账号。口令只经环境变量 FISCO_ACCOUNT_PASSWORD 传给 Spring，
+# 不出现在命令行参数/日志里；owner 私钥不进入运行时环境。
+ACCOUNT_PEM="${FISCO_ACCOUNT_FILE_PATH:-${PREFIX}/app/account/hot-account.pem}"
+if [[ ! -f "${ACCOUNT_PEM}" ]]; then
+    echo "ERROR: 热账户加密 PEM 不存在：${ACCOUNT_PEM}" >&2
+    echo "       请用 v2-ops generate-hot-account 生成，并设置 FISCO_ACCOUNT_FILE_PATH（见 docs/v2-governance-runbook.md）。" >&2
+    exit 1
+fi
+if [[ -z "${FISCO_ACCOUNT_PASSWORD:-}" ]]; then
+    echo "ERROR: 缺少环境变量 FISCO_ACCOUNT_PASSWORD（热账户 PEM 口令）；拒绝以空口令启动。" >&2
+    exit 1
+fi
+if ! grep -q 'BEGIN MEDITRUST ENCRYPTED EC PRIVATE KEY' "${ACCOUNT_PEM}" 2>/dev/null; then
+    echo "ERROR: ${ACCOUNT_PEM} 不是 MEDITRUST 加密 PEM（拒绝明文 PKCS8/SDK 账号私钥）。" >&2
+    echo "       请用 v2-ops generate-hot-account 生成新的加密热账户文件。" >&2
+    exit 1
+fi
+# 运行时环境硬拒绝 owner 私钥（合约管理员）：它只属于离线运维机，从配置文件/密钥库误带进来时宁可不启动。
+if [[ -n "${FISCO_OWNER_PRIVATE_KEY:-}" ]]; then
+    echo "ERROR: 运行时环境包含 FISCO_OWNER_PRIVATE_KEY（owner 私钥）；后端只允许受限的加密热账户，请从 ${PREFIX}/config 与 data/secrets 的运行时 env 中移除 owner 私钥后再启动。" >&2
+    unset FISCO_OWNER_PRIVATE_KEY
+    exit 1
+fi
+echo "[backend] 使用加密热账户 PEM ${ACCOUNT_PEM}（口令来自环境变量，不打印）"
 
 EXTRA_ACCOUNT_ARGS=()
-if [[ -n "${ACCOUNT_PEM}" ]]; then
-    echo "[backend] 使用账号私钥 ${ACCOUNT_PEM}"
-    EXTRA_ACCOUNT_ARGS+=(--fisco.account.accountFilePath="${ACCOUNT_PEM}")
-fi
+EXTRA_ACCOUNT_ARGS+=(--fisco.account.accountFilePath="${ACCOUNT_PEM}")
 
 # 图形验证码走 java.awt；WSL/无 X11 环境必须显式 headless，
 # 否则会去初始化 sun.awt.X11FontManager 并报 NoClassDefFoundError。
@@ -74,7 +92,7 @@ start_java() {
         --spring.redis.host=127.0.0.1 --spring.redis.port="${REDIS_PORT}" \
         --fisco.nodeList="${FISCO_NODE_LIST:-127.0.0.1:${FISCO_RPC_PORT}}" \
         --fisco.groupId="${FISCO_GROUP_ID:-1}" \
-        --fisco.certPath="${PREFIX}/app/conf" \
+        --fisco.certPath="${FISCO_CERT_PATH:-${PREFIX}/app/conf}" \
         "${EXTRA_ACCOUNT_ARGS[@]}" \
         --ruoyi.profile="${UPLOAD_DIR}" \
         --logging.file.path="${LOG_DIR}" &

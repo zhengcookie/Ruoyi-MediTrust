@@ -253,14 +253,41 @@ if ($certMissing.Count -gt 0) {
     Write-Output ("[OK] FISCO SDK certificates: {0}" -f $certSetting)
 }
 
+# #129: the runtime account is the NEW hot account, stored as a MEDITRUST encrypted PEM outside the
+# packaged resources. There is no default account filename and no default/empty password. A plaintext
+# PKCS8/SDK PEM (or the old leaked 0Admin_key files) is rejected, and no old address is whitelisted.
 $accountSetting = Get-EnvValue 'FISCO_ACCOUNT_FILE_PATH'
-if (Test-Blank $accountSetting) { $accountSetting = 'secrets\fisco\account\0Admin_key_0xb4f940e971b07ba2182176b6b068ad8aeb59aa42.pem' }
-if (-not [System.IO.Path]::IsPathRooted($accountSetting)) { $accountSetting = Join-Path $backendDir $accountSetting }
-$accountFile = $accountSetting
-if (-not (Test-Path -LiteralPath $accountFile -PathType Leaf)) {
-    Add-Missing ("FISCO account key missing: {0} (set FISCO_ACCOUNT_FILE_PATH to an existing local PEM file outside the packaged resources)" -f $accountFile)
+if (Test-Blank $accountSetting) {
+    Add-Missing 'FISCO_ACCOUNT_FILE_PATH is not set: point it at the new hot account MEDITRUST encrypted PEM (docs/v2-governance-runbook.md); there is no default account key'
 } else {
-    Write-Output ("[OK] FISCO account key: {0}" -f $accountFile)
+    if ($accountSetting -like '*CHANGE_ME*') {
+        Add-Missing 'FISCO_ACCOUNT_FILE_PATH is still a CHANGE_ME placeholder'
+    }
+    if (-not [System.IO.Path]::IsPathRooted($accountSetting)) { $accountSetting = Join-Path $backendDir $accountSetting }
+    $accountFile = $accountSetting
+    if (-not (Test-Path -LiteralPath $accountFile -PathType Leaf)) {
+        Add-Missing ("FISCO hot account key missing: {0} (set FISCO_ACCOUNT_FILE_PATH to an existing local encrypted PEM outside the packaged resources)" -f $accountFile)
+    } else {
+        $armorLine = '-----BEGIN MEDITRUST ENCRYPTED EC PRIVATE KEY-----'
+        $isEncryptedHotPem = $false
+        try { $isEncryptedHotPem = [bool](Select-String -LiteralPath $accountFile -SimpleMatch -Pattern $armorLine -Quiet) } catch { $isEncryptedHotPem = $false }
+        if (-not $isEncryptedHotPem) {
+            Add-Missing ("FISCO hot account key is not a MEDITRUST encrypted PEM ({0}): plaintext SDK PKCS8 keys are rejected; generate a new hot account with v2-ops generate-hot-account" -f $accountFile)
+        } else {
+            Write-Output ("[OK] FISCO hot account encrypted PEM: {0}" -f $accountFile)
+        }
+    }
+}
+$accountPassword = Get-EnvValue 'FISCO_ACCOUNT_PASSWORD'
+if (Test-Blank $accountPassword) {
+    Add-Missing 'env FISCO_ACCOUNT_PASSWORD is empty: the hot account PEM password is required at runtime (there is no default or empty password)'
+} elseif ($accountPassword -like '*CHANGE_ME*') {
+    Add-Missing 'env FISCO_ACCOUNT_PASSWORD is still the CHANGE_ME placeholder'
+} else {
+    Write-Output '[OK] env FISCO_ACCOUNT_PASSWORD is present (value not printed)'
+}
+if ((Test-Path Env:FISCO_OWNER_PRIVATE_KEY) -and -not (Test-Blank (Get-EnvValue 'FISCO_OWNER_PRIVATE_KEY'))) {
+    Add-Missing 'FISCO_OWNER_PRIVATE_KEY is present in the runtime environment: the owner key is offline-ops-only and must be removed before starting the backend (only the encrypted hot account is allowed at runtime)'
 }
 
 $evidenceAddress = Get-EnvValue 'FISCO_EVIDENCE_ADDRESS'

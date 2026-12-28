@@ -28,10 +28,13 @@ ruoyi:
 fisco:
   nodeList: 127.0.0.1:20200
   groupId: 1
-  certPath: /opt/meditrust/app/conf
+  # #129：证书目录与热账户 PEM 都在包外（app/conf、app/account 或由环境变量指向的外部路径），
+  # 绝不进 jar。热账户必须是 MEDITRUST 加密 PEM，口令只从 FISCO_ACCOUNT_PASSWORD 读取；
+  # owner 私钥只属于离线运维机，不属于这个运行时配置。操作手册：docs/v2-governance-runbook.md
+  certPath: ${FISCO_CERT_PATH:/opt/meditrust/app/conf}
   account:
-    accountAddress: /opt/meditrust/app/account
-    accountFilePath: /opt/meditrust/app/account/0Admin_key_0xb4f940e971b07ba2182176b6b068ad8aeb59aa42.pem
+    accountFilePath: ${FISCO_ACCOUNT_FILE_PATH:/opt/meditrust/app/account/hot-account.pem}
+    password: ${FISCO_ACCOUNT_PASSWORD:}
   # 新链（2026-12-20 重建）上的合约地址。旧链地址 0x988fbd93… 已随 ~/fisco 丢失而失效。
   # 重新部署后必须同步更新这两行，并在 build/desktop/MediTrust/app/ 留一份，否则会被 install-package 覆盖。
   contractAddress:
