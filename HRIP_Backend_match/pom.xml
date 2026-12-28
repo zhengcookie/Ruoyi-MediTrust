@@ -29,7 +29,7 @@
              停在 2.14 会在运行时抛 NoSuchMethodError（编译和单测都发现不了）。 -->
         <commons.io.version>2.22.0</commons.io.version>
         <commons.collections.version>3.2.2</commons.collections.version>
-        <poi.version>5.4.0</poi.version>
+        <poi.version>6.0.1</poi.version>
         <velocity.version>2.5</velocity.version>
         <jwt.version>0.9.1</jwt.version>
         <!-- 测试栈版本：
