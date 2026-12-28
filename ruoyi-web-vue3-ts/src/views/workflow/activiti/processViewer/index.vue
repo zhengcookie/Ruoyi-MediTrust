@@ -251,7 +251,7 @@ const executeConditionExpression = (params: string, expression: string) => {
   const paramsObj = JSON.parse(params) as { [key: string]: string };
   let evalStr = expression;
   for (const [key, value] of Object.entries(paramsObj)) {
-    evalStr = evalStr.replaceAll(key, `'${value}'`);
+    evalStr = evalStr.replace(new RegExp(key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"), `'${value}'`);
   }
 
   return eval(evalStr.replace("${", "").replace("}", "")) as boolean;

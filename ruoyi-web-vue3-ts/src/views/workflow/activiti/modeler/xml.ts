@@ -9,7 +9,7 @@ export const activitiToCamundaXml = (xml: string, metaInfo?: XmlMetaInfo) => {
   //替换activiti标准
   xml = xml.replace("xmlns:activiti", "xmlns:camunda");
   xml = xml.replace("http://activiti.org/bpmn", "http://camunda.org/schema/1.0/bpmn");
-  xml = xml.replaceAll("activiti:", "camunda:");
+  xml = xml.replace(/activiti:/g, "camunda:");
   //显示版本信息
   if (metaInfo && metaInfo.version) {
     xml.replace("<bpmn2:process", `<bpmn2:process camunda:versionTag="${metaInfo.version}"`);
@@ -34,7 +34,7 @@ export const camundaToActivitiXml = (xml: string) => {
   //替换camunda标准
   xml = xml.replace("xmlns:camunda", "xmlns:activiti");
   xml = xml.replace("http://camunda.org/schema/1.0/bpmn", "http://activiti.org/bpmn");
-  xml = xml.replaceAll("camunda:", "activiti:");
+  xml = xml.replace(/camunda:/g, "activiti:");
   return xml;
 };
 
