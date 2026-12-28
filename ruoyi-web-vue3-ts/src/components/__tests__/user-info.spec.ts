@@ -56,9 +56,9 @@ describe("UserInfo account menu", () => {
     vi.stubGlobal(
       "ResizeObserver",
       class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
       }
     );
   });
@@ -115,7 +115,7 @@ describe("UserInfo account menu", () => {
     for (const key of sessionKeys) localStorage.setItem(key, `value-of-${key}`);
     localStorage.setItem("theme", "ocean");
     mocks.requestLogout.mockRejectedValue(new Error("token already expired"));
-    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { app, vm } = await mountUserInfo();
     try {
       await expect(vm.logout()).resolves.toBeUndefined();

@@ -59,7 +59,14 @@ describe("MediTrust shared workspace navigation", () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.removeAttribute("style");
-    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      }
+    );
     vi.clearAllMocks();
   });
   afterEach(() => {
@@ -93,7 +100,10 @@ describe("MediTrust shared workspace navigation", () => {
       await nextTick();
       const active = host.querySelector(".workspace-menu .is-active");
       expect(active?.textContent).toContain("挂号预约");
-      expect(host.querySelectorAll(".workspace-menu .el-menu-item")).toHaveLength(2);
+      const menuItems = host.querySelectorAll(".workspace-menu .el-menu-item");
+      expect(menuItems).toHaveLength(2);
+      expect(Array.from(menuItems).map((el) => el.getAttribute("aria-label"))).toEqual(["首页", "挂号预约"]);
+      expect(Array.from(menuItems).map((el) => el.getAttribute("title"))).toEqual(["首页", "挂号预约"]);
     } finally {
       app.unmount();
     }
@@ -140,7 +150,7 @@ describe("doctor overview", () => {
   it("shows availability and error states without charting failed responses", async () => {
     api.getUserStatistics.mockRejectedValueOnce(new Error("offline"));
     api.getBlockchainInfo.mockResolvedValueOnce(undefined);
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { app, host } = await mountComponent(DoctorOverview);
     try {
       expect(host.querySelectorAll('[role="alert"]')).toHaveLength(2);
