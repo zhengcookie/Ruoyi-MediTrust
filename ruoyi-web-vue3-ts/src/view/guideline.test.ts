@@ -3,10 +3,10 @@ import { createApp, nextTick, type App, type Component } from 'vue';
 import ElementPlus from 'element-plus';
 import GuidelineQuestion from './Doctor/GuidelineQuestion.vue';
 import GuidelineManagement from './Admin/GuidelineManagement.vue';
-import { askGuideline, disableGuideline, importGuideline, listGuidelines } from '@/api/guideline';
+import { askGuideline, askPresetGuideline, disableGuideline, importGuideline, listGuidelines } from '@/api/guideline';
 
 vi.mock('@/api/guideline', () => ({
-  askGuideline: vi.fn(), disableGuideline: vi.fn(), importGuideline: vi.fn(), listGuidelines: vi.fn(),
+  askGuideline: vi.fn(), askPresetGuideline: vi.fn(), disableGuideline: vi.fn(), importGuideline: vi.fn(), listGuidelines: vi.fn(),
 }));
 
 let app: App;
@@ -105,6 +105,75 @@ describe('guideline question', () => {
     await submitQuestion();
     expect(host.textContent).toContain('回答或引用缺失');
     expect(host.textContent).not.toContain('不应显示的回答');
+  });
+});
+
+describe('preset fictional guideline question', () => {
+  const citation = { documentId: 'preset-blue-starflower-v1', title: '虚构蓝星花', version: 'v1', fragmentId: 'paragraph-1', exactText: '蓝星花', quote: '蓝星花' };
+  const clickPreset = async () => {
+    const button = Array.from(host.querySelectorAll('button')).find(item => item.textContent?.includes('运行预置案例'))!;
+    expect(button).toBeTruthy();
+    button.click();
+    await settle();
+  };
+
+  it('runs the fixed preset case and displays answer with verified citation fields', async () => {
+    vi.mocked(askPresetGuideline).mockResolvedValue({ data: { status: 'SUCCESS', answer: '蓝星花是虚构花朵。', citations: [citation], demo: false } } as never);
+    mount(GuidelineQuestion);
+    await clickPreset();
+    expect(askPresetGuideline).toHaveBeenCalledWith('blue-starflower-basic');
+    expect(host.querySelector('.preset-panel')?.textContent).toContain('蓝星花是什么？');
+    expect(host.querySelector('.preset-result')?.textContent).toContain('蓝星花是虚构花朵。');
+    expect(host.querySelector('.preset-result')?.textContent).toContain('preset-blue-starflower-v1');
+    expect(host.querySelector('.preset-result')?.textContent).toContain('v1');
+    expect(host.querySelector('.preset-result')?.textContent).toContain('paragraph-1');
+  });
+
+  it.each([
+    ['OUTBOUND_DISABLED', '外发未开启'],
+    ['OVERLOADED', '并发已满'],
+    ['MODEL_UNAVAILABLE', '模型不可用'],
+    ['INVALID_CITATION', '引用校验未通过'],
+    ['NO_EVIDENCE', '预置证据已停用'],
+  ])('hides answer and citations for preset status %s', async (status, expectedText) => {
+    vi.mocked(askPresetGuideline).mockResolvedValue({
+      data: { status, answer: '绝不应显示的模型答案', citations: [citation], demo: false },
+    } as never);
+    mount(GuidelineQuestion);
+    await clickPreset();
+    const panel = host.querySelector('.preset-result');
+    expect(panel).toBeTruthy();
+    expect(panel!.textContent).toContain(expectedText);
+    expect(panel!.textContent).not.toContain('绝不应显示的模型答案');
+    expect(panel!.textContent).not.toContain('preset-blue-starflower-v1');
+  });
+
+  it('hides malformed preset success, prevents duplicate in-flight calls, and recovers after failure', async () => {
+    vi.mocked(askPresetGuideline).mockResolvedValueOnce({
+      data: { status: 'SUCCESS', answer: '残缺引用答案', citations: [{ ...citation, version: '' }], demo: false },
+    } as never);
+    mount(GuidelineQuestion);
+    await clickPreset();
+    expect(host.querySelector('.preset-result')?.textContent).toContain('回答或引用缺失');
+    expect(host.querySelector('.preset-result')?.textContent).not.toContain('残缺引用答案');
+
+    vi.mocked(askPresetGuideline).mockRejectedValueOnce(Object.assign(new Error('forbidden'), { status: 403 }));
+    const button = Array.from(host.querySelectorAll('button')).find(item => item.textContent?.includes('运行预置案例'))!;
+    button.click();
+    await settle();
+    expect(host.querySelector('.preset-result')?.textContent).toContain('预置查询失败');
+    expect(host.querySelector('.preset-result')?.textContent).not.toContain('蓝星花是虚构花朵');
+
+    let resolveSlow!: (value: never) => void;
+    vi.mocked(askPresetGuideline).mockReturnValueOnce(new Promise(r => { resolveSlow = r; }));
+    button.click();
+    await nextTick();
+    button.click();
+    await nextTick();
+    expect(askPresetGuideline).toHaveBeenCalledTimes(3);
+    resolveSlow({ data: { status: 'SUCCESS', answer: '恢复后的答案', citations: [citation], demo: false } } as never);
+    await settle();
+    expect(host.querySelector('.preset-result')?.textContent ?? '').toContain('恢复后的答案');
   });
 });
 

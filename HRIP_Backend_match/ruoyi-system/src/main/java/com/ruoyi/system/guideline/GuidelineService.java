@@ -7,13 +7,21 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import javax.annotation.PreDestroy;
 import org.springframework.stereotype.Service;
 
 /** Volatile, process-local guideline collection. It is not a clinical decision system. */
 @Service
 public class GuidelineService {
-    public enum Status { SUCCESS, NO_EVIDENCE, MODEL_UNAVAILABLE, INVALID_CITATION, OUTBOUND_DISABLED }
+    public enum Status { SUCCESS, NO_EVIDENCE, MODEL_UNAVAILABLE, INVALID_CITATION, OUTBOUND_DISABLED, OVERLOADED }
 
     public static class Document {
         public final String id, title, source, version, content;
@@ -58,26 +66,103 @@ public class GuidelineService {
     public interface Model { Answer generate(String question, List<Document> evidence); }
 
     private final Map<String, Document> documents = new LinkedHashMap<>();
+    private final Object presetEvidenceMonitor = new Object();
+    private final java.util.Set<String> disabledPresetEvidenceIds = new java.util.HashSet<>();
+    private final Map<String, Integer> presetEvidenceRevisions = new LinkedHashMap<>();
 
-    public synchronized Document add(String title, String source, String version, String content) {
+    public static final int DEFAULT_MAX_PRESET_CONCURRENCY = 4;
+    public static final int DEFAULT_MAX_PRESET_QUEUE = 8;
+    public static final long DEFAULT_PRESET_TOTAL_TIMEOUT_MS = 5000L;
+
+    private final int maxPresetConcurrency;
+    private final long totalPresetTimeoutMillis;
+    private final ThreadPoolExecutor presetExecutor;
+    private final AtomicInteger activePresetModelCalls = new AtomicInteger();
+
+    public GuidelineService() {
+        this(DEFAULT_MAX_PRESET_CONCURRENCY, DEFAULT_MAX_PRESET_QUEUE, DEFAULT_PRESET_TOTAL_TIMEOUT_MS);
+    }
+
+    /** Bounded concurrency + bounded queue + total timeout (covers queue wait and model execution). */
+    public GuidelineService(int maxPresetConcurrency, int maxPresetQueue, long totalPresetTimeoutMillis) {
+        if (maxPresetConcurrency < 1 || maxPresetConcurrency > 64 || maxPresetQueue < 0 || maxPresetQueue > 10000
+                || totalPresetTimeoutMillis < 50 || totalPresetTimeoutMillis > 120000) {
+            throw new IllegalArgumentException("invalid preset concurrency/queue/timeout limits");
+        }
+        this.maxPresetConcurrency = maxPresetConcurrency;
+        this.totalPresetTimeoutMillis = totalPresetTimeoutMillis;
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(maxPresetConcurrency, maxPresetConcurrency,
+                30L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(Math.max(1, maxPresetQueue)),
+                r -> { Thread t = new Thread(r, "guideline-preset-model"); t.setDaemon(true); return t; },
+                new ThreadPoolExecutor.AbortPolicy());
+        pool.allowCoreThreadTimeOut(true);
+        this.presetExecutor = pool;
+        for (GuidelinePresetCase preset : PresetCaseCatalog.list()) {
+            for (Document doc : preset.evidence) {
+                presetEvidenceRevisions.put(doc.id, 0);
+            }
+        }
+    }
+
+    public int maxPresetConcurrency() { return maxPresetConcurrency; }
+    public int maxPresetQueueSize() { return presetExecutor.getQueue().remainingCapacity() + presetExecutor.getQueue().size(); }
+    public long totalPresetTimeoutMillis() { return totalPresetTimeoutMillis; }
+    public int activePresetModelCalls() { return activePresetModelCalls.get(); }
+    public int queuedPresetModelCalls() { return presetExecutor.getQueue().size(); }
+
+    @PreDestroy
+    public void shutdownPresetExecutor() {
+        presetExecutor.shutdownNow();
+    }
+
+    public Document add(String title, String source, String version, String content) {
         require(title, "title"); require(source, "source"); require(version, "version"); require(content, "content");
-        if (documents.size() >= 100 || title.length() > 200 || source.length() > 200 || version.length() > 100 || content.length() > 100000)
-            throw new IllegalArgumentException("Guideline collection or field limit exceeded");
-        Document document = new Document(UUID.randomUUID().toString(), title.trim(), source.trim(), version.trim(), content.trim(), true);
-        documents.put(document.id, document);
-        return document;
+        synchronized (documents) {
+            if (documents.size() >= 100 || title.length() > 200 || source.length() > 200 || version.length() > 100 || content.length() > 100000)
+                throw new IllegalArgumentException("Guideline collection or field limit exceeded");
+            Document document = new Document(UUID.randomUUID().toString(), title.trim(), source.trim(), version.trim(), content.trim(), true);
+            documents.put(document.id, document);
+            return document;
+        }
     }
 
-    public synchronized boolean disable(String id) {
-        Document d = documents.get(id);
-        if (d == null) return false;
-        documents.put(id, new Document(d.id, d.title, d.source, d.version, d.content, false));
-        return true;
+    public boolean disable(String id) {
+        synchronized (documents) {
+            Document d = documents.get(id);
+            if (d == null) return false;
+            documents.put(id, new Document(d.id, d.title, d.source, d.version, d.content, false));
+            return true;
+        }
     }
 
-    public synchronized List<Document> list() { return new ArrayList<>(documents.values()); }
+    public List<Document> list() {
+        synchronized (documents) { return new ArrayList<>(documents.values()); }
+    }
 
-    public synchronized Answer ask(String question, boolean demo) {
+    /** Disables a preset evidence document at runtime without altering its immutable text snapshot. */
+    public boolean disablePresetEvidence(String documentId) {
+        if (documentId == null) return false;
+        synchronized (presetEvidenceMonitor) {
+            if (!presetEvidenceRevisions.containsKey(documentId)) return false;
+            disabledPresetEvidenceIds.add(documentId);
+            presetEvidenceRevisions.put(documentId, presetEvidenceRevisions.get(documentId) + 1);
+            return true;
+        }
+    }
+
+    public List<Document> listPresetEvidence() {
+        List<Document> out = new ArrayList<>();
+        synchronized (presetEvidenceMonitor) {
+            for (GuidelinePresetCase preset : PresetCaseCatalog.list()) {
+                for (Document doc : preset.evidence) {
+                    out.add(new Document(doc.id, doc.title, doc.source, doc.version, doc.content, !disabledPresetEvidenceIds.contains(doc.id)));
+                }
+            }
+        }
+        return out;
+    }
+
+    public Answer ask(String question, boolean demo) {
         return ask(question, demo ? (q, evidence) -> {
             Document d = evidence.get(0);
             Fragment fragment = d.fragments.get(0);
@@ -85,19 +170,22 @@ public class GuidelineService {
         } : null, demo);
     }
 
-    public synchronized Answer ask(String question, Model model, boolean demo) {
+    /** Takes evidence snapshot inside the lock, calls model outside the lock, re-verifies enabled/version before returning. */
+    public Answer ask(String question, Model model, boolean demo) {
         require(question, "question");
         if (question.length() > 500) throw new IllegalArgumentException("question limit exceeded");
         String query = searchTerm(question);
         if (query.isEmpty()) return result(Status.NO_EVIDENCE, demo);
         List<Document> evidence = new ArrayList<>();
-        for (Document d : documents.values()) {
-            if (!d.enabled) continue;
-            List<Fragment> matches = new ArrayList<>();
-            for (Fragment fragment : d.fragments) {
-                if (fragment.text.toLowerCase(Locale.ROOT).contains(query)) matches.add(fragment);
+        synchronized (documents) {
+            for (Document d : documents.values()) {
+                if (!d.enabled) continue;
+                List<Fragment> matches = new ArrayList<>();
+                for (Fragment fragment : d.fragments) {
+                    if (fragment.text.toLowerCase(Locale.ROOT).contains(query)) matches.add(fragment);
+                }
+                if (!matches.isEmpty()) evidence.add(new Document(d, matches));
             }
-            if (!matches.isEmpty()) evidence.add(new Document(d, matches));
         }
         if (evidence.isEmpty()) return result(Status.NO_EVIDENCE, demo);
         if (model == null) return result(Status.MODEL_UNAVAILABLE, demo);
@@ -105,52 +193,93 @@ public class GuidelineService {
         try { generated = model.generate(question, Collections.unmodifiableList(evidence)); }
         catch (RuntimeException ex) { return result(Status.MODEL_UNAVAILABLE, demo); }
         if (generated == null || generated.status != Status.SUCCESS || generated.answer == null || generated.answer.trim().isEmpty()
-                || generated.citations == null || generated.citations.isEmpty()) return result(Status.INVALID_CITATION, demo);
+                || generated.answer.length() > 8000 || generated.citations == null || generated.citations.isEmpty()
+                || generated.citations.size() > 20) return result(Status.INVALID_CITATION, demo);
         List<Citation> verified = new ArrayList<>();
-        for (Citation citation : generated.citations) {
-            Citation valid = null;
-            if (citation != null && citation.quote != null && citation.quote.toLowerCase(Locale.ROOT).contains(query)) {
-                for (Document d : evidence) {
-                    Document current = documents.get(d.id);
-                    if (current == null || !current.enabled || !d.id.equals(citation.documentId)
-                            || (citation.title != null && !d.title.equals(citation.title))
-                            || (citation.version != null && !d.version.equals(citation.version))) continue;
-                    for (Fragment fragment : d.fragments) {
-                        if ((citation.fragmentId == null || fragment.id.equals(citation.fragmentId)) && fragment.text.contains(citation.quote)) {
-                            valid = new Citation(d.id, d.title, d.version, fragment.id, citation.quote);
-                            break;
+        synchronized (documents) {
+            for (Citation citation : generated.citations) {
+                Citation valid = null;
+                if (citation != null && citation.quote != null && citation.quote.toLowerCase(Locale.ROOT).contains(query)) {
+                    for (Document d : evidence) {
+                        Document current = documents.get(d.id);
+                        if (current == null || !current.enabled || !d.id.equals(citation.documentId)
+                                || !current.version.equals(d.version) || !current.title.equals(d.title)
+                                || (citation.title != null && !d.title.equals(citation.title))
+                                || (citation.version != null && !d.version.equals(citation.version))) continue;
+                        for (Fragment fragment : d.fragments) {
+                            if ((citation.fragmentId == null || fragment.id.equals(citation.fragmentId)) && fragment.text.contains(citation.quote)) {
+                                valid = new Citation(d.id, d.title, d.version, fragment.id, citation.quote);
+                                break;
+                            }
                         }
                     }
                 }
+                if (valid == null) return result(Status.INVALID_CITATION, demo);
+                verified.add(valid);
             }
-            if (valid == null) return result(Status.INVALID_CITATION, demo);
-            verified.add(valid);
         }
         return new Answer(Status.SUCCESS, demo ? generated.answer : "仅验证原文字符串匹配，不证明医学充分性；不构成医疗建议。\n" + generated.answer, verified, demo);
     }
 
-    /** Runs a server-preset fictional case against its fixed snapshot; never reads or mutates the admin store. */
+    /** Preset snapshot under lock, model outside lock, enabled/version/revision recheck before returning SUCCESS. */
     public Answer askPreset(String caseId, PresetModelClient client) {
         GuidelinePresetCase preset = PresetCaseCatalog.find(caseId);
         if (preset == null) throw new IllegalArgumentException("unknown preset case");
+        Map<String, String> expectedVersions = new LinkedHashMap<>();
+        Map<String, Integer> expectedRevisions = new LinkedHashMap<>();
+        synchronized (presetEvidenceMonitor) {
+            for (Document doc : preset.evidence) {
+                if (disabledPresetEvidenceIds.contains(doc.id)) return result(Status.NO_EVIDENCE, false);
+                expectedVersions.put(doc.id, doc.version);
+                expectedRevisions.put(doc.id, presetEvidenceRevisions.get(doc.id));
+            }
+        }
         if (client == null) return result(Status.OUTBOUND_DISABLED, false);
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(totalPresetTimeoutMillis);
+        final Answer[] holder = new Answer[1];
+        Future<?> future;
+        try {
+            future = presetExecutor.submit(() -> {
+                activePresetModelCalls.incrementAndGet();
+                try { holder[0] = client.generate(preset); }
+                finally { activePresetModelCalls.decrementAndGet(); }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ex) {
+            return result(Status.OVERLOADED, false);
+        }
         Answer generated;
         try {
-            generated = client.generate(preset);
-        } catch (PresetOutboundDisabledException ex) {
-            return result(Status.OUTBOUND_DISABLED, false);
-        } catch (RuntimeException ex) {
+            long remainingNanos = deadline - System.nanoTime();
+            if (remainingNanos <= 0) throw new TimeoutException();
+            future.get(remainingNanos, TimeUnit.NANOSECONDS);
+            generated = holder[0];
+        } catch (TimeoutException ex) {
+            future.cancel(true);
+            presetExecutor.purge();
+            return result(Status.MODEL_UNAVAILABLE, false);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            future.cancel(true);
+            presetExecutor.purge();
+            return result(Status.MODEL_UNAVAILABLE, false);
+        } catch (ExecutionException ex) {
+            Throwable cause = ex.getCause();
+            if (cause instanceof PresetOutboundDisabledException) return result(Status.OUTBOUND_DISABLED, false);
             return result(Status.MODEL_UNAVAILABLE, false);
         }
         if (generated == null || generated.status != Status.SUCCESS) {
-            return result(generated != null && generated.status == Status.OUTBOUND_DISABLED ? Status.OUTBOUND_DISABLED : Status.MODEL_UNAVAILABLE, false);
+            Status mapped = generated != null && generated.status == Status.OUTBOUND_DISABLED ? Status.OUTBOUND_DISABLED : Status.MODEL_UNAVAILABLE;
+            return result(mapped, false);
         }
         if (generated.answer == null || generated.answer.trim().isEmpty() || generated.answer.length() > 8000
-                || generated.citations == null || generated.citations.isEmpty()) return result(Status.INVALID_CITATION, false);
+                || generated.citations == null || generated.citations.isEmpty() || generated.citations.size() > 20) return result(Status.INVALID_CITATION, false);
         List<Citation> verified = new ArrayList<>();
         for (Citation citation : generated.citations) {
             if (citation == null || citation.documentId == null || citation.fragmentId == null
-                    || citation.quote == null || citation.quote.isEmpty()) return result(Status.INVALID_CITATION, false);
+                    || citation.quote == null || citation.quote.trim().isEmpty()
+                    || citation.documentId.length() > 128 || citation.fragmentId.length() > 64 || citation.quote.length() > 4000) {
+                return result(Status.INVALID_CITATION, false);
+            }
             Citation match = null;
             for (Document doc : preset.evidence) {
                 if (!doc.id.equals(citation.documentId)) continue;
@@ -166,11 +295,20 @@ public class GuidelineService {
             if (match == null) return result(Status.INVALID_CITATION, false);
             verified.add(match);
         }
+        synchronized (presetEvidenceMonitor) {
+            for (Document doc : preset.evidence) {
+                if (disabledPresetEvidenceIds.contains(doc.id)
+                        || !doc.version.equals(expectedVersions.get(doc.id))
+                        || !expectedRevisions.get(doc.id).equals(presetEvidenceRevisions.get(doc.id))) {
+                    return result(Status.NO_EVIDENCE, false);
+                }
+            }
+        }
         return new Answer(Status.SUCCESS, "仅验证原文字符串匹配，不证明医学充分性；不构成医疗建议。\n" + generated.answer, verified, false);
     }
 
     private static Answer result(Status status, boolean demo) {
-        return new Answer(status, status == Status.NO_EVIDENCE ? "未找到匹配原文，无法回答。" : null, Collections.emptyList(), demo);
+        return new Answer(status, null, Collections.emptyList(), demo);
     }
     private static String searchTerm(String question) {
         String term = question.trim().toLowerCase(Locale.ROOT).replaceAll("[？?！!。\\s]+$", "");

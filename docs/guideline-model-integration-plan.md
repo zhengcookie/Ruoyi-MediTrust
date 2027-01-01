@@ -6,7 +6,7 @@
 
 ## A. 虚构案例和外发契约
 
-> 状态（2027-01-01，#147）：前置 PR #142 已于 2027-01-01 22:31（北京时间）合并入 `main`（merge commit `08aef45`），A 分支正是基于该合并提交（加预检提交 `f7860d2`）实施。A 的代码与离线/隔离测试、本地性能基线已完成，详见 [预置虚构案例真实外发与本地性能基线](guideline-preset-outbound-baseline.md)；**A 自身的 PR 审查与合并尚未完成**，按下方顺序规则，A 合入前不进入 B/C。下列 `[x]` 仅表示对应开发/验证项已在本地完成。
+> 状态（2027-01-01，#147 / PR #156）：A 已审查通过并合并入 `main`（merge commit `c631f80`）。详见 [预置虚构案例真实外发与本地性能基线](guideline-preset-outbound-baseline.md)。
 
 - [x] 定义服务端预置案例 ID、不可变问题和证据快照。调用方不能提供自由文本、URL、模型、请求头或额外上下文。（`caseId=blue-starflower-basic`，`POST /medical/guidelines/qa/preset` 严格仅收 `caseId`）
 - [x] 默认关闭外发。未知案例、无配置或校验失败时拒绝且不发网络请求。（`GUIDELINE_PRESET_OUTBOUND_ENABLED` 默认关闭返回 `OUTBOUND_DISABLED`；400 与拒绝路径实测 0 网络请求）
@@ -17,13 +17,15 @@
 
 ## B. 超时、并发和引用
 
-- [ ] 锁内获取证据快照，锁外请求模型；返回前复核文档启用状态与版本。禁止迟到响应在停用后生效。
-- [ ] 对连接、总等待和并发设置限制。验证超时后底层连接与容量最终释放；当前独立演示的线程池不能证明这一点。
-- [ ] 严格校验响应结构、大小和引用的文档、版本、片段及精确原文。校验失败时不返回生成答案。
-- [ ] 范围：指南服务、模型适配器、并发和引用测试。
-- [ ] 单元与集成验证：慢响应、并发耗尽后恢复、停用竞态、虚构引用和错误响应均有断言。
-- [ ] 实际流程验证：本地故障服务触发超时并恢复后，真实接口重新完成虚构案例。
-- [ ] 性能验证：测基线及同负载下的排队、延迟和资源上限；阈值由部署目标确定，未确定前不作为通过。
+> 状态（2027-01-01，#151）：B 分支 `feat/guideline-resilience-b`（基于 `main` `c631f80`）已完成本地代码实现与隔离/单元测试验证，同环境基线与改动后负载数据见 [B 阶段负载基线](guideline-resilience-b-baseline.md)；**B 的 PR 审查与合并尚未完成**，按顺序规则 B 验收合并前不进入 C。下列 `[x]` 仅表示对应开发/验证项已在本地完成。性能阈值未确定，不宣称「性能通过」。
+
+- [x] 锁内获取证据快照，锁外请求模型；返回前复核文档启用状态与版本。禁止迟到响应在停用后生效。（普通 `ask` 锁内取快照锁外调模型、锁内复核 `enabled`/version/title；预置 `askPreset` 复核 `enabled`/version/启用代次 revision）
+- [x] 对连接、总等待和并发设置限制。验证超时后底层连接与容量最终释放；当前独立演示的线程池不能证明这一点。（预置默认并发 4、队列 8 满即拒 `OVERLOADED`；总预算默认 5000ms 覆盖排队+执行，`future.cancel(true)` + 客户端按剩余预算收敛 `connect`/`read` 超时；裸 TCP EOF 与服务计数验证释放）
+- [x] 严格校验响应结构、大小和引用的文档、版本、片段及精确原文。校验失败时不返回生成答案。（非文本/超长/空白字段与错误版本片段原文一律拒绝，非 SUCCESS 响应 `answer=null, citations=[]`）
+- [x] 范围：指南服务、模型适配器、并发和引用测试。
+- [x] 单元与集成验证：慢响应、并发耗尽后恢复、停用竞态、虚构引用和错误响应均有断言。（`GuidelineEvidenceLifecycleTest`、`GuidelinePresetConcurrencyTest`、`FactoryPresetModelSocketTimeoutTest`、`GuidelineStrictValidationTest`、`GuidelinePresetResilienceMvcTest` 及前端 Vitest 状态覆盖）
+- [x] 实际流程验证：本地故障服务触发超时并恢复后，真实接口重新完成虚构案例。（隔离 MockMvc 打 3s 故障本机替身，超时恢复后 `POST /medical/guidelines/qa/preset` 重新返回 `SUCCESS` 与核验后的快照引用；不连接 DB/Redis/链）
+- [x] 性能验证：测基线及同负载下的排队、延迟和资源上限；阈值由部署目标确定，未确定前不作为通过。
 
 ## C. 隔离认证与受控试运行
 

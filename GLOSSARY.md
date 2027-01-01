@@ -56,7 +56,13 @@
 
 **预置虚构案例（preset fictional case）** — 服务端预置、调用方只能按 `caseId` 选定的纯虚构问答案例。问题文本与证据内容由服务端固定持有，调用方不得传入或覆盖问题、URL、模型、请求头、证据或上下文。_避免_：把预置案例当作真实医学规范或真实患者问答。
 
-**证据快照（preset evidence snapshot）** — 某个预置虚构案例在服务端绑定的不可变证据集合（固定 `documentId`、`fragmentId`、`title`、`version` 与片段原文）。与管理员可增停用的内存指南库隔离；模型返回的引用必须逐字落在该快照内才可通过核验，标题与版本一律由快照回填。
+**证据快照（preset evidence snapshot）** — 某个预置虚构案例在服务端绑定的不可变证据集合（固定 `documentId`、`fragmentId`、`title`、`version` 与片段原文）。与管理员可增停用的内存指南库隔离；模型返回的引用必须逐字落在该快照内才可通过核验，标题与版本一律由快照回填。证据文本本身不可变，但运行期启用状态可由服务端停用/恢复，问答只有在返回前复核 `enabled`、版本与启用代次均未变化时才生效。
+
+**预置总超时预算（preset total timeout budget）** — 单次预置模型问答（含在队列中等待的时间与模型 HTTP 连接/读取时间）允许消耗的总时间上限，由 `GuidelineService`（默认 5000ms）与客户端 `GUIDELINE_PRESET_TOTAL_TIMEOUT_MS` 共同约束。超时后取消任务并关闭底层连接，返回 `MODEL_UNAVAILABLE` 且 `answer` 为空，不返回迟到或截断的回答。_避免_：只设单次 `readTimeout` 而不设总预算，让滴漏响应或排队无限拖延。
+
+**预置并发与队列上限（bounded preset concurrency and queue）** — 服务端对同时进入模型调用的预置问答数（默认 4）及排队等待任务数（默认 8）设定的硬上限；超出「并发 + 队列」容量的请求不触达模型、立即以 `OVERLOADED` 拒绝，防止上游连接与线程无限堆积。_避免_：无界线程池或每次请求直接起新线程调用模型。
+
+**过载拒绝（`OVERLOADED`）** — 预置问答因并发与队列已达上限而拒绝执行的状态，返回 `answer` 为空、`citations` 为空数组，与模型本身故障（`MODEL_UNAVAILABLE`）区分。
 
 **预置外发开关（preset outbound switch）** — 服务端环境变量 `GUIDELINE_PRESET_OUTBOUND_ENABLED` 对预置案例模型外发的总开关，仅字面量 `true` 视为开启，缺省或任何其他值均为关闭。关闭或无有效服务端密钥时不发起任何网络连接，问答状态返回 `OUTBOUND_DISABLED`（`answer` 为空、`citations` 为空数组），不伪装成模型回答。
 

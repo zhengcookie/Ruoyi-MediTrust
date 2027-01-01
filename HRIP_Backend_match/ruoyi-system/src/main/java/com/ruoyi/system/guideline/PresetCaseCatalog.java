@@ -24,4 +24,9 @@ public final class PresetCaseCatalog {
     public static GuidelinePresetCase find(String caseId) {
         return caseId == null ? null : CASES.get(caseId);
     }
+
+    /** Used by GuidelineService to seed runtime enabled/version state for preset evidence. */
+    public static java.util.List<GuidelinePresetCase> list() {
+        return Collections.unmodifiableList(new java.util.ArrayList<>(CASES.values()));
+    }
 }

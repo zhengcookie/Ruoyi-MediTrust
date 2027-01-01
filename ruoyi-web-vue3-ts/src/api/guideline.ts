@@ -9,8 +9,16 @@ export interface GuidelineDocument {
   enabled: boolean;
 }
 
+export type GuidelineAnswerStatus =
+  | "SUCCESS"
+  | "NO_EVIDENCE"
+  | "MODEL_UNAVAILABLE"
+  | "INVALID_CITATION"
+  | "OUTBOUND_DISABLED"
+  | "OVERLOADED";
+
 export interface GuidelineAnswer {
-  status: "SUCCESS" | "NO_EVIDENCE" | "MODEL_UNAVAILABLE" | "INVALID_CITATION";
+  status: GuidelineAnswerStatus;
   answer: string | null;
   citations: { documentId: string; title: string; version: string; fragmentId: string; exactText: string; quote: string }[];
   demo: boolean;
@@ -30,4 +38,8 @@ export function disableGuideline(id: string) {
 
 export function askGuideline(question: string, demo: boolean) {
   return server.request<GuidelineAnswer>({ url: "/medical/guidelines/qa", method: "post", headers: { repeatSubmit: false }, data: { question, demo } });
+}
+
+export function askPresetGuideline(caseId: string) {
+  return server.request<GuidelineAnswer>({ url: "/medical/guidelines/qa/preset", method: "post", headers: { repeatSubmit: false }, data: { caseId } });
 }
