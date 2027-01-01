@@ -9,8 +9,8 @@
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.7.2</version><scope>test</scope></dependency>
   </dependencies>
   <build><plugins>
-    <plugin><groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>3.1.0</version><executions><execution><id>production-sources</id><phase>generate-test-sources</phase><goals><goal>add-test-source</goal></goals><configuration><sources><source>../ruoyi-admin/src/main/java</source><source>../ruoyi-system/src/main/java</source></sources></configuration></execution></executions></plugin>
-    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.1</version><configuration><testIncludes><testInclude>**/GuidelineController.java</testInclude><testInclude>**/GuidelineSecurity.java</testInclude><testInclude>**/GuidelineService.java</testInclude><testInclude>**/GuidelineMvcTest.java</testInclude></testIncludes></configuration></plugin>
+    <plugin><groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>3.1.0</version><executions><execution><id>production-sources</id><phase>generate-test-sources</phase><goals><goal>add-test-source</goal></goals><configuration><sources><source>../ruoyi-admin/src/main/java</source><source>../ruoyi-system/src/main/java</source><source>../ruoyi-framework/src/main/java</source></sources></configuration></execution></executions></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.1</version><configuration><testIncludes><testInclude>**/GuidelineController.java</testInclude><testInclude>**/guideline/*.java</testInclude><testInclude>**/GlobalExceptionHandler.java</testInclude><testInclude>**/com/ruoyi/test/*.java</testInclude></testIncludes></configuration></plugin>
     <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.2.5</version></plugin>
   </plugins></build>
 </project>

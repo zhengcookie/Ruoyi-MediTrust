@@ -22,12 +22,12 @@
 
 ## 当前实现和证据
 
-- [PR #142](https://github.com/zhengcookie/Ruoyi-MediTrust/pull/142) 处于开放状态，未合并。分支为 `feat/fictional-guideline-qa-prototype`；提交和 CI 状态以 PR 页面为准。
+- [PR #142](https://github.com/zhengcookie/Ruoyi-MediTrust/pull/142) **已于 2027-01-01 22:31:35（北京时间）合并入 `main`**（merge commit `08aef459379a3731ed9ca7cccbde53c6fa14e19a`）。原分支为 `feat/fictional-guideline-qa-prototype`。
 - 实现见 `HRIP_Backend_match/ruoyi-system/src/main/java/com/ruoyi/system/guideline/GuidelineService.java` 和 `GuidelineSecurity.java`。内存最多容纳 100 个文档，停用文档仍占额度。重启清空所有文档。多实例一致性没有保证。
 - 复现边界和离线测试见 `docs/fictional-guideline-prototype.md`，隔离浏览器说明见 `ruoyi-web-vue3-ts/e2e/GUIDELINE-ISOLATED.md`。独立 MockMvc 测试此前通过 1 项；前端指南页面和导航测试此前通过 18 项，类型检查通过。隔离浏览器覆盖导入、未配置模型、演示回答与引用、无依据、患者请求 403。测试不证明真实认证和网络隔离。
 - 2027-01-01 本地离线运行 `GuidelineServiceTest,GuidelineSecurityTest` 共 7 项通过；完整后端 reactor 构建未验证。
 - 新增独立的 `FactoryFictionalDemo`，默认关闭，不接入普通 API。离线脚本及安全运行方法见 `docs/fictional-guideline-prototype.md`。2027-01-01 使用内置虚构资料的单次真实服务请求返回 `SUCCESS`，退出码为 0；该次通过引用字符串校验，不证明临床有效性或服务稳定性。
-- 2027-01-01 19:19 曾出现前端门禁 lint 失败，后续提交 `e82b088`（`fix(frontend): replace empty test doubles`）修复。2027-01-01 22:14 经 `gh pr view 142` 复核：头提交 `e82b088` 为 `OPEN`、`MERGEABLE`，`后端单测` 与 `前端门禁` 均为 `SUCCESS`，仍未合并。后续合并决定与合并后的 A/B/C 顺序仍以维护者和最新 CI 为准。
+- 2027-01-01 19:19 曾出现前端门禁 lint 失败，后续提交 `e82b088`（`fix(frontend): replace empty test doubles`）修复。2027-01-01 22:14 经 `gh pr view 142` 复核：头提交 `e82b088` 为 `OPEN`、`MERGEABLE`，`后端单测` 与 `前端门禁` 均为 `SUCCESS`。2027-01-01 22:31:35 PR #142 由维护者合并入 `main`（merge commit `08aef45`），后续 A/B/C 顺序仍按 `docs/guideline-model-integration-plan.md` 逐项验收合并。
 - 未验证真实规范、临床有效性、真实模型稳定性或生产认证授权链。不要启动默认后端复现，它可能连接现有数据库或区块链。
 
 ## 后续会话交接提示

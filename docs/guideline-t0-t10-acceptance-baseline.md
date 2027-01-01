@@ -23,7 +23,7 @@
 ## 2. 核对原则与不可越界约束
 
 - 本票（#144）只交付“找回原始标准 + 逐项核对标准/状态/证据/未决项”，**不实施 T0～T10 或 A/B/C 的功能代码，也不因原始标准找回就宣称任何 T 阶段完整验收通过**。
-- **PR #142 合并是后续 A→B→C 的前置门**：截至核对时 PR #142 为 `OPEN`、`MERGEABLE`、未合并；CI 检查 `后端单测`、`前端门禁` 均为 `SUCCESS`。[`docs/guideline-model-integration-plan.md`](https://github.com/zhengcookie/Ruoyi-MediTrust/blob/e82b088a766f6ef048289b32ccff76003e7d404e/docs/guideline-model-integration-plan.md) 规定严格顺序 `PR #142 → A → B → C`（对应 #147 → #151 → #152）。
+- **PR #142 合并是后续 A→B→C 的前置门**：22:14 核对时 PR #142 为 `OPEN`、`MERGEABLE`、未合并（CI 检查 `后端单测`、`前端门禁` 均为 `SUCCESS`）；**后续 22:31:35 维护者已将 PR #142 合并入 `main`**（merge commit `08aef459379a3731ed9ca7cccbde53c6fa14e19a`）。[`docs/guideline-model-integration-plan.md`](https://github.com/zhengcookie/Ruoyi-MediTrust/blob/e82b088a766f6ef048289b32ccff76003e7d404e/docs/guideline-model-integration-plan.md) 规定严格顺序 `PR #142 → A → B → C`（对应 #147 → #151 → #152）。
 - **外发与隐私边界**：当前仅允许向外部模型发送服务端预置的虚构案例（现阶段仅独立 CLI `FactoryFictionalDemo` 的固定蓝星花文本）；禁止患者、真实个人、机密或调用方自由文本外发。真实规范在取得明确授权并记录来源、许可范围、版本前，不得导入、评测或作为对外演示素材。
 - **现有环境硬保护**：未经维护者另行明确授权，不连接、不初始化、不迁移、不重置、不修改现有 `meditrust` 数据库（含既有存证记录），不操作区块链节点、证书或密钥。原清单第五节表格中“项目库可只读连接”只是当时的现状描述，**不是当前可连接数据库的授权**。原清单写于 16:42 时的环境状态（42 张表、18 条存证、WSL 与 Windows 证书不一致）本次未去连接核实。
 - **身份与临床边界**：MockMvc/浏览器测试桥注入的 `LoginUser` 或请求头身份不等于生产认证授权链；引用字符串匹配、单次真实模型成功调用和软件测试通过均不证明医学正确性或临床有效性；医学有效性、医生侧验收标准及合适审核人尚未确定（#143 Testing Decisions）。
@@ -117,8 +117,8 @@
   - **普通问答 API 未接真实模型**：`GuidelineService.ask(question, demo)` 在 `demo=false` 时给 `ask(..., model=null)` 传 `null`（[`GuidelineService.java:81-85`](https://github.com/zhengcookie/Ruoyi-MediTrust/blob/e82b088a766f6ef048289b32ccff76003e7d404e/HRIP_Backend_match/ruoyi-system/src/main/java/com/ruoyi/system/guideline/GuidelineService.java#L81-L85)），[`GuidelineController.java:36`](https://github.com/zhengcookie/Ruoyi-MediTrust/blob/e82b088a766f6ef048289b32ccff76003e7d404e/HRIP_Backend_match/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/GuidelineController.java#L36) 调用的正是该方法，因此生产接口 `demo=false` 永远返回 `MODEL_UNAVAILABLE`；`FactoryFictionalDemo` 只是独立命令行演示。
   - 契约字段缺口：无“问答 ID”（T2 建议项）；`Status` 枚举（[`GuidelineService.java:16`](https://github.com/zhengcookie/Ruoyi-MediTrust/blob/e82b088a766f6ef048289b32ccff76003e7d404e/HRIP_Backend_match/ruoyi-system/src/main/java/com/ruoyi/system/guideline/GuidelineService.java#L16)）只有 `SUCCESS/NO_EVIDENCE/MODEL_UNAVAILABLE/INVALID_CITATION`，没有“资料冲突”状态。
   - 前端对“超时”和“未授权(403)”统一落入 catch 显示 `查询失败，请检查服务或权限后重试`（[`GuidelineQuestion.vue:65`](https://github.com/zhengcookie/Ruoyi-MediTrust/blob/e82b088a766f6ef048289b32ccff76003e7d404e/ruoyi-web-vue3-ts/src/view/Doctor/GuidelineQuestion.vue#L65)），未分别给出明确超时/未授权状态文案（请求层默认超时见 [`src/utils/request.ts`](https://github.com/zhengcookie/Ruoyi-MediTrust/blob/e82b088a766f6ef048289b32ccff76003e7d404e/ruoyi-web-vue3-ts/src/utils/request.ts) 的 30 秒设置）。
-  - `ask` 方法整体 `synchronized`（[`GuidelineService.java:88`](https://github.com/zhengcookie/Ruoyi-MediTrust/blob/e82b088a766f6ef048289b32ccff76003e7d404e/HRIP_Backend_match/ruoyi-system/src/main/java/com/ruoyi/system/guideline/GuidelineService.java#L88)）跨 `model.generate` 持锁（`:105`），慢模型会阻塞所有问答、导入和停用；`FactoryFictionalDemo` 线程池上限 4、取消不保证立即释放底层 HTTP 连接（[`docs/guideline-model-integration-plan.md`](https://github.com/zhengcookie/Ruoyi-MediTrust/blob/e82b088a766f6ef048289b32ccff76003e7d404e/docs/guideline-model-integration-plan.md) B 项已列出）。
-  - A/B/C（#147 → #151 → #152）尚未开始，且被 PR #142 未合并阻塞。
+  - 旧 `ask` 方法整体 `synchronized`（[`GuidelineService.java:88`](https://github.com/zhengcookie/Ruoyi-MediTrust/blob/e82b088a766f6ef048289b32ccff76003e7d404e/HRIP_Backend_match/ruoyi-system/src/main/java/com/ruoyi/system/guideline/GuidelineService.java#L88)）跨 `model.generate` 持锁（`:105`），慢模型会阻塞旧问答、导入和停用（预置专用 `askPreset` 不持有该锁，但旧 `/qa` 未改）；`FactoryFictionalDemo` 线程池上限 4、取消不保证立即释放底层 HTTP 连接（[`docs/guideline-model-integration-plan.md`](https://github.com/zhengcookie/Ruoyi-MediTrust/blob/e82b088a766f6ef048289b32ccff76003e7d404e/docs/guideline-model-integration-plan.md) B 项已列出）。
+  - **A（#147）代码与离线/隔离测试已在分支完成**（`POST /medical/guidelines/qa/preset` 固定案例 `blue-starflower-basic`、默认关闭外发 `OUTBOUND_DISABLED`、精确引用核验、本地性能基线），详见 [`guideline-preset-outbound-baseline.md`](guideline-preset-outbound-baseline.md)；前置 PR #142 已于 2027-01-01 22:31 合并入 `main`（`08aef45`），但 **A 自身的 PR 审查合并仍未完成**，且普通自由文本 `/qa` 仍未接模型、前端也未接 `/qa/preset`，B（#151）/C（#152）未开始，故 T2 仍为部分完成。
 
 ### T3｜文档导入、版本与切分（P0）——部分完成
 
@@ -280,7 +280,7 @@
   4. **T7 审计事件与日志字段设计**（#152）：定义仅含请求 ID、操作类型、状态类别、耗时、操作者角色等不含问题正文/证据/答案/密钥的审计事件 schema，以及角色快照撤权延迟的会话刷新策略说明。
   5. **T9/T10 范围与验收清单草案**（#149/#150）：仅在纸面梳理逐病历授权矩阵（主治/授权中/已撤销/已过期、管理员非授权不自动可读）、撤权后索引/缓存清理策略，以及链账本-合约-证书-历史存证归属核对清单；均不执行代码联调或链/库操作。
   6. **PR #142 审阅推进**：核对 PR #142 的代码与 CI（当前 `e82b088` 双检查通过、可合并），由维护者决定合并；合并后严格按 #147（A）→ #151（B）→ #152（C）顺序推进。
-- **当前禁止做**：未经另行授权连接/迁移/初始化/修改现有 `meditrust` 数据库，操作区块链或证书；把真实患者、个人、机密或未授权规范文本外发；在未合并 PR #142 前开始 A/B/C 代码分支抢跑合并；把测试替身、单次模型成功或引用字符串匹配写成“真实 RAG 已验收”或“医学有效”。
+- **当前禁止做**：未经另行授权连接/迁移/初始化/修改现有 `meditrust` 数据库，操作区块链或证书；把真实患者、个人、机密或未授权规范文本外发；跳过顺序门在上一阶段未验收合并前抢跑进入下一 B/C 阶段合并（注：前置 PR #142 已于 22:31 合并入 `main`）；把测试替身、单次模型成功或引用字符串匹配写成“真实 RAG 已验收”或“医学有效”。
 
 ---
 
