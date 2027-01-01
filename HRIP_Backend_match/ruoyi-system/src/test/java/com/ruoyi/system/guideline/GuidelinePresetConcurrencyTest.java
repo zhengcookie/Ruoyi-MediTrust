@@ -76,6 +76,29 @@ class GuidelinePresetConcurrencyTest {
         assertEquals(0, service.activePresetModelCalls());
     }
 
+    @Test void zeroQueueRejectsWhenAllModelWorkersAreBusy() throws Exception {
+        GuidelineService service = new GuidelineService(1, 0, 2000);
+        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        Future<GuidelineService.Answer> active = caller.submit(() -> service.askPreset(CASE_ID, preset -> {
+            entered.countDown();
+            try { release.await(1, TimeUnit.SECONDS); } catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
+            return okAnswer();
+        }));
+        assertTrue(entered.await(1, TimeUnit.SECONDS));
+        try {
+            assertEquals(0, service.maxPresetQueueSize());
+            assertEquals(GuidelineService.Status.OVERLOADED, service.askPreset(CASE_ID, p -> okAnswer()).status,
+                    "zero queue must reject instead of silently accepting one queued task");
+            assertEquals(0, service.queuedPresetModelCalls());
+        } finally {
+            release.countDown();
+        }
+        assertEquals(GuidelineService.Status.SUCCESS, active.get(1, TimeUnit.SECONDS).status);
+        caller.shutdownNow();
+    }
+
     @Test void totalTimeoutCoversQueueWaitAndReleasesWorkersForNextSuccess() throws Exception {
         GuidelineService service = new GuidelineService(1, 2, 250);
         PresetModelClient stalling = preset -> {

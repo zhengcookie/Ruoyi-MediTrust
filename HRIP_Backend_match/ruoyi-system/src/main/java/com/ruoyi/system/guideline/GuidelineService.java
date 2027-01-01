@@ -8,6 +8,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -91,8 +93,10 @@ public class GuidelineService {
         }
         this.maxPresetConcurrency = maxPresetConcurrency;
         this.totalPresetTimeoutMillis = totalPresetTimeoutMillis;
+        BlockingQueue<Runnable> queue = maxPresetQueue == 0
+                ? new SynchronousQueue<>() : new ArrayBlockingQueue<>(maxPresetQueue);
         ThreadPoolExecutor pool = new ThreadPoolExecutor(maxPresetConcurrency, maxPresetConcurrency,
-                30L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(Math.max(1, maxPresetQueue)),
+                30L, TimeUnit.SECONDS, queue,
                 r -> { Thread t = new Thread(r, "guideline-preset-model"); t.setDaemon(true); return t; },
                 new ThreadPoolExecutor.AbortPolicy());
         pool.allowCoreThreadTimeOut(true);

@@ -11,6 +11,11 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Narrow HTTP model client for server-owned preset fictional cases.
@@ -25,6 +30,13 @@ public final class FactoryPresetModelClient implements PresetModelClient {
     public static final long DEFAULT_TOTAL_TIMEOUT_MILLIS = 5000L;
     private static final String MODEL = "gpt-5.6-luna";
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ScheduledExecutorService DEADLINE_WATCHDOG = Executors.newSingleThreadScheduledExecutor(new ThreadFactory() {
+        @Override public Thread newThread(Runnable task) {
+            Thread thread = new Thread(task, "guideline-preset-http-deadline");
+            thread.setDaemon(true);
+            return thread;
+        }
+    });
 
     private final boolean outboundEnabled;
     private final String apiKey;
@@ -82,11 +94,14 @@ public final class FactoryPresetModelClient implements PresetModelClient {
             throw new PresetOutboundDisabledException("preset model server token is missing or invalid");
         }
         HttpURLConnection connection = null;
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(totalTimeoutMillis);
+        ScheduledFuture<?> deadlineDisconnect = null;
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(totalTimeoutMillis);
         try {
             byte[] request = buildRequestBody(presetCase);
             if (request.length > 8192) throw new IllegalStateException("preset request too large");
             connection = (HttpURLConnection) new URL(target).openConnection();
+            final HttpURLConnection timedConnection = connection;
+            deadlineDisconnect = DEADLINE_WATCHDOG.schedule(timedConnection::disconnect, totalTimeoutMillis, TimeUnit.MILLISECONDS);
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout((int) Math.max(1, Math.min(connectTimeoutMs, remainingMs(deadline))));
             connection.setReadTimeout((int) Math.max(1, Math.min(readTimeoutMs, remainingMs(deadline))));
@@ -124,6 +139,7 @@ public final class FactoryPresetModelClient implements PresetModelClient {
         } catch (Exception ex) {
             throw new IllegalStateException("preset model unavailable", ex);
         } finally {
+            if (deadlineDisconnect != null) deadlineDisconnect.cancel(false);
             if (connection != null) connection.disconnect();
         }
     }

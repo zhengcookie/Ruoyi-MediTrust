@@ -12,6 +12,7 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -94,6 +95,34 @@ class FactoryPresetModelSocketTimeoutTest {
             if (n < 0) break;
             read += n;
         }
+    }
+
+    @Test void blockedResponseHeadersAreCutOffByTotalDeadlineAndSocketCloses() throws Exception {
+        ServerSocket stalled = new ServerSocket();
+        stalled.bind(new java.net.InetSocketAddress("127.0.0.1", 0));
+        AtomicInteger closed = new AtomicInteger();
+        ExecutorService handler = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r); t.setDaemon(true); return t; });
+        handler.submit(() -> {
+            try (Socket socket = stalled.accept()) {
+                readHttpRequest(socket.getInputStream());
+                // Keep the connection open without response headers; client getResponseCode() would otherwise rely on readTimeout.
+                int value = socket.getInputStream().read();
+                if (value < 0) closed.incrementAndGet();
+            } catch (IOException ex) { closed.incrementAndGet(); }
+        });
+        FactoryPresetModelClient client = new FactoryPresetModelClient(true, "tok",
+                "http://127.0.0.1:" + stalled.getLocalPort() + "/v1/chat/completions", 1000, 5000, 300);
+        long t0 = System.nanoTime();
+        GuidelineService.Answer answer = new GuidelineService(1, 1, 1500).askPreset("blue-starflower-basic", client);
+        long elapsed = (System.nanoTime() - t0) / 1_000_000L;
+        assertEquals(GuidelineService.Status.MODEL_UNAVAILABLE, answer.status);
+        assertNull(answer.answer);
+        assertTrue(elapsed < 900, "header wait exceeded client total deadline: " + elapsed + "ms");
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+        while (closed.get() == 0 && System.nanoTime() < end) Thread.sleep(10);
+        assertTrue(closed.get() > 0, "deadline watchdog must close the underlying TCP socket");
+        stalled.close();
+        handler.shutdownNow();
     }
 
     @Test void tricklingBodyBoundedByTotalTimeoutClosesTcpSocketAndRecovers() throws Exception {
