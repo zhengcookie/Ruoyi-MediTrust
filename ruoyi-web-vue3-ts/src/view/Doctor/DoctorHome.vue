@@ -18,6 +18,7 @@ const doctorMenu = [
   { path: "/doctor/info", label: "个人信息", icon: User },
   { path: "/doctor/appointmentManagement", label: "挂号预约", icon: Calendar },
   { path: "/doctor/records", label: "病历管理", icon: Document },
+  { path: "/doctor/guideline", label: "指南问答", icon: Document },
   { path: "/doctor/health-dashboard", label: "健康大屏", icon: Monitor },
 ];
 </script>

@@ -1,0 +1,150 @@
+package com.ruoyi.system.guideline;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+
+/** Volatile, process-local guideline collection. It is not a clinical decision system. */
+@Service
+public class GuidelineService {
+    public enum Status { SUCCESS, NO_EVIDENCE, MODEL_UNAVAILABLE, INVALID_CITATION }
+
+    public static class Document {
+        public final String id, title, source, version, content;
+        public final boolean enabled;
+        public final List<Fragment> fragments;
+        Document(String id, String title, String source, String version, String content, boolean enabled) {
+            this.id = id; this.title = title; this.source = source; this.version = version;
+            this.content = content; this.enabled = enabled;
+            List<Fragment> parts = new ArrayList<>();
+            for (String paragraph : content.split("\\r?\\n\\s*\\r?\\n")) {
+                if (!paragraph.trim().isEmpty()) parts.add(new Fragment("paragraph-" + (parts.size() + 1), paragraph));
+            }
+            this.fragments = Collections.unmodifiableList(parts);
+        }
+        Document(Document document, List<Fragment> fragments) {
+            this.id = document.id; this.title = document.title; this.source = document.source;
+            this.version = document.version; this.content = fragments.stream().map(fragment -> fragment.text).collect(Collectors.joining("\n\n")); this.enabled = document.enabled;
+            this.fragments = Collections.unmodifiableList(new ArrayList<>(fragments));
+        }
+    }
+    public static class Fragment {
+        public final String id, text;
+        Fragment(String id, String text) { this.id = id; this.text = text; }
+    }
+    public static class Citation {
+        public final String documentId, quote, title, version, fragmentId, exactText;
+        public Citation(String documentId, String quote) { this(documentId, null, null, null, quote); }
+        public Citation(String documentId, String title, String version, String fragmentId, String exactText) {
+            this.documentId = documentId; this.title = title; this.version = version;
+            this.fragmentId = fragmentId; this.exactText = exactText; this.quote = exactText;
+        }
+    }
+    public static class Answer {
+        public final Status status;
+        public final String answer;
+        public final List<Citation> citations;
+        public final boolean demo;
+        public Answer(Status status, String answer, List<Citation> citations, boolean demo) {
+            this.status = status; this.answer = answer; this.citations = citations; this.demo = demo;
+        }
+    }
+    public interface Model { Answer generate(String question, List<Document> evidence); }
+
+    private final Map<String, Document> documents = new LinkedHashMap<>();
+
+    public synchronized Document add(String title, String source, String version, String content) {
+        require(title, "title"); require(source, "source"); require(version, "version"); require(content, "content");
+        if (documents.size() >= 100 || title.length() > 200 || source.length() > 200 || version.length() > 100 || content.length() > 100000)
+            throw new IllegalArgumentException("Guideline collection or field limit exceeded");
+        Document document = new Document(UUID.randomUUID().toString(), title.trim(), source.trim(), version.trim(), content.trim(), true);
+        documents.put(document.id, document);
+        return document;
+    }
+
+    public synchronized boolean disable(String id) {
+        Document d = documents.get(id);
+        if (d == null) return false;
+        documents.put(id, new Document(d.id, d.title, d.source, d.version, d.content, false));
+        return true;
+    }
+
+    public synchronized List<Document> list() { return new ArrayList<>(documents.values()); }
+
+    public synchronized Answer ask(String question, boolean demo) {
+        return ask(question, demo ? (q, evidence) -> {
+            Document d = evidence.get(0);
+            Fragment fragment = d.fragments.get(0);
+            return new Answer(Status.SUCCESS, "演示替身，仅展示匹配原文；字符串匹配不证明医学充分性，不构成医疗建议：" + fragment.text, Collections.singletonList(new Citation(d.id, d.title, d.version, fragment.id, fragment.text)), true);
+        } : null, demo);
+    }
+
+    public synchronized Answer ask(String question, Model model, boolean demo) {
+        require(question, "question");
+        if (question.length() > 500) throw new IllegalArgumentException("question limit exceeded");
+        String query = searchTerm(question);
+        if (query.isEmpty()) return result(Status.NO_EVIDENCE, demo);
+        List<Document> evidence = new ArrayList<>();
+        for (Document d : documents.values()) {
+            if (!d.enabled) continue;
+            List<Fragment> matches = new ArrayList<>();
+            for (Fragment fragment : d.fragments) {
+                if (fragment.text.toLowerCase(Locale.ROOT).contains(query)) matches.add(fragment);
+            }
+            if (!matches.isEmpty()) evidence.add(new Document(d, matches));
+        }
+        if (evidence.isEmpty()) return result(Status.NO_EVIDENCE, demo);
+        if (model == null) return result(Status.MODEL_UNAVAILABLE, demo);
+        Answer generated;
+        try { generated = model.generate(question, Collections.unmodifiableList(evidence)); }
+        catch (RuntimeException ex) { return result(Status.MODEL_UNAVAILABLE, demo); }
+        if (generated == null || generated.status != Status.SUCCESS || generated.answer == null || generated.answer.trim().isEmpty()
+                || generated.citations == null || generated.citations.isEmpty()) return result(Status.INVALID_CITATION, demo);
+        List<Citation> verified = new ArrayList<>();
+        for (Citation citation : generated.citations) {
+            Citation valid = null;
+            if (citation != null && citation.quote != null && citation.quote.toLowerCase(Locale.ROOT).contains(query)) {
+                for (Document d : evidence) {
+                    Document current = documents.get(d.id);
+                    if (current == null || !current.enabled || !d.id.equals(citation.documentId)
+                            || (citation.title != null && !d.title.equals(citation.title))
+                            || (citation.version != null && !d.version.equals(citation.version))) continue;
+                    for (Fragment fragment : d.fragments) {
+                        if ((citation.fragmentId == null || fragment.id.equals(citation.fragmentId)) && fragment.text.contains(citation.quote)) {
+                            valid = new Citation(d.id, d.title, d.version, fragment.id, citation.quote);
+                            break;
+                        }
+                    }
+                }
+            }
+            if (valid == null) return result(Status.INVALID_CITATION, demo);
+            verified.add(valid);
+        }
+        return new Answer(Status.SUCCESS, demo ? generated.answer : "仅验证原文字符串匹配，不证明医学充分性；不构成医疗建议。\n" + generated.answer, verified, demo);
+    }
+
+    private static Answer result(Status status, boolean demo) {
+        return new Answer(status, status == Status.NO_EVIDENCE ? "未找到匹配原文，无法回答。" : null, Collections.emptyList(), demo);
+    }
+    private static String searchTerm(String question) {
+        String term = question.trim().toLowerCase(Locale.ROOT).replaceAll("[？?！!。\\s]+$", "");
+        String[] prefixes = {"请问", "请告诉我", "我想知道", "关于"};
+        String[] suffixes = {"应该怎么办", "该怎么办", "怎么办", "是什么", "有哪些建议", "如何处理", "怎么处理", "的建议"};
+        for (String prefix : prefixes) {
+            if (term.startsWith(prefix)) { term = term.substring(prefix.length()).trim(); break; }
+        }
+        for (String suffix : suffixes) {
+            if (term.endsWith(suffix)) { term = term.substring(0, term.length() - suffix.length()).trim(); break; }
+        }
+        return term.length() < 2 ? "" : term;
+    }
+    private static void require(String value, String name) {
+        if (value == null || value.trim().isEmpty()) throw new IllegalArgumentException(name + " is required");
+    }
+}
