@@ -1,3 +1,4 @@
+/* eslint-env node */
 // Isolated demonstration only. Uses the existing MockMvc bridge, never the real backend.
 const { chromium } = require('playwright');
 const { spawn, spawnSync } = require('node:child_process');
