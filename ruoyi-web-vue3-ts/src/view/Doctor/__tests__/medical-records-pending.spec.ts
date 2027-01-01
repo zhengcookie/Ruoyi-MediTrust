@@ -61,7 +61,7 @@ describe("#125 签署/存证按钮请求期间防连点", () => {
 
   beforeEach(() => {
     localStorage.clear();
-    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn(); });
     for (const fn of Object.values(api)) fn.mockReset();
     api.getMedicalRecordList.mockResolvedValue([{ ...actionableRecord }]);
     api.getMedicalRecordByIdentityNumber.mockResolvedValue({ ...actionableRecord });

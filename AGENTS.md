@@ -23,3 +23,9 @@ Five canonical triage roles map to the same label strings in GitHub; wayfinder t
 ### Domain docs
 
 single-context — one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain.md`.
+
+## Enforced rules
+
+| Rule | Enforcement |
+| --- | --- |
+| Frontend test doubles must not use empty function bodies. | `npm run lint:check` in `ruoyi-web-vue3-ts/` and the frontend CI gate. |
