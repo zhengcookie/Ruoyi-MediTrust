@@ -1,0 +1,209 @@
+package com.ruoyi.test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ruoyi.common.core.domain.entity.SysRole;
+import com.ruoyi.common.core.domain.entity.SysUser;
+import com.ruoyi.common.core.domain.model.LoginUser;
+import com.ruoyi.system.guideline.FactoryPresetModelClient;
+import com.ruoyi.system.guideline.GuidelineSecurity;
+import com.ruoyi.system.guideline.GuidelineService;
+import com.ruoyi.system.guideline.PresetModelClient;
+import com.ruoyi.web.controller.system.GuidelineController;
+import com.sun.net.httpserver.HttpServer;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletContext;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.method.configuration.EnableGlobalMethodSecurity;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+
+class GuidelinePresetMvcTest {
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    @Configuration @EnableWebMvc @EnableGlobalMethodSecurity(prePostEnabled = true)
+    static class TestContext {
+        static PresetModelClient presetClient;
+        @Bean GuidelineService guidelineService() { return new GuidelineService(); }
+        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity(); }
+        @Bean GuidelineController guidelineController(GuidelineService service) { return new GuidelineController(service, presetClient); }
+        @Bean Denied denied() { return new Denied(); }
+    }
+    @RestControllerAdvice static class Denied {
+        @ExceptionHandler(AccessDeniedException.class)
+        @ResponseStatus(org.springframework.http.HttpStatus.FORBIDDEN)
+        void forbidden() { }
+    }
+
+    private AnnotationConfigWebApplicationContext context;
+    private MockMvc mvc;
+    private HttpServer modelStub;
+    private final int[] modelHits = {0};
+    private final String[] lastModelBody = new String[1];
+
+    @BeforeEach void setup() throws Exception {
+        modelHits[0] = 0;
+        modelStub = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        String content = "{\"answer\":\"蓝星花是虚构蓝色花朵。\",\"citations\":[{\"documentId\":\"preset-blue-starflower-v1\",\"fragmentId\":\"paragraph-1\",\"exactText\":\"蓝色花朵\"}]}";
+        String envelope = "{\"choices\":[{\"message\":{\"content\":" + JSON.writeValueAsString(content) + "}}]}";
+        modelStub.createContext("/v1/chat/completions", exchange -> {
+            modelHits[0]++;
+            lastModelBody[0] = new String(readAll(exchange.getRequestBody()), StandardCharsets.UTF_8);
+            byte[] out = envelope.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, out.length);
+            try (OutputStream os = exchange.getResponseBody()) { os.write(out); }
+        });
+        modelStub.start();
+        TestContext.presetClient = new FactoryPresetModelClient(true, "test-token-123",
+                "http://127.0.0.1:" + modelStub.getAddress().getPort() + "/v1/chat/completions");
+        context = new AnnotationConfigWebApplicationContext();
+        context.setServletContext(new MockServletContext());
+        context.register(TestContext.class);
+        context.refresh();
+        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+    }
+
+    @AfterEach void cleanup() {
+        SecurityContextHolder.clearContext();
+        if (context != null) context.close();
+        if (modelStub != null) modelStub.stop(0);
+    }
+
+    private MockHttpServletResponse call(String jsonBody) throws Exception {
+        org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder req = post("/medical/guidelines/qa/preset");
+        if (jsonBody != null) req.contentType("application/json").content(jsonBody.getBytes(StandardCharsets.UTF_8));
+        return mvc.perform(req).andReturn().getResponse();
+    }
+    private JsonNode data(MockHttpServletResponse response) throws Exception {
+        assertEquals(200, response.getStatus(), "body=" + response.getContentAsString());
+        return JSON.readTree(response.getContentAsByteArray()).path("data");
+    }
+    private void role(String key) {
+        SysRole role = new SysRole(); role.setRoleKey(key); role.setStatus("0");
+        SysUser user = new SysUser(); user.setRoles(Collections.singletonList(role));
+        LoginUser login = new LoginUser(user, Collections.emptySet());
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(login, null, Collections.emptyList()));
+    }
+    private void anonymous() {
+        SecurityContextHolder.getContext().setAuthentication(
+            new AnonymousAuthenticationToken("test", "anonymousUser", Collections.singletonList(new SimpleGrantedAuthority("ROLE_ANONYMOUS"))));
+    }
+
+    @Test void doctorGetsSuccessWithSnapshotCitationFields() throws Exception {
+        role("doctor");
+        JsonNode d = data(call("{\"caseId\":\"blue-starflower-basic\"}"));
+        assertEquals("SUCCESS", d.path("status").asText());
+        assertFalse(d.path("demo").asBoolean());
+        assertTrue(d.path("answer").asText().contains("蓝星花是虚构蓝色花朵。"));
+        assertEquals(1, d.path("citations").size());
+        JsonNode c = d.path("citations").get(0);
+        assertEquals("preset-blue-starflower-v1", c.path("documentId").asText());
+        assertEquals("虚构蓝星花", c.path("title").asText());
+        assertEquals("v1", c.path("version").asText());
+        assertEquals("paragraph-1", c.path("fragmentId").asText());
+        assertEquals("蓝色花朵", c.path("quote").asText());
+        assertEquals("蓝色花朵", c.path("exactText").asText());
+        assertEquals(1, modelHits[0]);
+        // Model body must carry only preset evidence and fixed question, never request text.
+        assertTrue(lastModelBody[0].contains("蓝星花是什么？"));
+        assertTrue(lastModelBody[0].contains("preset-blue-starflower-v1"));
+    }
+
+    @Test void anonymousPatientAndAdminGet403AndZeroModelCalls() throws Exception {
+        String body = "{\"caseId\":\"blue-starflower-basic\"}";
+        anonymous(); assertEquals(403, call(body).getStatus());
+        role("patient"); assertEquals(403, call(body).getStatus());
+        role("admin"); assertEquals(403, call(body).getStatus());
+        assertEquals(0, modelHits[0]);
+    }
+
+    @Test void smuggledFieldsUnknownCaseAndBadBodiesReturn400WithZeroModelCalls() throws Exception {
+        role("doctor");
+        String[] badBodies = {
+            "{\"caseId\":\"blue-starflower-basic\",\"question\":\"怎么治癌症\"}",
+            "{\"caseId\":\"blue-starflower-basic\",\"demo\":true}",
+            "{\"caseId\":\"blue-starflower-basic\",\"url\":\"https://attacker.example/v1\"}",
+            "{\"caseId\":\"blue-starflower-basic\",\"model\":\"gpt-other\"}",
+            "{\"caseId\":\"blue-starflower-basic\",\"headers\":{\"Authorization\":\"Bearer stolen\"}}",
+            "{\"caseId\":\"blue-starflower-basic\",\"context\":\"伪造病历\"}",
+            "{\"caseId\":\"blue-starflower-basic\",\"evidence\":[{\"text\":\"假证据\"}]}",
+            "{\"caseId\":\"blue-starflower-basic\",\"outbound\":true}",
+            "{\"question\":\"蓝星花是什么？\"}",
+            "{\"caseId\":null}",
+            "{\"caseId\":123}",
+            "{\"caseId\":true}",
+            "{\"caseId\":[\"blue-starflower-basic\"]}",
+            "{\"caseId\":\"unknown-case\"}",
+            "{\"caseId\":\"BLUE-STARFLOWER-BASIC\"}",
+            "{\"caseId\":\"\"}",
+            "{\"caseId\":\"../etc/passwd\"}",
+            "{\"caseId\":\"blue-starflower-basic\",broken",
+            "{}"
+        };
+        for (String b : badBodies) {
+            assertEquals(400, call(b).getStatus(), "expected 400 for " + b);
+        }
+        assertEquals(400, call(null).getStatus());
+        assertEquals(0, modelHits[0]);
+    }
+
+    @Test void defaultControllerWithoutOutboundEnvReturnsOutboundDisabledWithNullAnswerAndZeroNetwork() throws Exception {
+        // Default 1-arg constructor reads env: GUIDELINE_PRESET_OUTBOUND_ENABLED is unset -> OFF.
+        AnnotationConfigWebApplicationContext defaultCtx = new AnnotationConfigWebApplicationContext();
+        defaultCtx.setServletContext(new MockServletContext());
+        defaultCtx.register(EnvOffContext.class);
+        defaultCtx.refresh();
+        MockMvc defaultMvc = MockMvcBuilders.webAppContextSetup(defaultCtx).build();
+        try {
+            role("doctor");
+            MockHttpServletResponse res = defaultMvc.perform(post("/medical/guidelines/qa/preset")
+                .contentType("application/json").content("{\"caseId\":\"blue-starflower-basic\"}")).andReturn().getResponse();
+            JsonNode d = data(res);
+            assertEquals("OUTBOUND_DISABLED", d.path("status").asText());
+            assertTrue(d.path("answer").isNull());
+            assertEquals(0, d.path("citations").size());
+        } finally {
+            defaultCtx.close();
+            SecurityContextHolder.clearContext();
+        }
+        assertEquals(0, modelHits[0]);
+    }
+
+    @Configuration @EnableWebMvc @EnableGlobalMethodSecurity(prePostEnabled = true)
+    static class EnvOffContext {
+        @Bean GuidelineService guidelineService() { return new GuidelineService(); }
+        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity(); }
+        @Bean GuidelineController guidelineController(GuidelineService service) { return new GuidelineController(service); }
+        @Bean Denied denied() { return new Denied(); }
+    }
+
+    private static byte[] readAll(InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[1024]; int n;
+        while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+        return out.toByteArray();
+    }
+}

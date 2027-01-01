@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 /** Volatile, process-local guideline collection. It is not a clinical decision system. */
 @Service
 public class GuidelineService {
-    public enum Status { SUCCESS, NO_EVIDENCE, MODEL_UNAVAILABLE, INVALID_CITATION }
+    public enum Status { SUCCESS, NO_EVIDENCE, MODEL_UNAVAILABLE, INVALID_CITATION, OUTBOUND_DISABLED }
 
     public static class Document {
         public final String id, title, source, version, content;
@@ -127,6 +127,49 @@ public class GuidelineService {
             verified.add(valid);
         }
         return new Answer(Status.SUCCESS, demo ? generated.answer : "仅验证原文字符串匹配，不证明医学充分性；不构成医疗建议。\n" + generated.answer, verified, demo);
+    }
+
+    /** Runs a server-preset fictional case against its fixed snapshot; never reads or mutates the admin store. */
+    public Answer askPreset(String caseId, PresetModelClient client) {
+        GuidelinePresetCase preset = PresetCaseCatalog.find(caseId);
+        if (preset == null) throw new IllegalArgumentException("unknown preset case");
+        if (client == null) return result(Status.OUTBOUND_DISABLED, false);
+        Answer generated;
+        try {
+            generated = client.generate(preset);
+        } catch (PresetOutboundDisabledException ex) {
+            return result(Status.OUTBOUND_DISABLED, false);
+        } catch (RuntimeException ex) {
+            return result(Status.MODEL_UNAVAILABLE, false);
+        }
+        if (generated == null || generated.status == null) return result(Status.MODEL_UNAVAILABLE, false);
+        if (generated.status != Status.SUCCESS) {
+            Status mapped = generated.status == Status.OUTBOUND_DISABLED ? Status.OUTBOUND_DISABLED
+                    : generated.status == Status.INVALID_CITATION ? Status.INVALID_CITATION : Status.MODEL_UNAVAILABLE;
+            return result(mapped, false);
+        }
+        if (generated.answer == null || generated.answer.trim().isEmpty() || generated.answer.length() > 8000
+                || generated.citations == null || generated.citations.isEmpty()) return result(Status.INVALID_CITATION, false);
+        List<Citation> verified = new ArrayList<>();
+        for (Citation citation : generated.citations) {
+            if (citation == null || citation.documentId == null || citation.fragmentId == null
+                    || citation.quote == null || citation.quote.isEmpty()) return result(Status.INVALID_CITATION, false);
+            Citation match = null;
+            for (Document doc : preset.evidence) {
+                if (!doc.id.equals(citation.documentId)) continue;
+                if ((citation.version != null && !doc.version.equals(citation.version))
+                        || (citation.title != null && !doc.title.equals(citation.title))) continue;
+                for (Fragment fragment : doc.fragments) {
+                    if (fragment.id.equals(citation.fragmentId) && fragment.text.contains(citation.quote)) {
+                        match = new Citation(doc.id, doc.title, doc.version, fragment.id, citation.quote);
+                        break;
+                    }
+                }
+            }
+            if (match == null) return result(Status.INVALID_CITATION, false);
+            verified.add(match);
+        }
+        return new Answer(Status.SUCCESS, "仅验证原文字符串匹配，不证明医学充分性；不构成医疗建议。\n" + generated.answer, verified, false);
     }
 
     private static Answer result(Status status, boolean demo) {
