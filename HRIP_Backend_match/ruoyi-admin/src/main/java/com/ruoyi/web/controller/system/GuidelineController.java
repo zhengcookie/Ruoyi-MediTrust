@@ -1,6 +1,7 @@
 package com.ruoyi.web.controller.system;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.system.guideline.FactoryPresetModelClient;
 import com.ruoyi.system.guideline.GuidelineService;
@@ -8,18 +9,21 @@ import com.ruoyi.system.guideline.PresetCaseCatalog;
 import com.ruoyi.system.guideline.PresetModelClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/medical/guidelines")
 public class GuidelineController {
+    private static final ObjectMapper PRESET_JSON = new ObjectMapper();
     private final GuidelineService guidelines;
     private final PresetModelClient presetModelClient;
 
     @Autowired
-    public GuidelineController(GuidelineService guidelines) { this(guidelines, null); }
+    public GuidelineController(GuidelineService guidelines) {
+        this(guidelines, FactoryPresetModelClient.fromEnvironment());
+    }
 
     public GuidelineController(GuidelineService guidelines, PresetModelClient presetModelClient) {
         this.guidelines = guidelines;
@@ -53,16 +57,29 @@ public class GuidelineController {
 
     @PreAuthorize("@guidelineSecurity.hasRole('doctor')")
     @PostMapping("/qa/preset")
-    public AjaxResult askPreset(@RequestBody(required = false) JsonNode body) {
-        // Strict whitelist at the boundary: only an object with exactly one textual key "caseId" is allowed.
-        if (body == null || !body.isObject() || body.size() != 1 || !body.has("caseId") || !body.get("caseId").isTextual()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "body must be {\"caseId\": \"<preset>\"}");
+    public ResponseEntity<AjaxResult> askPreset(@RequestBody(required = false) String rawBody) {
+        // Parse inside the controller and return 400 directly: RuoYi GlobalExceptionHandler otherwise
+        // maps HttpMessageNotReadableException / ResponseStatusException (RuntimeException) to HTTP 200 code=500.
+        if (rawBody == null || rawBody.length() > 8192) return presetBadRequest("preset body required and must be <= 8192 chars");
+        JsonNode body;
+        try {
+            body = PRESET_JSON.readTree(rawBody);
+        } catch (Exception ex) {
+            return presetBadRequest("preset body must be valid JSON");
         }
-        String caseId = body.get("caseId").textValue();
-        if (PresetCaseCatalog.find(caseId) == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown preset case");
+        // Strict whitelist: only a JSON object with exactly one textual key "caseId".
+        JsonNode caseIdNode = body != null && body.isObject() && body.size() == 1 ? body.get("caseId") : null;
+        if (caseIdNode == null || !caseIdNode.isTextual()) {
+            return presetBadRequest("body must be {\"caseId\": \"<preset>\"}");
         }
-        PresetModelClient client = presetModelClient != null ? presetModelClient : FactoryPresetModelClient.fromEnvironment();
-        return AjaxResult.success(guidelines.askPreset(caseId, client));
+        String caseId = caseIdNode.textValue();
+        if (!caseId.matches("[a-z0-9][a-z0-9-]{0,63}") || PresetCaseCatalog.find(caseId) == null) {
+            return presetBadRequest("unknown preset case");
+        }
+        return ResponseEntity.ok(AjaxResult.success(guidelines.askPreset(caseId, presetModelClient)));
+    }
+
+    private static ResponseEntity<AjaxResult> presetBadRequest(String message) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(AjaxResult.error(HttpStatus.BAD_REQUEST.value(), message));
     }
 }

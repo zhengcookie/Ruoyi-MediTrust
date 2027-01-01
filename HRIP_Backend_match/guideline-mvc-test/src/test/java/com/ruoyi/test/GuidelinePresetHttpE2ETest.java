@@ -217,6 +217,7 @@ class GuidelinePresetHttpE2ETest {
             assertEquals(400, post(fx.baseUrl, "doctor", "{\"caseId\":\"blue-starflower-basic\",\"question\":\"肝癌\"}").code);
             assertEquals(400, post(fx.baseUrl, "doctor", "{\"caseId\":\"blue-starflower-basic\",\"url\":\"https://evil.example\"}").code);
             assertEquals(400, post(fx.baseUrl, "doctor", "{\"caseId\":\"unknown\"}").code);
+            assertEquals(400, post(fx.baseUrl, "doctor", "{\"caseId\":\"blue-starflower-basic\",broken").code);
             assertEquals(1, fx.modelHits[0], "rejected requests must never reach model stub");
 
             // 4. Outbound disabled for same preset -> OUTBOUND_DISABLED, answer null, citations empty, model count unchanged.

@@ -142,11 +142,8 @@ public class GuidelineService {
         } catch (RuntimeException ex) {
             return result(Status.MODEL_UNAVAILABLE, false);
         }
-        if (generated == null || generated.status == null) return result(Status.MODEL_UNAVAILABLE, false);
-        if (generated.status != Status.SUCCESS) {
-            Status mapped = generated.status == Status.OUTBOUND_DISABLED ? Status.OUTBOUND_DISABLED
-                    : generated.status == Status.INVALID_CITATION ? Status.INVALID_CITATION : Status.MODEL_UNAVAILABLE;
-            return result(mapped, false);
+        if (generated == null || generated.status != Status.SUCCESS) {
+            return result(generated != null && generated.status == Status.OUTBOUND_DISABLED ? Status.OUTBOUND_DISABLED : Status.MODEL_UNAVAILABLE, false);
         }
         if (generated.answer == null || generated.answer.trim().isEmpty() || generated.answer.length() > 8000
                 || generated.citations == null || generated.citations.isEmpty()) return result(Status.INVALID_CITATION, false);

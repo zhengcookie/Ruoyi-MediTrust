@@ -6,7 +6,7 @@
 
 ## A. 虚构案例和外发契约
 
-> 状态（2027-01-01，#147）：代码与离线/隔离测试、本地性能基线已完成，详见 [预置虚构案例真实外发与本地性能基线](guideline-preset-outbound-baseline.md)。**PR 审查与合并尚未完成**（且 A 分支基于未合并的 PR #142 分支），按下方顺序规则，A 合入前不进入 B/C。下列 `[x]` 仅表示对应开发/验证项已在本地完成。
+> 状态（2027-01-01，#147）：前置 PR #142 已于 2027-01-01 22:31（北京时间）合并入 `main`（merge commit `08aef45`），A 分支正是基于该合并提交（加预检提交 `f7860d2`）实施。A 的代码与离线/隔离测试、本地性能基线已完成，详见 [预置虚构案例真实外发与本地性能基线](guideline-preset-outbound-baseline.md)；**A 自身的 PR 审查与合并尚未完成**，按下方顺序规则，A 合入前不进入 B/C。下列 `[x]` 仅表示对应开发/验证项已在本地完成。
 
 - [x] 定义服务端预置案例 ID、不可变问题和证据快照。调用方不能提供自由文本、URL、模型、请求头或额外上下文。（`caseId=blue-starflower-basic`，`POST /medical/guidelines/qa/preset` 严格仅收 `caseId`）
 - [x] 默认关闭外发。未知案例、无配置或校验失败时拒绝且不发网络请求。（`GUIDELINE_PRESET_OUTBOUND_ENABLED` 默认关闭返回 `OUTBOUND_DISABLED`；400 与拒绝路径实测 0 网络请求）

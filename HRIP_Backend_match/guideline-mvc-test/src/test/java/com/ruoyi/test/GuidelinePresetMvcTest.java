@@ -152,6 +152,7 @@ class GuidelinePresetMvcTest {
             "{\"caseId\":\"blue-starflower-basic\",\"evidence\":[{\"text\":\"假证据\"}]}",
             "{\"caseId\":\"blue-starflower-basic\",\"outbound\":true}",
             "{\"question\":\"蓝星花是什么？\"}",
+            "{\"foo\":\"bar\"}",
             "{\"caseId\":null}",
             "{\"caseId\":123}",
             "{\"caseId\":true}",
@@ -198,6 +199,58 @@ class GuidelinePresetMvcTest {
         @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity(); }
         @Bean GuidelineController guidelineController(GuidelineService service) { return new GuidelineController(service); }
         @Bean Denied denied() { return new Denied(); }
+    }
+
+    @Test void realRuoYiGlobalExceptionHandlerKeepsHttp400AndRoleRejectionWithoutLeaks() throws Exception {
+        AnnotationConfigWebApplicationContext realCtx = new AnnotationConfigWebApplicationContext();
+        realCtx.setServletContext(new MockServletContext());
+        realCtx.register(RealAdviceContext.class);
+        realCtx.refresh();
+        MockMvc realMvc = MockMvcBuilders.webAppContextSetup(realCtx).build();
+        try {
+            // Unauthorized roles under real RuoYi GlobalExceptionHandler: body code=403, zero model calls.
+            for (String r : new String[]{"anonymous", "patient", "admin"}) {
+                if ("anonymous".equals(r)) anonymous(); else role(r);
+                MockHttpServletResponse res = realMvc.perform(post("/medical/guidelines/qa/preset")
+                    .contentType("application/json").content("{\"caseId\":\"blue-starflower-basic\"}")).andReturn().getResponse();
+                JsonNode body = JSON.readTree(res.getContentAsByteArray());
+                assertEquals(403, body.path("code").asInt(), "RuoYi GlobalExceptionHandler body code must be 403");
+            }
+            // Bad bodies under real RuoYi GlobalExceptionHandler: direct HTTP 400 (not swallowed into HTTP 200 code=500),
+            // no parser exception class/message echoed, zero model calls.
+            role("doctor");
+            String[] bad = {
+                "{\"caseId\":\"blue-starflower-basic\",broken",
+                "{\"caseId\":\"blue-starflower-basic\",\"question\":\"隐私问题\"}",
+                "{\"caseId\":\"unknown-case\"}",
+                "{}",
+                "[]",
+                "not json at all"
+            };
+            for (String b : bad) {
+                MockHttpServletResponse res = realMvc.perform(post("/medical/guidelines/qa/preset")
+                    .contentType("application/json").content(b)).andReturn().getResponse();
+                String text = new String(res.getContentAsByteArray(), StandardCharsets.UTF_8);
+                assertEquals(400, res.getStatus(), "expected HTTP 400 for " + b + " got " + text);
+                assertEquals(400, JSON.readTree(text).path("code").asInt());
+                assertFalse(text.contains("HttpMessageNotReadable") || text.contains("JsonParse") || text.contains("Jackson"), text);
+            }
+            MockHttpServletResponse noBody = realMvc.perform(post("/medical/guidelines/qa/preset")
+                .contentType("application/json")).andReturn().getResponse();
+            assertEquals(400, noBody.getStatus());
+        } finally {
+            realCtx.close();
+            SecurityContextHolder.clearContext();
+        }
+        assertEquals(0, modelHits[0]);
+    }
+
+    @Configuration @EnableWebMvc @EnableGlobalMethodSecurity(prePostEnabled = true)
+    @org.springframework.context.annotation.Import(com.ruoyi.framework.web.exception.GlobalExceptionHandler.class)
+    static class RealAdviceContext {
+        @Bean GuidelineService guidelineService() { return new GuidelineService(); }
+        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity(); }
+        @Bean GuidelineController guidelineController(GuidelineService service) { return new GuidelineController(service, TestContext.presetClient); }
     }
 
     private static byte[] readAll(InputStream in) throws java.io.IOException {

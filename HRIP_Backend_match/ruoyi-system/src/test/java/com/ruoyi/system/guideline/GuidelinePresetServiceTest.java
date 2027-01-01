@@ -8,7 +8,7 @@ class GuidelinePresetServiceTest {
     @Test void presetCatalogHasFixedImmutableQuestionAndEvidenceSnapshot() {
         GuidelinePresetCase preset = PresetCaseCatalog.find("blue-starflower-basic");
         assertNotNull(preset);
-        assertEquals("blue-starflower-basic", preset.id);
+        assertEquals("blue-starflower-basic", preset.caseId);
         assertEquals("蓝星花是什么？", preset.question);
         assertEquals(1, preset.evidence.size());
         GuidelineService.Document doc = preset.evidence.get(0);
@@ -22,11 +22,10 @@ class GuidelinePresetServiceTest {
         assertThrows(UnsupportedOperationException.class, () -> preset.evidence.clear());
         assertThrows(UnsupportedOperationException.class, () -> doc.fragments.clear());
 
+        assertEquals("blue-starflower-basic", preset.caseId);
         assertNull(PresetCaseCatalog.find("blue-starflower"));
         assertNull(PresetCaseCatalog.find(""));
         assertNull(PresetCaseCatalog.find(null));
-        assertEquals(1, PresetCaseCatalog.list().size());
-        assertThrows(UnsupportedOperationException.class, () -> PresetCaseCatalog.list().clear());
     }
 
     @Test void presetAskUsesSnapshotNotMutableAdminDocuments() {
@@ -60,6 +59,26 @@ class GuidelinePresetServiceTest {
             assertThrows(IllegalArgumentException.class, () -> service.askPreset(bad, counting));
         }
         assertEquals(0, calls[0]);
+    }
+
+    @Test void modelSuppliedWrongTitleOrVersionIsRejectedWhileMatchingIsBackfilled() {
+        GuidelineService service = new GuidelineService();
+        PresetModelClient wrongTitle = preset -> new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "回答",
+            Collections.singletonList(new GuidelineService.Citation("preset-blue-starflower-v1", "伪造标题", null, "paragraph-1", "蓝星花")), false);
+        assertEquals(GuidelineService.Status.INVALID_CITATION, service.askPreset("blue-starflower-basic", wrongTitle).status);
+        GuidelineService.Answer badTitle = service.askPreset("blue-starflower-basic", wrongTitle);
+        assertNull(badTitle.answer);
+        assertTrue(badTitle.citations.isEmpty());
+
+        assertEquals(GuidelineService.Status.INVALID_CITATION, service.askPreset("blue-starflower-basic",
+            preset -> new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "回答",
+                Collections.singletonList(new GuidelineService.Citation("preset-blue-starflower-v1", null, "v999", "paragraph-1", "蓝星花")), false)).status);
+
+        GuidelineService.Answer ok = service.askPreset("blue-starflower-basic",
+            preset -> new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "回答",
+                Collections.singletonList(new GuidelineService.Citation("preset-blue-starflower-v1", "虚构蓝星花", "v1", "paragraph-1", "蓝星花")), false));
+        assertEquals(GuidelineService.Status.SUCCESS, ok.status);
+        assertEquals("v1", ok.citations.get(0).version);
     }
 
     @Test void fabricatedOrMismatchedCitationsAreRejectedAndNeverReturnedAsAnswer() {

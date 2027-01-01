@@ -1,9 +1,7 @@
 package com.ruoyi.system.guideline;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 /** Fixed server-side catalog of fictional preset cases. Never sourced from caller input. */
@@ -17,7 +15,7 @@ public final class PresetCaseCatalog {
                 "蓝星花是虚构世界中的一种蓝色花朵。", true);
         GuidelinePresetCase preset = new GuidelinePresetCase(
                 "blue-starflower-basic", "蓝星花是什么？", Collections.singletonList(blueStarflower));
-        map.put(preset.id, preset);
+        map.put(preset.caseId, preset);
         CASES = Collections.unmodifiableMap(map);
     }
 
@@ -25,9 +23,5 @@ public final class PresetCaseCatalog {
 
     public static GuidelinePresetCase find(String caseId) {
         return caseId == null ? null : CASES.get(caseId);
-    }
-
-    public static List<GuidelinePresetCase> list() {
-        return Collections.unmodifiableList(new ArrayList<>(CASES.values()));
     }
 }

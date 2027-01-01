@@ -138,7 +138,11 @@ public final class FactoryPresetModelClient implements PresetModelClient {
             if (c == null || !c.path("documentId").isTextual() || !c.path("fragmentId").isTextual() || !c.path("exactText").isTextual()) {
                 throw new IllegalStateException("malformed citation");
             }
-            parsed.add(new GuidelineService.Citation(c.path("documentId").textValue(), null, null,
+            // Carry optional model-supplied title/version through so snapshot verification rejects wrong claims;
+            // omitted values stay null and are backfilled from the snapshot in GuidelineService.askPreset.
+            String title = c.path("title").isTextual() ? c.path("title").textValue() : null;
+            String version = c.path("version").isTextual() ? c.path("version").textValue() : null;
+            parsed.add(new GuidelineService.Citation(c.path("documentId").textValue(), title, version,
                     c.path("fragmentId").textValue(), c.path("exactText").textValue()));
         }
         return new GuidelineService.Answer(GuidelineService.Status.SUCCESS, text, parsed, false);
