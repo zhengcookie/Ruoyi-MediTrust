@@ -120,7 +120,7 @@ describe("医生端与患者端共用验真弹窗的实际页面行为", () => {
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem("name", "测试医生");
-    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    vi.stubGlobal("ResizeObserver", class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn(); });
     for (const fn of Object.values(api)) fn.mockReset();
     api.getMedicalRecordList.mockResolvedValue([record]);
     api.getMedicalRecordByIdentityNumber.mockResolvedValue({ ...record });
@@ -129,7 +129,7 @@ describe("医生端与患者端共用验真弹窗的实际页面行为", () => {
     api.getMyAuditLogs.mockResolvedValue({ rows: [], total: 0 });
     api.getMedicalRecordAuthorizations.mockResolvedValue([]);
     api.getAllDoctorsName.mockResolvedValue([]);
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(vi.fn());
   });
 
   afterEach(() => {

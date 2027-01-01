@@ -85,6 +85,11 @@ const constantRoutes: Array<RouteRecordRaw> = [
         name: "medicalRecords",
         component: () => import("../view/Doctor/MedicalRecords.vue"),
       },
+      {
+        path: "guideline",
+        name: "doctorGuideline",
+        component: () => import("../view/Doctor/GuidelineQuestion.vue"),
+      },
     ],
   },
   {
@@ -136,6 +141,12 @@ const constantRoutes: Array<RouteRecordRaw> = [
         name: "adminEvidenceHealth",
         component: () => import("../view/Admin/EvidenceHealth.vue"),
         meta: { roles: ["admin"], title: "历史体检" },
+      },
+      {
+        path: "guideline",
+        name: "adminGuideline",
+        component: () => import("../view/Admin/GuidelineManagement.vue"),
+        meta: { roles: ["admin"], title: "指南管理" },
       },
     ],
   },

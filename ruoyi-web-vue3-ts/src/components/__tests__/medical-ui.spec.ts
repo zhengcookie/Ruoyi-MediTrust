@@ -110,9 +110,9 @@ describe("MediTrust shared workspace navigation", () => {
   });
 
   it.each([
-    ["doctor", DoctorHome, ["首页", "个人信息", "挂号预约", "病历管理", "健康大屏"]],
+    ["doctor", DoctorHome, ["首页", "个人信息", "挂号预约", "病历管理", "指南问答", "健康大屏"]],
     ["patient", PatientHome, ["个人信息", "数据管理", "病历管理"]],
-    ["admin", AdminHome, ["概览", "用户角色", "机构字典", "病历元数据", "审计日志", "运营汇总", "历史体检"]],
+    ["admin", AdminHome, ["概览", "用户角色", "机构字典", "病历元数据", "审计日志", "运营汇总", "历史体检", "指南管理"]],
   ])("%s keeps its own menu configuration through the shared navigator", async (_role, Home, labels) => {
     const { app, host } = await mountComponent(Home, await makeRouter("/doctor/index"));
     try {
