@@ -52,7 +52,7 @@
 
 - **并发与排队上限按预期生效**：`peakStubInFlight` 从改动前最高 16/32（stall 时触达 16 个上游连接）压到 ≤4（严格等于模型并发上限 4）；突发超出「并发 4 + 队列 8 = 12」的部分快速返回 `OVERLOADED`（`answer=null, citations=[]`），不继续堆积线程或上游连接。
 - **吞吐与尾延迟是有代价的**：把无上限的并发压到 4 后，高并发下的完成吞吐（fast-stub c=16：995.4 → 399.3 RPS）和服务端排队延迟（slow-stub c=32 的 p95 233.30 → 689.26ms，且 120/192 请求被拒为 OVERLOADED）按预期交换了上游资源保护。slow-stub c=8（并发数 8 > 上限 4，队列长度 4 ≤ 队列上限 8）无拒绝但 p95 从 231.60ms 升至 460.79ms，原因是排队等待模型槽位。
-- **总等待预算**：`GuidelineService` 总预算（默认 5000ms，覆盖排队+执行）与服务端 `future.cancel(true)` + 中断 + 客户端按剩余预算收敛 `connectTimeout`/`readTimeout` 配合，在 4000ms 挂起故障下使 16 个调用在 1214ms 内全部以失败状态返回（0 个 SUCCESS，无伪造回答），并在故障消除后 3ms 内恢复成功问答。
+- **总等待预算**：`GuidelineService` 总预算（默认 5000ms，覆盖排队+执行）与服务端 `future.cancel(true)` + 中断 + HTTP 客户端 deadline watchdog 主动 `disconnect()` + 按剩余预算收敛 `connectTimeout`/`readTimeout` 配合，在 4000ms 挂起故障下使 16 个调用在 1214ms 内全部以失败状态返回（0 个 SUCCESS，无伪造回答），并在故障消除后 3ms 内恢复成功问答。独立原始 TCP 测试另验证 watchdog 在响应头永久不返回时仍能截止并使对端观察到连接关闭。
 - 上述并发数（4）、队列长度（8）和总预算（5000ms）为保守默认值（可用 `GuidelineService` 构造器参数或 `GUIDELINE_PRESET_TOTAL_TIMEOUT_MS` 配置），**未经部署目标阈值确认，不声称满足生产容量或性能验收**。
 
 ## 5. 相关隔离测试命令
