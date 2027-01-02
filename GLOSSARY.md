@@ -44,6 +44,14 @@
 
 **访问策略（access policy）** — 集中判定"谁能读哪份病历"的逻辑，实现在 `MedicalAccessPolicy.java:57-91`。判定顺序：主治 → 有效授权 → 拒绝（默认拒绝）。管理员默认不可读正文。
 
+**有效授权（active authorization）** — 病历显式授权 `medical_record_authorization` 满足 `status = ACTIVE` 且 `expires_at` 为空或晚于当前时间；到期按时间动态判定，不依赖 `status` 是否写成 `EXPIRED` 文案（当前代码未见把 `status` 写成 `EXPIRED` 的路径）。_避免_：只看 `status` 文案放行已过期授权。
+
+**病历问答候选范围（medical QA candidate scope）** — T9 问答允许进入检索的病历范围：仅 `SIGNED`/`EVIDENCED` 且为当前有效版本、对当前医生有有效权限的虚构病历，排除 `DRAFT`/`COMPLETED`/`VOID`；比现有普通读取接口（只拒 `VOID`）更严格，且不改变既有读取接口行为。口径见 #149 D3 / #158 Q1。_避免_：把普通读取可读的 `COMPLETED` 病历当作问答默认可查范围。
+
+**隐私/安全复核人（内控复核角色）** — T9/T10 的内控治理角色，复核虚构数据来源、隐私最小化、授权与日志/外发边界；统筹人已统一指派 `zhengcookie`，具体复核由验收前指名的未参与该项实现/数据编写的真实自然人执行（路径 A）。**本角色是内控角色，不是《个人信息保护法》第 52 条法定「个人信息保护负责人」**（法定设岗门槛为处理 100 万人以上个人信息）。依据 `docs/research/medical-data-review-roles.md`，#158 Q2/Q3 确认。_避免_：将内控角色称为法定个保负责人；或由数据/实现作者自验冒充独立复核。
+
+**纯从零合成虚构病历（from-scratch synthetic medical record）** — 完全人工从零编造、无真实患者来源、不可关联到任何可识别自然人的虚构病历（如 FR-01/FR-02，字段含明确「虚构」字样）；不同于「去标识化真实病历」（去标识化后仍属个人信息）。纯从零合成且不可关联自然人的数据不属于《个人信息保护法》第 4 条个人信息。依据 `docs/research/medical-data-review-roles.md`，#158 Q1/Q2 确认。_避免_：把真实病历改名后当成虚构病历。
+
 **审计（audit log）** — 业务动作的留痕，存 `medical_audit_log`，actor 脱敏。16 处业务调用点双写。
 
 **幂等升级链（idempotent migration chain）** — `sql/upgrade_t*.sql` 系列脚本，按序号执行、可重复执行、每步配回滚。用于在既有库上增量演进而不重建。
