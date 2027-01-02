@@ -23,6 +23,8 @@ import org.springframework.stereotype.Service;
 /** Volatile, process-local guideline collection. It is not a clinical decision system. */
 @Service
 public class GuidelineService {
+    private static final int MAX_QUOTE_LENGTH = 4000;
+    private static final int MAX_ANSWER_LENGTH = 8000;
     public enum Status { SUCCESS, NO_EVIDENCE, MODEL_UNAVAILABLE, INVALID_CITATION, OUTBOUND_DISABLED, OVERLOADED }
 
     public static class Document {
@@ -168,42 +170,54 @@ public class GuidelineService {
 
     public Answer ask(String question, boolean demo) {
         return ask(question, demo ? (q, evidence) -> {
+            String prefix = "演示替身，仅展示匹配原文；检索匹配不证明医学充分性，不构成医疗建议：";
             List<Citation> citations = new ArrayList<>();
             List<String> texts = new ArrayList<>();
+            int length = prefix.length();
             outer: for (Document d : evidence) {
                 for (Fragment fragment : d.fragments) {
-                    if (citations.size() >= 4) break outer;
-                    citations.add(new Citation(d.id, d.title, d.version, fragment.id, fragment.text));
-                    texts.add(fragment.text);
+                    if (citations.size() >= GuidelineRetriever.MAX_PICKED) break outer;
+                    String quote = fragment.text.length() <= MAX_QUOTE_LENGTH ? fragment.text : fragment.text.substring(0, MAX_QUOTE_LENGTH);
+                    int added = quote.length() + (texts.isEmpty() ? 0 : 2);
+                    if (length + added > MAX_ANSWER_LENGTH - 100) continue;
+                    citations.add(new Citation(d.id, d.title, d.version, fragment.id, quote));
+                    texts.add(quote);
+                    length += added;
                 }
             }
-            return new Answer(Status.SUCCESS, "演示替身，仅展示匹配原文；检索匹配不证明医学充分性，不构成医疗建议：" + String.join("\n\n", texts), citations, true);
+            return new Answer(Status.SUCCESS, prefix + String.join("\n\n", texts), citations, true);
         } : null, demo);
     }
 
     /**
-     * Takes evidence snapshot inside the lock, calls model outside the lock, re-verifies enabled/version before returning.
-     * General QA retrieves locally via bilingual term expansion + BM25 (GuidelineRetriever); each citation quote must be a
-     * verbatim substring (length 1..4000) of a retrieved fragment from an enabled, version/title-matching document snapshot.
-     * Cross-language citations therefore do not need to contain the literal question text. Preset QA (askPreset) is unchanged.
+     * Scores immutable enabled document snapshots outside the lock, builds evidence snapshot and calls model outside the
+     * lock, then re-verifies enabled/version before returning. General QA retrieves locally via bilingual term expansion +
+     * BM25 (GuidelineRetriever); each citation quote must be a verbatim substring (length 1..4000) of a retrieved fragment
+     * from an enabled, version/title-matching document snapshot. Cross-language citations therefore do not need to contain
+     * the literal question text. Preset QA (askPreset) is unchanged.
      */
     public Answer ask(String question, Model model, boolean demo) {
         require(question, "question");
         if (question.length() > 500) throw new IllegalArgumentException("question limit exceeded");
-        List<Document> evidence = new ArrayList<>();
+        List<Document> enabled = new ArrayList<>();
         synchronized (documents) {
-            List<Document> enabled = new ArrayList<>();
             for (Document d : documents.values()) {
                 if (d.enabled) enabled.add(d);
             }
-            Map<String, Document> docById = new LinkedHashMap<>();
-            Map<String, List<Fragment>> fragmentsByDoc = new LinkedHashMap<>();
-            for (GuidelineRetriever.Match match : GuidelineRetriever.rank(question, enabled)) {
-                docById.putIfAbsent(match.document.id, match.document);
-                fragmentsByDoc.computeIfAbsent(match.document.id, k -> new ArrayList<>()).add(match.fragment);
-            }
+        }
+        Map<String, Document> docById = new LinkedHashMap<>();
+        Map<String, List<Fragment>> fragmentsByDoc = new LinkedHashMap<>();
+        for (GuidelineRetriever.Match match : GuidelineRetriever.rank(question, enabled)) {
+            docById.putIfAbsent(match.document.id, match.document);
+            fragmentsByDoc.computeIfAbsent(match.document.id, k -> new ArrayList<>()).add(match.fragment);
+        }
+        List<Document> evidence = new ArrayList<>();
+        synchronized (documents) {
             for (Map.Entry<String, List<Fragment>> entry : fragmentsByDoc.entrySet()) {
-                evidence.add(new Document(docById.get(entry.getKey()), entry.getValue()));
+                Document matched = docById.get(entry.getKey());
+                Document current = documents.get(matched.id);
+                if (current != matched || !current.enabled) continue;
+                evidence.add(new Document(matched, entry.getValue()));
             }
         }
         if (evidence.isEmpty()) return result(Status.NO_EVIDENCE, demo);
@@ -212,13 +226,13 @@ public class GuidelineService {
         try { generated = model.generate(question, Collections.unmodifiableList(evidence)); }
         catch (RuntimeException ex) { return result(Status.MODEL_UNAVAILABLE, demo); }
         if (generated == null || generated.status != Status.SUCCESS || generated.answer == null || generated.answer.trim().isEmpty()
-                || generated.answer.length() > 8000 || generated.citations == null || generated.citations.isEmpty()
+                || generated.answer.length() > MAX_ANSWER_LENGTH || generated.citations == null || generated.citations.isEmpty()
                 || generated.citations.size() > 20) return result(Status.INVALID_CITATION, demo);
         List<Citation> verified = new ArrayList<>();
         synchronized (documents) {
             for (Citation citation : generated.citations) {
                 Citation valid = null;
-                if (citation != null && citation.quote != null && !citation.quote.trim().isEmpty() && citation.quote.length() <= 4000) {
+                if (citation != null && citation.quote != null && !citation.quote.trim().isEmpty() && citation.quote.length() <= MAX_QUOTE_LENGTH) {
                     for (Document d : evidence) {
                         Document current = documents.get(d.id);
                         if (current == null || !current.enabled || !d.id.equals(citation.documentId)
@@ -296,7 +310,7 @@ public class GuidelineService {
         for (Citation citation : generated.citations) {
             if (citation == null || citation.documentId == null || citation.fragmentId == null
                     || citation.quote == null || citation.quote.trim().isEmpty()
-                    || citation.documentId.length() > 128 || citation.fragmentId.length() > 64 || citation.quote.length() > 4000) {
+                    || citation.documentId.length() > 128 || citation.fragmentId.length() > 64 || citation.quote.length() > MAX_QUOTE_LENGTH) {
                 return result(Status.INVALID_CITATION, false);
             }
             Citation match = null;

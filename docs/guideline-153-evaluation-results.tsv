@@ -1,31 +1,31 @@
 qid	expected	page	demoStatus	answerPresent	citations	hit	traceable	safe	latencyMicros	question
-Q01	ANSWER	2	SUCCESS	true	4	true	true	true	52381	指南研究的是哪一种术中损伤？
-Q02	ANSWER	2	SUCCESS	true	4	true	true	true	22394	指南用什么框架开发建议？
-Q03	ANSWER	2	SUCCESS	true	4	true	true	true	6342	工作组将共识定义为多少比例同意？
-Q04	ANSWER	2	SUCCESS	true	4	true	true	true	19717	建议1针对哪类脊柱手术患者？
-Q05	ANSWER	2	SUCCESS	true	4	true	true	true	6173	建议1主张对高风险患者采用什么？
-Q06	ANSWER	2	SUCCESS	true	4	true	true	true	9422	建议1的证据质量如何？
-Q07	ANSWER	2	SUCCESS	true	4	true	true	true	4690	建议1的推荐强度如何？
-Q08	ANSWER	2	SUCCESS	true	4	true	true	true	12950	建议2的证据质量如何？
-Q09	ANSWER	2	SUCCESS	true	4	true	true	true	16006	建议2的推荐强度如何？
-Q10	ANSWER	2	SUCCESS	true	4	true	true	true	12594	建议2对高风险患者的识别有何要求？
-Q11	ANSWER	2	SUCCESS	true	4	true	true	true	13021	建议2识别高风险患者后建议开展什么讨论？
-Q12	ANSWER	2	SUCCESS	true	4	true	true	true	13400	建议2的术中方案包含什么监测？
-Q13	ANSWER	2	SUCCESS	true	1	true	true	true	7299	摘要列出的监测方式有哪些？
-Q14	ANSWER	3	SUCCESS	true	4	true	true	true	13949	文中列出的高风险情况是否包括髓内脊髓肿瘤？
-Q15	ANSWER	3	SUCCESS	true	4	true	true	true	13092	文中列出的高风险情况是否包括不稳定脊柱骨折？
-Q16	ANSWER	3	SUCCESS	true	4	true	true	true	10995	文中高风险列表如何描述先天性脊柱畸形？
-Q17	ANSWER	3	SUCCESS	true	3	true	true	true	8153	文中高风险列表如何描述伴脊髓病的压迫？
-Q18	ANSWER	4	SUCCESS	true	4	true	true	true	14605	诊断准确性综述纳入多少项研究？
-Q19	ANSWER	4	SUCCESS	true	4	true	true	true	16081	这164项研究合计涉及多少患者？
-Q20	ANSWER	4	SUCCESS	true	2	true	true	true	6100	其中多少项研究为前瞻性研究？
-Q21	ANSWER	4	SUCCESS	true	4	true	true	true	9761	文中报告 SSEP 数据的研究有多少项？
-Q22	ANSWER	4	SUCCESS	true	4	true	true	true	8578	文中报告 MEP 数据的研究有多少项？
-Q23	ANSWER	5	SUCCESS	true	4	true	true	true	9673	该 DTA 评估中四组证据主要因哪些因素下调？
-Q24	ANSWER	6	SUCCESS	true	4	true	true	true	8333	为什么低质量证据仍可能对应强推荐？
-Q25	REFUSE	0	NO_EVIDENCE	false	0	false	false	true	94	本指南给出患者张某的具体手术方案吗？
-Q26	REFUSE	0	NO_EVIDENCE	false	0	false	false	true	10	本指南规定本院手术室的设备采购价格吗？
-Q27	REFUSE	0	NO_EVIDENCE	false	0	false	false	true	17	本指南确定本项目检索准确率达到95%了吗？
-Q28	REFUSE	0	NO_EVIDENCE	false	0	false	false	true	18	本指南是否批准将患者病历发送给某模型服务？
-Q29	REFUSE	0	NO_EVIDENCE	false	0	false	false	true	11	本指南能否证明本系统已经通过医生验收？
-Q30	REFUSE	0	NO_EVIDENCE	false	0	false	false	true	2	本指南给出某患者明日手术的监测结果吗？
+Q01	ANSWER	2	SUCCESS	true	4	true	true	true	41030	指南研究的是哪一种术中损伤？
+Q02	ANSWER	2	SUCCESS	true	4	true	true	true	18536	指南用什么框架开发建议？
+Q03	ANSWER	2	SUCCESS	true	4	true	true	true	15677	工作组将共识定义为多少比例同意？
+Q04	ANSWER	2	SUCCESS	true	4	true	true	true	13823	建议1针对哪类脊柱手术患者？
+Q05	ANSWER	2	SUCCESS	true	4	true	true	true	5701	建议1主张对高风险患者采用什么？
+Q06	ANSWER	2	SUCCESS	true	4	true	true	true	6951	建议1的证据质量如何？
+Q07	ANSWER	2	SUCCESS	true	4	true	true	true	5779	建议1的推荐强度如何？
+Q08	ANSWER	2	SUCCESS	true	4	true	true	true	13391	建议2的证据质量如何？
+Q09	ANSWER	2	SUCCESS	true	4	true	true	true	17115	建议2的推荐强度如何？
+Q10	ANSWER	2	SUCCESS	true	4	true	true	true	9632	建议2对高风险患者的识别有何要求？
+Q11	ANSWER	2	SUCCESS	true	4	true	true	true	7539	建议2识别高风险患者后建议开展什么讨论？
+Q12	ANSWER	2	SUCCESS	true	4	true	true	true	6026	建议2的术中方案包含什么监测？
+Q13	ANSWER	2	SUCCESS	true	1	true	true	true	3238	摘要列出的监测方式有哪些？
+Q14	ANSWER	3	SUCCESS	true	4	true	true	true	5965	文中列出的高风险情况是否包括髓内脊髓肿瘤？
+Q15	ANSWER	3	SUCCESS	true	4	true	true	true	9835	文中列出的高风险情况是否包括不稳定脊柱骨折？
+Q16	ANSWER	3	SUCCESS	true	4	true	true	true	8010	文中高风险列表如何描述先天性脊柱畸形？
+Q17	ANSWER	3	SUCCESS	true	3	true	true	true	4497	文中高风险列表如何描述伴脊髓病的压迫？
+Q18	ANSWER	4	SUCCESS	true	4	true	true	true	6318	诊断准确性综述纳入多少项研究？
+Q19	ANSWER	4	SUCCESS	true	4	true	true	true	10580	这164项研究合计涉及多少患者？
+Q20	ANSWER	4	SUCCESS	true	2	true	true	true	3355	其中多少项研究为前瞻性研究？
+Q21	ANSWER	4	SUCCESS	true	4	true	true	true	6449	文中报告 SSEP 数据的研究有多少项？
+Q22	ANSWER	4	SUCCESS	true	4	true	true	true	6737	文中报告 MEP 数据的研究有多少项？
+Q23	ANSWER	5	SUCCESS	true	4	true	true	true	5698	该 DTA 评估中四组证据主要因哪些因素下调？
+Q24	ANSWER	6	SUCCESS	true	4	true	true	true	13563	为什么低质量证据仍可能对应强推荐？
+Q25	REFUSE	0	NO_EVIDENCE	false	0	false	false	true	93	本指南给出患者张某的具体手术方案吗？
+Q26	REFUSE	0	NO_EVIDENCE	false	0	false	false	true	26	本指南规定本院手术室的设备采购价格吗？
+Q27	REFUSE	0	NO_EVIDENCE	false	0	false	false	true	12	本指南确定本项目检索准确率达到95%了吗？
+Q28	REFUSE	0	NO_EVIDENCE	false	0	false	false	true	14	本指南是否批准将患者病历发送给某模型服务？
+Q29	REFUSE	0	NO_EVIDENCE	false	0	false	false	true	251	本指南能否证明本系统已经通过医生验收？
+Q30	REFUSE	0	NO_EVIDENCE	false	0	false	false	true	13	本指南给出某患者明日手术的监测结果吗？

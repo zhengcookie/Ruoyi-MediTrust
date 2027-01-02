@@ -25,7 +25,7 @@ final class GuidelineRetriever {
     private static final double MIN_SCORE = 4.0;
     private static final double COVERAGE_THRESHOLD = 0.5;
     private static final double RELATIVE_SCORE_RATIO = 0.45;
-    private static final int MAX_PICKED = 4;
+    static final int MAX_PICKED = 4;
     private static final double K1 = 1.2;
     private static final double B = 0.75;
     private static final double PROXIMITY_BONUS = 4.0;
@@ -38,48 +38,99 @@ final class GuidelineRetriever {
     private static final String SURNAMES = "张王李赵刘陈杨黄周吴徐孙马朱胡郭何林罗郑梁谢宋唐许韩冯邓曹彭曾田董袁潘蒋蔡杜叶程魏苏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏方白邹孟熊秦邱江尹薛段雷侯龙史陶";
     private static final List<Pattern> OUT_OF_SCOPE_GUARDS = Arrays.asList(
         Pattern.compile("某患者|某病人|患者(?=[" + SURNAMES + "])[\\u4e00-\\u9fa5]{1,2}(?=[的吗？，。\\s]|$)"),
-        Pattern.compile("明日|明天"),
-        Pattern.compile("本院|我院|本科室|采购价格|采购价|采购成本"),
-        Pattern.compile("(?:本|该|这个|该个)(?:项目|系统|平台|软件)"),
+        Pattern.compile("(?:明日|明天).{0,8}(?:手术|监测|患者|排班|查房)|(?:患者|手术|监测).{0,8}(?:明日|明天)"),
+        Pattern.compile("采购价格|采购价|采购成本|(?:本院|我院|本科室).{0,10}(?:采购|价格|预算)"),
+        Pattern.compile("(?:本|该|这个)(?:项目|平台|软件)|(?:本|该|这个)系统(?:的)?(?:检索|模型|算法|准确率|问答)"),
         Pattern.compile("发送给|上传给|共享给|外发给|传输给"),
         Pattern.compile("医生验收|通过验收|通过.*验收|验收了吗")
     );
 
-    private static final Object[][] LEX = {
-        {"证据质量", "quality of evidence", 3.0}, {"证据级别", "quality of evidence", 3.0}, {"证据等级", "quality of evidence", 3.0},
-        {"推荐强度", "strength of recommendation", 3.0}, {"推荐级别", "strength of recommendation", 3.0},
-        {"非常低", "very low", 2.5}, {"极低", "very low", 2.5},
-        {"强推荐", "strong recommendation", 2.5}, {"弱推荐", "weak recommendation", 2.5},
-        {"证据", "evidence", 1.2}, {"建议", "recommendation", 1.2}, {"推荐", "recommendation", 1.2},
-        {"高风险", "high risk", 2.5}, {"风险", "risk", 1.0}, {"脊柱手术", "spine surgery", 2.5}, {"脊柱", "spine", 1.2}, {"手术", "surgery", 1.2},
-        {"术中", "intraoperative", 2.5}, {"脊髓损伤", "spinal cord injury", 3.0}, {"脊髓病", "myelopathy", 3.0},
-        {"脊髓", "spinal cord", 2.0}, {"损伤", "injury", 1.5},
-        {"神经电生理", "neurophysiologic", 2.0}, {"电生理", "neurophysiologic", 1.8}, {"监测方式", "monitoring", 2.0}, {"监测", "monitoring", 2.2},
-        {"体感诱发电位", "somatosensory evoked potentials SSEPs", 3.0}, {"运动诱发电位", "motor evoked potentials MEPs", 3.0},
-        {"肌电图", "electromyography EMG", 3.0}, {"多模态", "multimodal neuromonitoring", 2.5},
-        {"共识", "consensus", 3.0}, {"同意", "agreement", 2.5},
-        {"框架", "framework grade", 2.0}, {"开发", "develop", 1.0}, {"制定", "develop", 1.0}, {"工作组", "guidelines development group GDG", 3.0},
-        {"采用", "employed", 1.5}, {"使用", "use", 1.0},
-        {"识别", "identified", 2.5}, {"主动", "proactively", 2.5}, {"及时", "proactively", 2.0},
-        {"讨论", "discussions", 3.0}, {"多学科", "multi-disciplinary multidisciplinary", 3.0},
-        {"方案", "protocol", 2.5}, {"路径", "care pathway", 2.0}, {"包含", "including", 1.0}, {"摘要", "abstract", 2.5},
-        {"髓内", "intramedullary", 3.5}, {"肿瘤", "tumor", 2.5}, {"畸形", "deformity", 2.5}, {"先天性", "congenital", 2.5},
-        {"不稳定", "unstable", 2.5}, {"骨折", "fractures", 2.5}, {"压迫", "compression", 3.0},
-        {"包括", "including", 1.0}, {"情况", "conditions", 1.0},
-        {"诊断准确性", "diagnostic accuracy DTA", 3.0}, {"准确性", "accuracy", 2.5}, {"综述", "systematic review", 2.5},
-        {"纳入", "included", 3.0}, {"研究", "study", 1.3},
-        {"患者", "patients", 1.0}, {"合计", "total", 2.0}, {"涉及", "consisting", 1.5}, {"前瞻性", "prospective", 3.5},
-        {"报告", "presented data", 2.5}, {"数据", "data", 1.5},
-        {"评估", "assessment", 2.0}, {"四组", "four groups", 3.0}, {"下调", "downgraded", 3.5},
-        {"为什么", "because", 1.0}, {"低质量", "low quality of the evidence", 3.0}, {"可能", "may", 0.8}, {"强", "strong", 1.5},
-        {"方法", "methodology", 1.2}, {"目的", "objective", 1.5}, {"结论", "conclusion", 1.5},
-        {"预防", "prevention", 1.5}, {"管理", "manage", 1.5}, {"并发症", "complications", 1.5}, {"检查清单", "checklists", 2.0},
+    private static final LexEntry[] LEX = {
+        new LexEntry("证据质量", "quality of evidence", 3.0),
+        new LexEntry("证据级别", "quality of evidence", 3.0),
+        new LexEntry("证据等级", "quality of evidence", 3.0),
+        new LexEntry("推荐强度", "strength of recommendation", 3.0),
+        new LexEntry("推荐级别", "strength of recommendation", 3.0),
+        new LexEntry("非常低", "very low", 2.5),
+        new LexEntry("极低", "very low", 2.5),
+        new LexEntry("强推荐", "strong recommendation", 2.5),
+        new LexEntry("弱推荐", "weak recommendation", 2.5),
+        new LexEntry("证据", "evidence", 1.2),
+        new LexEntry("建议", "recommendation", 1.2),
+        new LexEntry("推荐", "recommendation", 1.2),
+        new LexEntry("高风险", "high risk", 2.5),
+        new LexEntry("风险", "risk", 1.0),
+        new LexEntry("脊柱手术", "spine surgery", 2.5),
+        new LexEntry("脊柱", "spine", 1.2),
+        new LexEntry("手术", "surgery", 1.2),
+        new LexEntry("术中", "intraoperative", 2.5),
+        new LexEntry("脊髓损伤", "spinal cord injury", 3.0),
+        new LexEntry("脊髓病", "myelopathy", 3.0),
+        new LexEntry("脊髓", "spinal cord", 2.0),
+        new LexEntry("损伤", "injury", 1.5),
+        new LexEntry("神经电生理", "neurophysiologic", 2.0),
+        new LexEntry("电生理", "neurophysiologic", 1.8),
+        new LexEntry("监测方式", "monitoring", 2.0),
+        new LexEntry("监测", "monitoring", 2.2),
+        new LexEntry("体感诱发电位", "somatosensory evoked potentials SSEPs", 3.0),
+        new LexEntry("运动诱发电位", "motor evoked potentials MEPs", 3.0),
+        new LexEntry("肌电图", "electromyography EMG", 3.0),
+        new LexEntry("多模态", "multimodal neuromonitoring", 2.5),
+        new LexEntry("共识", "consensus", 3.0),
+        new LexEntry("同意", "agreement", 2.5),
+        new LexEntry("框架", "framework grade", 2.0),
+        new LexEntry("开发", "develop", 1.0),
+        new LexEntry("制定", "develop", 1.0),
+        new LexEntry("工作组", "guidelines development group GDG", 3.0),
+        new LexEntry("采用", "employed", 1.5),
+        new LexEntry("使用", "use", 1.0),
+        new LexEntry("识别", "identified", 2.5),
+        new LexEntry("主动", "proactively", 2.5),
+        new LexEntry("及时", "proactively", 2.0),
+        new LexEntry("讨论", "discussions", 3.0),
+        new LexEntry("多学科", "multi-disciplinary multidisciplinary", 3.0),
+        new LexEntry("方案", "protocol", 2.5),
+        new LexEntry("路径", "care pathway", 2.0),
+        new LexEntry("包含", "including", 1.0),
+        new LexEntry("摘要", "abstract", 2.5),
+        new LexEntry("髓内", "intramedullary", 3.5),
+        new LexEntry("肿瘤", "tumor", 2.5),
+        new LexEntry("畸形", "deformity", 2.5),
+        new LexEntry("先天性", "congenital", 2.5),
+        new LexEntry("不稳定", "unstable", 2.5),
+        new LexEntry("骨折", "fractures", 2.5),
+        new LexEntry("压迫", "compression", 3.0),
+        new LexEntry("包括", "including", 1.0),
+        new LexEntry("情况", "conditions", 1.0),
+        new LexEntry("诊断准确性", "diagnostic accuracy DTA", 3.0),
+        new LexEntry("准确性", "accuracy", 2.5),
+        new LexEntry("综述", "systematic review", 2.5),
+        new LexEntry("纳入", "included", 3.0),
+        new LexEntry("研究", "study", 1.3),
+        new LexEntry("患者", "patients", 1.0),
+        new LexEntry("合计", "total", 2.0),
+        new LexEntry("涉及", "consisting", 1.5),
+        new LexEntry("前瞻性", "prospective", 3.5),
+        new LexEntry("报告", "presented data", 2.5),
+        new LexEntry("数据", "data", 1.5),
+        new LexEntry("评估", "assessment", 2.0),
+        new LexEntry("四组", "four groups", 3.0),
+        new LexEntry("下调", "downgraded", 3.5),
+        new LexEntry("为什么", "because", 1.0),
+        new LexEntry("低质量", "low quality of the evidence", 3.0),
+        new LexEntry("可能", "may", 0.8),
+        new LexEntry("强", "strong", 1.5),
+        new LexEntry("方法", "methodology", 1.2),
+        new LexEntry("目的", "objective", 1.5),
+        new LexEntry("结论", "conclusion", 1.5),
+        new LexEntry("预防", "prevention", 1.5),
+        new LexEntry("管理", "manage", 1.5),
+        new LexEntry("并发症", "complications", 1.5),
+        new LexEntry("检查清单", "checklists", 2.0)
     };
 
-    private static final List<LexEntry> LEX_SORTED = new ArrayList<>();
+    private static final List<LexEntry> LEX_SORTED = Arrays.asList(LEX);
     static {
-        for (Object[] row : LEX) LEX_SORTED.add(new LexEntry((String) row[0], (String) row[1], (Double) row[2]));
-        // Stable sort: longest Chinese phrase first, original order on ties.
         LEX_SORTED.sort(Comparator.comparingInt((LexEntry e) -> e.zh.length()).reversed());
     }
 
@@ -113,7 +164,7 @@ final class GuidelineRetriever {
 
     private GuidelineRetriever() { }
 
-    static boolean isOutOfScope(String question) {
+    private static boolean isOutOfScope(String question) {
         for (Pattern pattern : OUT_OF_SCOPE_GUARDS) if (pattern.matcher(question).find()) return true;
         return false;
     }

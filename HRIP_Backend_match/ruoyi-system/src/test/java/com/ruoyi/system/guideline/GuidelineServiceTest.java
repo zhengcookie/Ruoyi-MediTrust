@@ -161,5 +161,40 @@ class GuidelineServiceTest {
             assertNull(refused.answer);
             assertTrue(refused.citations.isEmpty());
         }
+        GuidelineService.Answer algorithmGuard = s.ask("本系统的检索准确率是多少？", (question, evidence) -> {
+            fail("model must not be called for system accuracy claim: " + question);
+            return null;
+        }, false);
+        assertEquals(GuidelineService.Status.NO_EVIDENCE, algorithmGuard.status);
+    }
+
+    @Test void guardrailsDoNotBlanketBlockGeneralPhrases() {
+        GuidelineService s = new GuidelineService();
+        s.add("综述示例", "example", "2024", "本系统综述 与 systematic review 说明文字。明日复查的文献一般讨论。");
+        boolean[] called = {false};
+        GuidelineService.Answer answer = s.ask("本系统综述", (q, e) -> {
+            called[0] = true;
+            return new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "ok", Collections.singletonList(
+                new GuidelineService.Citation(e.get(0).id, "本系统综述")), false);
+        }, false);
+        assertEquals(GuidelineService.Status.SUCCESS, answer.status);
+        assertTrue(called[0], "general phrasing '本系统综述' must not be blocked by guardrail");
+    }
+
+    @Test void demoModelTruncatesLongParagraphQuoteWithinLimit() {
+        GuidelineService s = new GuidelineService();
+        StringBuilder paragraph = new StringBuilder();
+        for (int i = 0; i < 150; i++) paragraph.append("Intraoperative spinal cord monitoring evidence paragraph sentence. ");
+        assertTrue(paragraph.length() > 8000);
+        GuidelineService.Document d = s.add("长段落指南", "example", "2024", paragraph.toString());
+        GuidelineService.Answer demo = s.ask("spinal cord monitoring", true);
+        assertEquals(GuidelineService.Status.SUCCESS, demo.status);
+        assertEquals(1, demo.citations.size());
+        String quote = demo.citations.get(0).quote;
+        assertTrue(quote.length() > 0 && quote.length() <= 4000);
+        assertEquals("paragraph-1", demo.citations.get(0).fragmentId);
+        assertEquals(d.fragments.get(0).id, demo.citations.get(0).fragmentId);
+        assertTrue(d.fragments.get(0).text.startsWith(quote));
+        assertTrue(demo.answer.contains(quote));
     }
 }

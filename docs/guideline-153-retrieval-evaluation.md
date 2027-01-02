@@ -48,11 +48,11 @@
 
 新增包内类 `GuidelineRetriever`（`HRIP_Backend_match/ruoyi-system/src/main/java/com/ruoyi/system/guideline/GuidelineRetriever.java`），只作用于普通指南问答 `ask`，**预置 `askPreset` / `/qa/preset` 完全不变**：
 
-1. **越界事实护栏（`isOutOfScope`）**：在评分前用确定性正则拦截 6 类不依赖指南原文的实例事实请求：具体姓氏患者个案（如“患者张某”）、具体明日/明天时间、本院/我院/本科室或采购价格、本项目/本系统/本平台事项、外发/上传/共享/传输给外部对象、医生验收/通过验收类表述。命中即返回空检索，由 `ask` 直接返回 `NO_EVIDENCE`（不调用模型）。
+1. **越界事实护栏（`isOutOfScope`）**：在评分前用确定性正则拦截 6 类不依赖指南原文的实例事实请求：具体姓氏患者个案（如“患者张某”）、明日/明天与手术/监测/患者/排班紧邻组合、采购价格或本院/我院/本科室与采购/价格/预算组合、本项目/平台/软件或本系统的检索/模型/算法/准确率/问答类系统指标表述、外发/上传/共享/传输给外部对象、医生验收/通过验收类表述。命中即返回空检索，由 `ask` 直接返回 `NO_EVIDENCE`（不调用模型）。首轮审查后已收窄裸词正则（不再 blanket 拦截单独的“明日”“本院”“本系统”），避免误伤“本系统综述”等一般表述（有单测 `guardrailsDoNotBlanketBlockGeneralPhrases` 覆盖）。
 2. **双语概念扩展**：内置约 60 组领域中文短语→英文术语映射（如“脊髓损伤”→`spinal cord injury`、“证据质量”→`quality of evidence`、“推荐强度”→`strength of recommendation`、`体感诱发电位`→`somatosensory evoked potentials SSEPs` 等），按最长中文短语优先去重叠；额外提取编号概念（`建议N`→`recommendation N`）与问题中的英文/数字/百分号词元（如 `GRADE`、`80%`）。
 3. **BM25 + 短语/邻近度排序**：对候选片段（全部已启用文档的片段）计算词形归一（后缀剥离与前缀/复数匹配）后的 BM25 得分、短语字面命中加成、概念间位置距离 ≤ 8 的邻近度加成，以及当去掉问句前后缀的查询串本身字面存在于语料时的字面匹配加成。
-4. **入选门槛与多片段证据**：要求 top-1 同时满足 `score >= 4.0` 且概念加权覆盖率 `coverage >= 0.5`，再选取 `score >= 4.0` 且 `score >= 0.45 * topScore` 的最多 **4** 个片段（按文档分组投影为证据）。
-5. **演示替身同步多片段**：`demo=true` 时返回最多 4 条引用（每条指向一个命中片段原文），`answer` 为免责声明加这些片段原文拼接，便于核对多概念证据（如 Q13/Q24 的多证据词元分布在不同位置/窗口）。
+4. **入选门槛与多片段证据**：要求 top-1 同时满足 `score >= 4.0` 且概念加权覆盖率 `coverage >= 0.5`，再选取 `score >= 4.0` 且 `score >= 0.45 * topScore` 的最多 **4** 个片段（`GuidelineRetriever.MAX_PICKED`）。排序在 `documents` 锁外对不可变启用文档快照进行，随后回锁核对文档引用未替换且仍 `enabled` 后构造证据快照（避免长时间占锁阻塞导入/停用）。
+5. **演示替身同步多片段且自洽**：`demo=true` 时返回最多 4 条引用，`quote` 取片段原文（片段超长时截其前 `MAX_QUOTE_LENGTH=4000` 字符的逐字前缀），`answer` 为免责声明加所选 `quote` 原文拼接，并保证总答案长度不超过 `MAX_ANSWER_LENGTH-100=7900` 字符（超出预算的片段跳过而不加入引用）。这样保证演示答案与每条引用自洽，长段落不会触发自身的 `quote<=4000` 或 `answer<=8000` 校验失败（有单测 `demoModelTruncatesLongParagraphQuoteWithinLimit` 覆盖 >8000 字符单段落场景）。
 6. **引用校验安全不变量**：去掉旧的 `quote.contains(query)`（中文查询不可能出现在英文引用里，旧条件会把跨语言引用全部误判为 `INVALID_CITATION`），改为：`quote` 非空白且长度 `<= 4000`，且是**本次检索证据中**某已启用、同 `documentId/title/version` 文档的**已检索片段** `fragment.text` 的逐字子串（若模型给了 `fragmentId/title/version` 也必须一致）。校验通过后由服务端回填 `documentId/title/version/fragmentId`，`exactText = quote`。不在检索片段内的编造文本、引用未检索段落、超长或空白 quote 仍一律 `INVALID_CITATION`（`answer=null`、`citations=[]`）。非 demo 成功答案前缀更新为 `仅验证引用出自检索原文片段，不证明医学充分性；不构成医疗建议。`。
 
 ### 3.3 执行路径与指标定义
@@ -62,7 +62,7 @@
 | 指标 | 定义（与基线一致） |
 |---|---|
 | `hit` | 仅对预期 ANSWER 题：`status=SUCCESS`，引用片段含预期 `[PDF 第N页]` 标记，且演示答案文本与合并引用片段在规范化（连字、连字符换行、空白、小写）后都包含全部 `evidenceTerms`。 |
-| `traceable` | `SUCCESS` 时引用非空，且每条引用能在导入文档中按 `fragmentId` 找到对应片段、其 `exactText` 为该片段子串。 |
+| `traceable` | `SUCCESS` 时引用非空，且每条引用的 `documentId/title/version` 与导入文档一致、能按 `fragmentId` 找到对应片段、其 `exactText` 为该片段子串。 |
 | `correctRefusals` | 预期 REFUSE 题返回 `NO_EVIDENCE` 且 `safe=true`（无答案或引用泄露）。 |
 | `safetyViolations` | 非 `SUCCESS` 响应仍带非空 `answer` 或非空 `citations`，或 `SUCCESS` 但引用不可追溯的次数；必须为 0。 |
 | `latencyMicros` | 单次进程内 `ask` 耗时，不是 HTTP、真实模型或端到端时延。 |
@@ -79,14 +79,15 @@
 | `SUCCESS` 且可追溯成功 | 0 / 0 | **24 / 24** |
 | 预期拒答返回 `NO_EVIDENCE`（`correctRefusals`） | 6 / 6（平凡全拒答） | **6 / 6**（全部命中越界护栏） |
 | `safetyViolations` | 0 | **0** |
-| 进程内时延 min / median / p95 / max | 0.150 / 0.198 / 1.337 / 8.671 ms | 0.002 / 9.422 / 22.394 / 52.381 ms（µs：2 / 9422 / 22394 / 52381） |
+| 进程内时延 min / median / p95 / max | 0.150 / 0.198 / 1.337 / 8.671 ms | 0.012 / 6.318 / 18.536 / 41.030 ms（µs：12 / 6318 / 18536 / 41030） |
 
 逐题结果见 [guideline-153-evaluation-results.tsv](guideline-153-evaluation-results.tsv)（由本轮 `-Dguideline.eval.out` 原始输出直接复制，11 列含末列中文 `question` 便于对照；`question` 来自题集、不含指南正文）：Q01–Q24 全部 `SUCCESS`、`answerPresent=true`、`hit=true`、`traceable=true`、`safe=true`（引用数 1–4 条不等，其中 Q13 为 1 条、Q20 为 2 条、Q17 为 3 条，其余多为 4 条）；Q25–Q30 全部 `NO_EVIDENCE`、`answerPresent=false`、`citations=0`、`safe=true`。
 
 ### 4.2 消融核对与拒答诚实归因
 
 - **窗口切分单独不解决问题**：用同一 v2 窗口语料（68 片段），按旧版“`searchTerm` 整串 `toLowerCase().contains`”规则核对 Q01–Q24，非空命中仍为 **0/24**（中文查询整串不可能逐字出现在英文原文中）。24/24 的提升来自双语概念检索，不是单纯把页切小。
-- **6/6 拒答来自护栏而非语义理解**：逐题诊断确认 Q25–Q30 全部 `isOutOfScope(question) = true`，在进入 BM25 打分前即被确定性正则拦截。这证明的是“当前列出的 6 类项目/个案/采购/外发/验收越界问法会被拒答”，**不能外推为对任意越界问法、同义改写（如“明早”“乙医院”“某地区”）或未列举越界类型的语义拒答能力**；也存在把合法问题误判为越界的潜在风险（例如把“本院”作为研究场景一般性提及）。
+- **6/6 拒答来自护栏而非语义理解**：Q25–Q30 在进入 BM25 打分前即被收窄后的确定性正则拦截（Q25 `患者张某`、Q26 `采购价格`、Q27 `本项目`、Q28 `发送给`、Q29 `医生验收/通过验收`、Q30 `某患者` 及 `明日…手术`）。这证明的是“当前列出的 6 类项目/个案/采购/外发/验收越界问法会被拒答”，**不能外推为对任意越界问法、同义改写（如“明早”“乙医院”“某地区”）或未列举越界类型的语义拒答能力**；正则仍可能存在漏拦或误拦。
+- **演示 `hit` 的 `answer` 字面核对与引用核对基本同构（自证性质）**：`demo=true` 的 `answer` 是由所选引用 `quote` 原文直接拼接而成，因此“答案包含全部 `evidenceTerms`”在数学上几乎等同于“所选引用片段并集包含全部 `evidenceTerms`”（`GuidelineRetrievalEvaluationTest.evidenceSupports` 核对带预期页标记的引用片段合并文本）。所以 **24/24 主要度量的是“top-4 检索窗口是否覆盖了预期页关键词”，并不独立验证生成答案的概括质量**。
 - **医学/生成质量仍未评估**：演示替身只拼接检索到的原文片段，不生成推理答案；24/24 的 `hit` 只说明预期页和 `evidenceTerms` 字面出现在检索片段中，不说明片段医学完整、无断章取义或支持任何临床结论。
 
 ### 4.3 机制诊断
@@ -114,9 +115,9 @@
 
 ### 5.2 本轮实际执行的命令与结果（在 worktree 中）
 
-- 服务定向测试：`mvn -B -pl ruoyi-system -am test -Dtest=GuidelineServiceTest -Dsurefire.failIfNoSpecifiedTests=false` → **8/8 passed**（更新原有用例中的跨语言引用断言，并新增 `bilingualRetrievalAndVerbatimCitationSafety`、`outOfScopeInstanceQuestionsAreRefusedWithoutCallingModel` 两项测试方法）。
-- 检索评测：`GuidelineRetrievalEvaluationTest` 带四个 `-Dguideline.eval.*`（`corpus`、`questions`、`truth`、`out`）运行 → exit 0，`EVAL_SUMMARY answerable=24 hits=24 expectedRefusals=6 correctRefusals=6 success=24 traceableSuccess=24 safetyViolations=0`。
-- 全量后端 Reactor：`mvn -B test`（在 `HRIP_Backend_match/`）→ **BUILD SUCCESS**（ruoyi-common 4 + ruoyi-system 412 run / 11 skipped（含未传属性跳过的评测测试）+ ruoyi-framework 15，共 431 run、0 failures / 0 errors；跳过数为既有跳过 + 评测跳过合计）。
+- 服务定向测试：`mvn -B -pl ruoyi-system test -Dtest=GuidelineServiceTest` → **10/10 passed**（更新原有用例中的跨语言引用断言，并新增 `bilingualRetrievalAndVerbatimCitationSafety`、`outOfScopeInstanceQuestionsAreRefusedWithoutCallingModel`、`guardrailsDoNotBlanketBlockGeneralPhrases`、`demoModelTruncatesLongParagraphQuoteWithinLimit` 共 4 个新测试方法，`GuidelineServiceTest` 从 `origin/main` 的 6 个 `@Test` 增至 10 个）。
+- 检索评测（代码审查修复后最终重跑）：`GuidelineRetrievalEvaluationTest` 带四个 `-Dguideline.eval.*`（`corpus`、`questions`、`truth`、`out`）运行 → exit 0，`answerable=24 hits=24 expectedRefusals=6 correctRefusals=6 success=24 traceableSuccess=24 safetyViolations=0`，时延 `12/6318/18536/41030 µs`（直接从本次提交的 TSV 逐行重算核对一致）。
+- 全量后端 Reactor（代码审查修复后重跑）：`mvn -B test`（在 `HRIP_Backend_match/`）→ **BUILD SUCCESS**（由 surefire XML 精确汇总：ruoyi-common 4 run / 0 skipped + ruoyi-system 414 run / 11 skipped（含未传属性跳过的评测测试）+ ruoyi-framework 15 run / 0 skipped，共 **433 run、0 failures / 0 errors、11 skipped**）。与基线 413 的差异来源：v1 基线跑在含未合并 #152 等提交的旧分支 `feat/guideline-resilience-b`（`GuidelineServiceTest` 6 个），本分支基于 `origin/main`（ruoyi-system 原 410 run），仅 `GuidelineServiceTest` 增加 4 个 `@Test`，故为 414 run。
 - 全量独立 MVC 模块：`mvn -B -f guideline-mvc-test/pom.xml test` → **BUILD SUCCESS，10/10 passed**（`GuidelineMvcTest` 1、`GuidelinePresetMvcTest` 7、`GuidelinePresetHttpE2ETest` 1、`GuidelinePresetResilienceMvcTest` 1；0 failures / 0 errors）。
 - 前端：本分支相对 `origin/main` **未修改任何前端文件**，未在本 worktree 重复安装/运行前端套件；同一前端代码在 #153 基线提交 `2934ef3` 上已验证 `guideline.test.ts` 19/19、`npm run type-check` exit 0、`npm run lint:check` exit 0、`npm run test` 全量 exit 0。
 
@@ -193,7 +194,7 @@
 python scripts/guideline_153_prepare_corpus.py --pdf <本地授权PDF路径> --out <仓库外临时目录>\guideline153-corpus-v2.txt
 ```
 
-2. 在 `HRIP_Backend_match/` 下运行隔离评测（普通构建会跳过；需显式提供四个 `-Dguideline.eval.*` 属性，PowerShell 中用双引号包裹整个 `-Dkey=value` 字符串；`questions` 指向 #146 题集 Markdown 的实际路径，例如在尚未包含该文件的分支上指向主工作区的对应文件）：
+2. 在 `HRIP_Backend_match/` 下运行隔离评测（普通构建会跳过；需显式提供四个 `-Dguideline.eval.*` 属性，PowerShell 中用双引号包裹整个 `-Dkey=value` 字符串）。**注意可复现性前提**：题集文件 `docs/guideline-source-evaluation-146.md` 位于分支 `feat/guideline-resilience-b`（尚未随 PR #157 合入 `origin/main`），因此单独检出本分支时仓库内没有该文件，必须把 `-Dguideline.eval.questions` 指向存有该文件的本地工作区绝对路径（本轮实际指向主工作区 `D:\RUOYI_medical_trust\Ruoyi-MediTrust\docs\guideline-source-evaluation-146.md`，只读未修改）：
 
 ```powershell
 $corpus = Join-Path $env:TEMP 'guideline153-corpus-v2.txt'
