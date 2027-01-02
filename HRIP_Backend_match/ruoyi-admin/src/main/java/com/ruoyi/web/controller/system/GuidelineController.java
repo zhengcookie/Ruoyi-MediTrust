@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.system.guideline.FactoryPresetModelClient;
+import com.ruoyi.system.guideline.GuidelinePresetAuditFilter;
 import com.ruoyi.system.guideline.GuidelineService;
 import com.ruoyi.system.guideline.PresetCaseCatalog;
 import com.ruoyi.system.guideline.PresetModelClient;
@@ -12,6 +13,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+
+import javax.servlet.http.HttpServletRequest;
 
 @RestController
 @RequestMapping("/medical/guidelines")
@@ -67,7 +70,7 @@ public class GuidelineController {
 
     @PreAuthorize("@guidelineSecurity.hasRole('doctor')")
     @PostMapping("/qa/preset")
-    public ResponseEntity<AjaxResult> askPreset(@RequestBody(required = false) String rawBody) {
+    public ResponseEntity<AjaxResult> askPreset(@RequestBody(required = false) String rawBody, HttpServletRequest request) {
         // Parse inside the controller and return 400 directly: RuoYi GlobalExceptionHandler otherwise
         // maps HttpMessageNotReadableException / ResponseStatusException (RuntimeException) to HTTP 200 code=500.
         if (rawBody == null || rawBody.length() > 8192) return presetBadRequest("preset body required and must be <= 8192 chars");
@@ -86,7 +89,9 @@ public class GuidelineController {
         if (!caseId.matches("[a-z0-9][a-z0-9-]{0,63}") || PresetCaseCatalog.find(caseId) == null) {
             return presetBadRequest("unknown preset case");
         }
-        return ResponseEntity.ok(AjaxResult.success(guidelines.askPreset(caseId, presetModelClient)));
+        GuidelineService.Answer answer = guidelines.askPreset(caseId, presetModelClient);
+        request.setAttribute(GuidelinePresetAuditFilter.BUSINESS_STATUS_ATTRIBUTE, answer.status.name());
+        return ResponseEntity.ok(AjaxResult.success(answer));
     }
 
     private static ResponseEntity<AjaxResult> presetBadRequest(String message) {

@@ -173,6 +173,39 @@ class FactoryPresetModelClientTest {
         assertThrows(IllegalArgumentException.class, () -> new FactoryPresetModelClient(true, "tok", "http://evil.example.com/v1/chat/completions"));
     }
 
+    @Test void onlyExactControlledFactoryTargetOrValidatedLoopbackHttpAllowed() {
+        assertDoesNotThrow(() -> new FactoryPresetModelClient(false, "tok", FactoryPresetModelClient.DEFAULT_TARGET));
+        assertDoesNotThrow(() -> new FactoryPresetModelClient(false, "tok", "http://127.0.0.1:18080/v1/chat/completions"));
+        assertDoesNotThrow(() -> new FactoryPresetModelClient(false, "tok", "http://localhost:18080/v1/chat/completions"));
+        assertDoesNotThrow(() -> new FactoryPresetModelClient(false, "tok", "http://[::1]:18080/v1/chat/completions"));
+
+        String[] rejected = {
+            "https://evil.example.com/v1/chat/completions",
+            "https://ai.factory.pub.evil.example/v1/chat/completions",
+            "https://user:pass@ai.factory.pub/v1/chat/completions",
+            "https://ai.factory.pub/v1/chat/completions?redirect=https://evil.example",
+            "https://ai.factory.pub/v1/chat/completions#fragment",
+            "http://ai.factory.pub/v1/chat/completions",
+            "http://127.0.0.1.evil.example:18080/v1/chat/completions",
+            "http://localhost@evil.example:18080/v1/chat/completions",
+            "http://127.0.0.1:0/v1/chat/completions",
+            "http://127.0.0.1:18080?next=https://evil.example",
+            "http://127.0.0.1:18080/",
+            "http://127.0.0.1:18080/other",
+            "http://127.0.0.1:18080/v1/chat/completions/",
+            "http://localhost:18080/v1/chat/completions;x=1",
+            "http://[::1]:18080/v1/chat%2Fcompletions",
+            "https://ai.factory.pub\\@evil.example/v1/chat/completions",
+            ""
+        };
+        for (String target : rejected) {
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                    () -> new FactoryPresetModelClient(false, "tok", target), target);
+            assertFalse(ex.getMessage().contains("evil.example"), "error must not echo rejected target");
+            assertFalse(ex.getMessage().contains("tok"), "error must not echo token");
+        }
+    }
+
     private static byte[] readAll(InputStream in) throws java.io.IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[1024]; int n;

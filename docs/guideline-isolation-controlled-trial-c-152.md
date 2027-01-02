@@ -1,0 +1,144 @@
+# C 阶段 #152 隔离认证与受控试运行：实现证据与获准环境操作手册
+
+- 核验日期：2027-01-02（Asia/Shanghai）
+- 分支：`feat/guideline-resilience-b`（本地工作树，提交见分支 HEAD）
+- 依据：[票 #152](https://github.com/zhengcookie/Ruoyi-MediTrust/issues/152)、[普通问答模型接入计划](guideline-model-integration-plan.md) C 节、[隔离环境基线证据 #145](guideline-isolation-environment-evidence.md)
+- 约束：遵守 #143，本轮**未连接或修改现有数据库、Redis、区块链、证书、密钥，未调用真实 Factory，未修改代理或网关**。本轮只完成离线代码控制、离线测试和本操作手册。
+
+## 1. 结论
+
+离线可验证的外发控制、审计字段最小化和未认证/患者拒绝分类已经实现并有测试证据。真实环境中的认证、医生角色、患者拒绝、撤权、真实 Factory 调用、代理/网关不记正文以及同负载性能对比**尚未执行**，因为需要另行授权和获准的隔离环境。因此：
+
+- **不宣称 #152 完成，不宣称 C 阶段验收通过。** 票保持开放，等待获准环境验证。
+- 不宣称测试身份是生产认证，也不宣称离线角色状态变更测试等于真实数据库/Redis 撤权。
+- 性能阈值未由部署目标确定前，不宣称性能通过。
+- 本文件不是授权书；第 4 节的授权记录必须先由维护者填写并指向具体环境。
+
+## 2. 本轮离线实现与测试证据
+
+### 2.1 外发默认拒绝、受控目的地与总开关
+
+实现见 [`FactoryPresetModelClient.java`](../HRIP_Backend_match/ruoyi-system/src/main/java/com/ruoyi/system/guideline/FactoryPresetModelClient.java)。
+
+| 控制 | 代码事实 | 离线证据 | 尚不能证明 |
+| --- | --- | --- | --- |
+| 默认关闭外发 | 仅当环境变量 `GUIDELINE_PRESET_OUTBOUND_ENABLED` 精确为 `true` 才启用；服务端读取一次 | 审计测试 `disabledOutboundIsAuditedAsBusinessStatusWithoutSecretOrBody`：禁用时返回 `OUTBOUND_DISABLED`、审计无敏感内容且请求恰好委派到禁用客户端 1 次；零网络请求由 `FactoryPresetModelClientTest.defaultDisabledAndMissingOrUnsafeConfigMakeZeroNetworkRequests` 对本地 `HttpServer` 命中计数为 0 证明 | 未在真实服务进程验证重启后生效；未验证真实出网阻断 |
+| 受控 Factory 目的地 | 生产构造使用固定 `DEFAULT_TARGET=https://ai.factory.pub/v1/chat/completions`，不读取目标覆盖环境变量；`isAllowedTarget` 仅允许该精确目标，或经 URI 校验的本机回环 HTTP（只接受 `127.0.0.1`/`localhost`/`[::1]`、路径精确为 `/v1/chat/completions`、无 userinfo/query/fragment、端口 1..65535、无反斜杠/`@`），供测试与本机基线使用；拒绝时异常消息不回显目标或令牌 | `FactoryPresetModelClientTest`（6 tests）：允许受控目标及合法回环，拒绝其他 HTTPS、userinfo、query、fragment、外部 HTTP、伪造主机、端口 0、回环非 `/v1/chat/completions` 路径/尾部斜杠/矩阵参数/编码路径、反斜杠，且错误不泄漏样例目标/令牌 | 未证明真实网络出口防火墙/代理只放行 Factory；未验证 DNS/TLS/重定向；代码校验不等于部署网络策略 |
+| 密钥只在服务端 | `FactoryPresetModelClient.fromEnvironment()` 从服务端环境变量 `FACTORY_API_KEY` 读取；前端 API 仅发送 `{caseId}`；已检索前端源码无 `FACTORY_API_KEY` 引用 | 代码审查、前端 [`guideline.ts`](../ruoyi-web-vue3-ts/src/api/guideline.ts#L47-L49)；定向测试确认拒绝路径不泄漏服务端令牌样例 | 未在获准环境完成真实密钥注入/轮换演练；未验证代理、网关、浏览器扩展、日志聚合器不记录正文或请求头 |
+
+实现不读取目标覆盖环境变量；仓库根目录未跟踪的 `factory-model-config.example.ps1` 未被代码或本手册引用，不构成配置依据。
+
+### 2.2 审计最小化与拒绝分类
+
+实现见 [`GuidelinePresetAuditFilter.java`](../HRIP_Backend_match/ruoyi-system/src/main/java/com/ruoyi/system/guideline/GuidelinePresetAuditFilter.java)、[`GuidelineController.java`](../HRIP_Backend_match/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/GuidelineController.java)、[`GlobalExceptionHandler.java`](../HRIP_Backend_match/ruoyi-framework/src/main/java/com/ruoyi/framework/web/exception/GlobalExceptionHandler.java)、[`AuthenticationEntryPointImpl.java`](../HRIP_Backend_match/ruoyi-framework/src/main/java/com/ruoyi/framework/security/handle/AuthenticationEntryPointImpl.java)。
+
+- 过滤器只作用于 `POST /medical/guidelines/qa/preset`；匹配前去除 context path、按 Spring MVC 规则解码一次、去除矩阵参数、折叠重复斜杠并忽略尾部斜杠，因此 `/preset/`、`/preset;x=1`、`/preset%3Bx=1` 等等价路径不会绕过审计与请求 ID。
+- 每个预置请求生成 32 位十六进制请求 ID，通过 `X-Request-Id` 返回，并在 `guideline.preset.audit` logger 只记录：`requestId=<id> status=<类别> durationMs=<毫秒>`。不记录问题、答案、证据、`caseId`、请求体、异常消息、请求头或令牌。
+- 状态来源：成功/业务流程状态写入 `BUSINESS_STATUS_ATTRIBUTE`（如 `SUCCESS`、`OUTBOUND_DISABLED`、`INVALID_CITATION`）；患者/角色拒绝、400、401 认证入口记为 `CLIENT_ERROR`；未处理异常/5xx 记为 `SERVER_ERROR`；未认证请求即使经 RuoYi 入口返回 HTTP 200 + 响应体 `code=401`，也由认证入口显式标记为 `CLIENT_ERROR`。
+- 对预置端点，`GlobalExceptionHandler` 的权限拒绝/运行时/兜底异常分支不再输出带 URI 或异常消息的通用 `log.error`；所有响应已提交（`committedBody`）分支对预置端点也不记录 URI/异常消息；运行时/兜底异常对预置端点返回通用错误消息而不是 `e.getMessage()`，避免与审计行重复并泄漏正文。其他路径保持原有日志与响应行为。
+
+离线测试（[`GuidelinePresetAuditFilterTest.java`](../HRIP_Backend_match/guideline-mvc-test/src/test/java/com/ruoyi/test/GuidelinePresetAuditFilterTest.java)）：8/8 通过。覆盖：
+
+1. 医生成功：审计行严格匹配 `requestId=[0-9a-f]{32} status=SUCCESS durationMs=\d+`，响应头 `X-Request-Id` 与日志一致，不含虚构问题/答案/证据/令牌。
+2. 外发关闭：状态为 `OUTBOUND_DISABLED`，审计无敏感内容，请求恰好委派到禁用客户端 1 次；该客户端的零网络行为由 `FactoryPresetModelClientTest` 单独证明。
+3. 患者拒绝（403）与畸形请求体（400）：均记 `CLIENT_ERROR`，模型 0 次，响应与审计不泄漏问题、`caseId` 或虚构资料。
+4. 当前安全上下文内将医生角色 `status` 从 `0` 改为 `1` 后，下一次调用被拒绝且模型 0 次。**仅模拟当前 principal 的角色状态检查，不是实际数据库/Redis 撤权验证。**
+5. 在真实 `GlobalExceptionHandler` 下，患者被拒即使 HTTP 200/响应体 `code=403` 也记 `CLIENT_ERROR`，且通用异常 logger 无事件。
+6. 未认证请求经真实 `AuthenticationEntryPointImpl` 返回 HTTP 200/响应体 `code=401` 时记 `CLIENT_ERROR`，不含异常消息中的令牌样例。
+7. Spring MVC 等价路径 `/preset/` 与 `/preset;x=1` 仍命中接口、生成请求 ID、记 `SUCCESS` 并计数模型调用；编码分号 `/preset%3Bx=1` 直接验证过滤器归一化判定为预置请求。
+8. 预置端点抛运行时异常时，真实 `GlobalExceptionHandler` 返回 HTTP 200/响应体 `code=500` 与通用错误消息，不回显异常中的敏感样例，不产生通用异常 logger 事件，并记 `SERVER_ERROR`。
+
+### 2.3 需要真实环境验证的现有认证事实
+
+- 接口权限由 [`GuidelineSecurity.java`](../HRIP_Backend_match/ruoyi-system/src/main/java/com/ruoyi/system/guideline/GuidelineSecurity.java#L13-L19) 的 `hasRole("doctor")` 决定：主体必须是已认证 `LoginUser`，其角色列表中须有 `status == "0"` 且 `roleKey == "doctor"`。患者/无医生角色应被拒绝。
+- 登录令牌由 `TokenService` 从 `Authorization` 头读取（`Bearer ` 前缀会被去除），登录用户对象缓存在 Redis；角色信息来自登录时加载并缓存的 `LoginUser`。**因此修改数据库角色或禁用角色后，旧令牌在缓存未刷新/未重新登录前是否仍被允许，必须实测。** 本轮不能确认现有系统满足即时撤权；若获准环境实测旧令牌仍可调用，应记为该验收项失败并停止试点，先修复令牌失效/权限刷新机制或明确并验证可接受的撤权时限，不得用本手册的离线测试冒充通过。
+
+## 3. 尚未验证或未满足的验收项
+
+| 验收项 | 当前状态 | 缺什么 |
+| --- | --- | --- |
+| 独立环境真实认证、医生角色、患者拒绝、撤权 | **未验证** | 获准隔离环境、真实测试账号与角色分配、登录/撤权操作证据；撤权后旧令牌行为未知 |
+| 出站默认拒绝、仅受控 Factory、密钥服务端安全注入 | **离线部分完成，真实环境未验证** | 真实进程环境变量注入与轮换、启动时默认关闭与开启验证、实际网络出口只放行 Factory 的证据、错误响应/前端/日志无密钥证据 |
+| 代理及网关不记录正文 | **未核验** | 代理/网关配置或抓包/日志样本的人工审查；正文不得进入访问日志、错误日志或 tracing |
+| 仅记录请求 ID、状态类别、运行指标；保留总开关 | **离线审计已验证，真实服务日志未核验** | 真实服务与网关全链路日志抽样、关闭开关后出网 0 的证据 |
+| 获准环境预置虚构案例调用真实服务并人工审查 | **未执行** | 真实服务调用记录（仅 `blue-starflower-basic` 等预置案例）、人工审查签署 |
+| 同负载基线/试运行延迟、拒绝率、资源使用 | **未测** | 明确负载模型、同环境同负载两轮采集、资源监控、部署目标阈值；未确定阈值前不判定通过 |
+
+## 4. 获准环境操作手册（仅在另行授权后执行）
+
+### G0. 授权与隔离前置
+
+在执行任何启动或网络调用前，维护者须在票 #152 记录并确认：
+
+- 授权范围与时间窗；负责认证、代理/网关、性能阈值和人工审查的责任人。
+- 获准环境标识（主机/命名空间/集群/项目）及其网络边界；确认为独立测试环境，不是生产或现有业务库。
+- 独立数据库、Redis、证书与密钥的归属；**不得复用或修改现有库、链、证书、密钥**。若无法证明隔离，停止。
+- 测试账号（医生、患者、无权限/撤权对象）与角色分配方式，仅使用虚构账号数据。
+- 受控 Factory 出站路径（固定 `https://ai.factory.pub/v1/chat/completions` 经批准的代理/出口）、允许的 DNS/TLS 路径、出口默认拒绝策略。
+- 代理/网关日志配置由谁提供、如何验证不记录请求/响应正文与 `Authorization`；日志保留位置和脱敏方式。
+- 性能基线/试运行的负载脚本、并发、时长、预热、资源采集工具，以及**预先写明的**延迟/拒绝率/资源阈值；阈值未定则只记录数据。
+
+### G1. 启动与密钥注入（由部署平台执行，不在命令行或仓库中出现密钥）
+
+1. 不要直接以仓库默认 `application.yml` / `application-druid.yml` 启动：默认配置指向本机 MySQL/Redis 和空密码占位。使用经审查的隔离部署配置/密钥管理，显式指向获准的独立 DB/Redis。
+2. 服务端密钥仅通过批准的 secret 注入机制提供环境变量 `FACTORY_API_KEY`，不写入代码、镜像、配置文件、工单、聊天、前端或命令历史；不得在日志中打印环境变量。
+3. 先以 `GUIDELINE_PRESET_OUTBOUND_ENABLED=false`（默认）启动，确认服务就绪且启动日志不含密钥；可选 `GUIDELINE_PRESET_TOTAL_TIMEOUT_MS` 使用批准值（默认 5000）。目标地址没有环境覆盖，固定为受控 Factory。
+4. 确认实际生效的 DB/Redis 主机与获准环境清单一致（由部署审查完成，不输出凭据）。不一致则立即停止。
+5. 代理/网关先按“不记录正文/请求头/响应体”的配置上线并留存配置快照；若只能记录正文，禁止进入试点。
+
+### G2. 认证与角色验证（真实服务）
+
+使用获准环境的浏览器或受控 API 客户端，**不要记录令牌到证据文件**。每次预置调用记录响应 `X-Request-Id`，并从服务端审计日志核对 `guideline.preset.audit` 对应行。
+
+1. **未认证**：不带令牌 `POST /medical/guidelines/qa/preset`，体为 `{"caseId":"blue-starflower-basic"}`。期望被拒（RuoYi 可能 HTTP 200 + body `code=401`），审计 `status=CLIENT_ERROR`，无模型调用；响应不含令牌/配置/正文之外的内部信息。
+2. **医生角色**：通过真实登录端点登录医生测试账号，确认 `/getInfo` 返回角色含 `doctor` 且为启用状态；调用预置案例。根据开关预期得到 `SUCCESS`（开启且真实调用成功）或 `OUTBOUND_DISABLED`（关闭）。核对审计状态、请求 ID 和响应引用符合预置虚构资料。
+3. **患者拒绝**：真实登录患者测试账号，调用同一接口。期望被拒（`code=403` 或 HTTP 403），审计 `CLIENT_ERROR`，模型/出站调用无新增；记录网关/模型侧调用计数作为旁证。
+4. **撤权**：对已登录并成功调用过的医生账号执行批准流程中的角色/用户撤权（例如管理员禁用角色分配或用户），**先用原令牌重试同一预置调用**。验收要求：拒绝且模型 0 次、审计 `CLIENT_ERROR`。然后再验证重新登录也不能恢复权限。若旧令牌仍成功，记录失败并停止试点（见 2.3 的缓存风险）；不得把此步骤降级为仅检查内存状态。
+5. 任何未预期成功、响应泄漏内部信息或审计缺失，停止并保留请求 ID/时间戳供排查。
+
+### G3. 外发开关与出站验证
+
+1. 保持默认 `GUIDELINE_PRESET_OUTBOUND_ENABLED=false`，医生调用预置案例：响应 `OUTBOUND_DISABLED`，模型/Factory 侧调用计数不增加，审计状态为 `OUTBOUND_DISABLED`，仍返回 `X-Request-Id`。
+2. 仅在批准时间窗内由部署平台将开关设为 `true` 并重启（当前实现启动时读取环境变量，热改环境变量不会自动生效），随后以预置虚构案例调用真实 Factory；记录调用时间、请求 ID、响应状态和引用核验结果。禁止发送自由文本、患者/个人/机密数据、额外请求头或上下文。
+3. 出站策略验证：审查网络策略/代理仅允许到受控 Factory 的必要出口，其他目的地默认拒绝；若出现非受控目标、重定向到其他主机或 DNS/TLS 异常，立即停止并禁用开关。不要用生产 DNS 或证书试错。
+4. 关闭开关重启后再次调用，确认回到 `OUTBOUND_DISABLED` 且无出网。
+
+### G4. 密钥、正文与日志边界核验（人工审查）
+
+- 检查浏览器网络面板/前端构建产物与所有 API 响应：无 `FACTORY_API_KEY`、无服务端密钥；前端只发送 `caseId`。
+- 检查服务端、代理、网关、容器与日志聚合器样本：仅允许请求 ID、状态类别、运行指标；不得出现问题、证据、答案、密钥、令牌、可识别个人信息或请求/响应正文。**不得通过打印密钥或正文来测试泄漏。** 使用已知虚构标记做检索，只保存脱敏结果。
+- 检查错误路径：未认证、患者拒绝、畸形请求、模型超时/错误。确认响应不回显密钥、目标凭据或内部堆栈，日志只出现审计行（或批准的最小操作指标）。
+- 保存代理/网关配置或管理方书面证据，以及一段脱敏日志样本。任何正文/密钥/令牌落入日志均应停止试点并按事件流程处理/轮换密钥。
+
+### G5. 同负载基线与试运行性能（仅在阈值预先确定后判定）
+
+在同一获准隔离环境、同一部署规格、同一预置虚构负载下采集两轮（建议区分基线=外发关闭/既有演示路径，试运行=外发开启真实服务；若维护者另定基线，必须在记录中写明理由并保持负载一致）：
+
+- 相同的预热、请求数、并发、持续时间和客户端位置；只使用预置虚构案例。
+- 记录每轮：延迟 p50/p95/p99、成功/拒绝/超时/过载计数与拒绝率、吞吐、CPU/内存峰值、错误类别；如真实 Factory 有配额，记录模型侧用量但不记录正文。
+- 将数据与**部署目标预先确定的阈值**对比；未确定阈值时只能报告“数据已采集，未判定通过”。
+- 试运行期间若触发安全拒绝、撤权失败、日志泄漏或非受控出站，停止性能测试，不将性能数据作为通过依据。
+
+### G6. 人工审查与收尾
+
+提交给维护者的人工审查材料（全部脱敏）：环境标识与授权记录、提交 SHA、开关/配置说明、真实登录角色验证结果、患者拒绝与撤权前后请求 ID、Factory 调用次数与仅预置案例的证据、出口/代理/网关日志配置证据、脱敏审计样本、性能两轮原始数据与阈值、未通过/异常项。
+
+人工审查通过后，才可逐项勾选票 #152 和计划 C 节；否则票保持开放并列出失败证据。
+
+## 5. 本轮验证命令与结果
+
+- 环境：Windows PowerShell，Maven `3.9.9`（`D:\tools\apache-maven-3.9.9\bin\mvn.cmd`），Java `11.0.2`，离线 `-o`。
+- `FactoryPresetModelClientTest`：6 tests，0 failures，0 errors，`BUILD SUCCESS`。
+- `GuidelinePresetAuditFilterTest`：8 tests，0 failures，0 errors，`BUILD SUCCESS`。
+- 全量验证：见下方“全量运行记录”。
+
+### 全量运行记录
+
+- `guideline-mvc-test` 模块全量（`mvn -o -B -f guideline-mvc-test/pom.xml test`）：18 tests，0 failures，0 errors，0 skipped，`BUILD SUCCESS`。
+- 后端 Maven reactor 全量（`mvn -o -B test`，workdir `HRIP_Backend_match`）：`BUILD SUCCESS`，退出码 0；Surefire 报告汇总 **431 tests，0 failures，0 errors，10 skipped**（`ruoyi-common`、`ruoyi-framework`、`ruoyi-system` 有测试报告）。该离线汇总不替代真实环境认证/出站/日志/性能验收。
+
+## 6. 停止条件与回退
+
+- 未获授权或环境隔离无法证明：不启动真实服务、不连接 DB/Redis/链/证书/真实 Factory。
+- 开关默认关闭是回退手段：将 `GUIDELINE_PRESET_OUTBOUND_ENABLED` 设为 `false` 并重启，验证 `OUTBOUND_DISABLED` 与 0 出网。
+- 发现未认证/患者/撤权后仍可调用、越界出站、密钥或正文进入任何日志/响应或代理网关有正文记录：立即停止试点和性能测试，保留审计请求 ID、时间、配置快照，按环境事件流程处理；修复并重新授权后再验证。

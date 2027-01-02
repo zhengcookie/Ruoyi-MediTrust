@@ -18,6 +18,7 @@ import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.exception.DemoModeException;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.system.guideline.GuidelinePresetAuditFilter;
 
 /**
  * 全局异常处理器
@@ -34,9 +35,12 @@ public class GlobalExceptionHandler
         return response != null && response.isCommitted();
     }
 
-    private Object committedBody(HttpServletResponse response, String requestURI, Exception e, String scene)
+    private Object committedBody(HttpServletRequest request, HttpServletResponse response, String requestURI, Exception e, String scene)
     {
-        log.error("请求地址'{}',{}，但响应已提交，忽略二次写入.", requestURI, scene, e);
+        if (!GuidelinePresetAuditFilter.isPresetRequest(request))
+        {
+            log.error("请求地址'{}',{}，但响应已提交，忽略二次写入.", requestURI, scene, e);
+        }
         return ResponseEntity.status(response.getStatus()).build();
     }
 
@@ -47,10 +51,14 @@ public class GlobalExceptionHandler
     public Object handleAccessDeniedException(AccessDeniedException e, HttpServletRequest request, HttpServletResponse response)
     {
         String requestURI = request.getRequestURI();
-        log.error("请求地址'{}',权限校验失败'{}'", requestURI, e.getMessage());
+        GuidelinePresetAuditFilter.markStatus(request, "CLIENT_ERROR");
+        if (!GuidelinePresetAuditFilter.isPresetRequest(request))
+        {
+            log.error("请求地址'{}',权限校验失败'{}'", requestURI, e.getMessage());
+        }
         if (isCommitted(response))
         {
-            return committedBody(response, requestURI, e, "权限校验失败");
+            return committedBody(request, response, requestURI, e, "权限校验失败");
         }
         return AjaxResult.error(HttpStatus.FORBIDDEN, "没有权限，请联系管理员授权");
     }
@@ -66,7 +74,7 @@ public class GlobalExceptionHandler
         log.error("请求地址'{}',不支持'{}'请求", requestURI, e.getMethod());
         if (isCommitted(response))
         {
-            return committedBody(response, requestURI, e, "请求方式不支持");
+            return committedBody(request, response, requestURI, e, "请求方式不支持");
         }
         return AjaxResult.error(e.getMessage());
     }
@@ -80,7 +88,7 @@ public class GlobalExceptionHandler
         log.error(e.getMessage(), e);
         if (isCommitted(response))
         {
-            return committedBody(response, request.getRequestURI(), e, "业务异常");
+            return committedBody(request, response, request.getRequestURI(), e, "业务异常");
         }
         Integer code = e.getCode();
         return StringUtils.isNotNull(code) ? AjaxResult.error(code, e.getMessage()) : AjaxResult.error(e.getMessage());
@@ -96,7 +104,7 @@ public class GlobalExceptionHandler
         log.error("请求路径中缺少必需的路径变量'{}',发生系统异常.", requestURI, e);
         if (isCommitted(response))
         {
-            return committedBody(response, requestURI, e, "路径变量缺失");
+            return committedBody(request, response, requestURI, e, "路径变量缺失");
         }
         return AjaxResult.error(String.format("请求路径中缺少必需的路径变量[%s]", e.getVariableName()));
     }
@@ -111,7 +119,7 @@ public class GlobalExceptionHandler
         log.error("请求参数类型不匹配'{}',发生系统异常.", requestURI, e);
         if (isCommitted(response))
         {
-            return committedBody(response, requestURI, e, "参数类型不匹配");
+            return committedBody(request, response, requestURI, e, "参数类型不匹配");
         }
         return AjaxResult.error(String.format("请求参数类型不匹配，参数[%s]要求类型为：'%s'，但输入值为：'%s'", e.getName(), e.getRequiredType().getName(), e.getValue()));
     }
@@ -123,12 +131,16 @@ public class GlobalExceptionHandler
     public Object handleRuntimeException(RuntimeException e, HttpServletRequest request, HttpServletResponse response)
     {
         String requestURI = request.getRequestURI();
-        log.error("请求地址'{}',发生未知异常.", requestURI, e);
+        GuidelinePresetAuditFilter.markStatus(request, "SERVER_ERROR");
+        if (!GuidelinePresetAuditFilter.isPresetRequest(request))
+        {
+            log.error("请求地址'{}',发生未知异常.", requestURI, e);
+        }
         if (isCommitted(response))
         {
-            return committedBody(response, requestURI, e, "发生未知异常");
+            return committedBody(request, response, requestURI, e, "发生未知异常");
         }
-        return AjaxResult.error(e.getMessage());
+        return AjaxResult.error(GuidelinePresetAuditFilter.isPresetRequest(request) ? "系统繁忙，请稍后重试" : e.getMessage());
     }
 
     /**
@@ -138,12 +150,16 @@ public class GlobalExceptionHandler
     public Object handleException(Exception e, HttpServletRequest request, HttpServletResponse response)
     {
         String requestURI = request.getRequestURI();
-        log.error("请求地址'{}',发生系统异常.", requestURI, e);
+        GuidelinePresetAuditFilter.markStatus(request, "SERVER_ERROR");
+        if (!GuidelinePresetAuditFilter.isPresetRequest(request))
+        {
+            log.error("请求地址'{}',发生系统异常.", requestURI, e);
+        }
         if (isCommitted(response))
         {
-            return committedBody(response, requestURI, e, "发生系统异常");
+            return committedBody(request, response, requestURI, e, "发生系统异常");
         }
-        return AjaxResult.error(e.getMessage());
+        return AjaxResult.error(GuidelinePresetAuditFilter.isPresetRequest(request) ? "系统繁忙，请稍后重试" : e.getMessage());
     }
 
     /**

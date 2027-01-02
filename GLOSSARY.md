@@ -66,6 +66,10 @@
 
 **预置外发开关（preset outbound switch）** — 服务端环境变量 `GUIDELINE_PRESET_OUTBOUND_ENABLED` 对预置案例模型外发的总开关，仅字面量 `true` 视为开启，缺省或任何其他值均为关闭。关闭或无有效服务端密钥时不发起任何网络连接，问答状态返回 `OUTBOUND_DISABLED`（`answer` 为空、`citations` 为空数组），不伪装成模型回答。
 
+**受控 Factory 目的地（controlled Factory destination）** — 预置案例唯一允许的远程模型外发目标，固定为 `https://ai.factory.pub/v1/chat/completions`，不从环境变量读取目标覆盖值。仅测试与本机基线可另用回环 HTTP 地址（`127.0.0.1`、`localhost` 或 `[::1]`，路径精确为 `/v1/chat/completions`，端口 1..65535，无 userinfo、query、fragment、反斜杠或 `@`）；其余目标一律拒绝，且拒绝消息不回显目标或令牌。_避免_：把代码白名单当作网络出口策略；部署侧仍需默认拒绝并只放行该目的地。
+
+**预置接口最小化审计（preset minimal audit）** — 对 `POST /medical/guidelines/qa/preset` 及其 Spring MVC 等价路径（含尾部斜杠、矩阵参数、编码分号）的每个请求生成 32 位十六进制 `X-Request-Id`，并在 `guideline.preset.audit` logger 只记录 `requestId`、状态类别与 `durationMs`。状态类别为 `SUCCESS`、`CLIENT_ERROR`、`SERVER_ERROR` 或业务状态（如 `OUTBOUND_DISABLED`、`INVALID_CITATION`）；不记录问题、答案、证据、`caseId`、请求体、异常消息、请求头或令牌。_避免_：用请求 URI 子串匹配、记录原始异常消息或把 HTTP 200 的业务拒绝记成成功。
+
 ## 项目与赛项
 
 **训练基线系统** — 本项目现在的定位：一套能真实跑通存证闭环的既有系统，用来训练与演示能力，**不是参赛作品本体**（见假设 A6）。
