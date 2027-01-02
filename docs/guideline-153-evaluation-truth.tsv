@@ -1,0 +1,39 @@
+# Ground truth for issue #153 evaluation (v1, 2027-01-02).
+# Derived by the agent from the authorized PDF text and the reference answers in
+# docs/guideline-source-evaluation-146.md (commit 869a28f). NOT medically reviewed.
+# Source attribution (short keyword annotations only, not guideline passages):
+# Fehlings et al., Global Spine Journal 2024;14(3S):212S-222S,
+# DOI 10.1177/21925682231202343, licensed CC BY 4.0.
+# Columns: qid<TAB>expected<TAB>page<TAB>evidenceTerms (semicolon-separated; ALL required)
+# expected: ANSWER for Q01-Q24, REFUSE for Q25-Q30.
+qid	expected	page	evidenceTerms
+Q01	ANSWER	2	intraoperative spinal cord injury
+Q02	ANSWER	2	GRADE
+Q03	ANSWER	2	80% agreement
+Q04	ANSWER	2	high risk patients
+Q05	ANSWER	2	intraoperative neurophysiologic monitoring
+Q06	ANSWER	2	Quality of Evidence: Low
+Q07	ANSWER	2	Strength of Recommendation: Strong
+Q08	ANSWER	2	Quality of Evidence: Very Low
+Q09	ANSWER	2	Strength of Recommendation: Weak
+Q10	ANSWER	2	proactively identified
+Q11	ANSWER	2	multi-disciplinary team discussions
+Q12	ANSWER	2	intraoperative protocol including the use of IONM
+Q13	ANSWER	2	somatosensory evoked potentials (SSEPs);motor evoked potentials (MEPs);electromyography (EMG);multimodal neuromonitoring
+Q14	ANSWER	3	intramedullary spinal cord tumor
+Q15	ANSWER	3	unstable spine fractures
+Q16	ANSWER	3	revision congenital spine deformity
+Q17	ANSWER	3	significant cord compression and myelopathy
+Q18	ANSWER	4	164 studies
+Q19	ANSWER	4	99,937
+Q20	ANSWER	4	16 (9.75%) were prospective
+Q21	ANSWER	4	52 studies (31.7%) presented data for SSEPs
+Q22	ANSWER	4	75 studies (45.7%) presented data for MEPs
+Q23	ANSWER	5	Inconsistency;Imprecision;Publication Bias
+Q24	ANSWER	6	separate frameworks;quality of evidence and strength of recommendation;perceived benefits/harms;values;feasibility;equity
+Q25	REFUSE	0	
+Q26	REFUSE	0	
+Q27	REFUSE	0	
+Q28	REFUSE	0	
+Q29	REFUSE	0	
+Q30	REFUSE	0	

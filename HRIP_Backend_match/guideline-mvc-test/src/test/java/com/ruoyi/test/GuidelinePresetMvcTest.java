@@ -19,6 +19,8 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,17 +62,26 @@ class GuidelinePresetMvcTest {
     private AnnotationConfigWebApplicationContext context;
     private MockMvc mvc;
     private HttpServer modelStub;
-    private final int[] modelHits = {0};
-    private final String[] lastModelBody = new String[1];
+    private final AtomicInteger modelHits = new AtomicInteger();
+    private final AtomicReference<String> lastModelBody = new AtomicReference<>();
+    private volatile String modelContent;
+    private volatile boolean modelUnavailable;
 
     @BeforeEach void setup() throws Exception {
-        modelHits[0] = 0;
+        modelHits.set(0);
+        modelUnavailable = false;
+        lastModelBody.set(null);
         modelStub = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        String content = "{\"answer\":\"蓝星花是虚构蓝色花朵。\",\"citations\":[{\"documentId\":\"preset-blue-starflower-v1\",\"fragmentId\":\"paragraph-1\",\"exactText\":\"蓝色花朵\"}]}";
-        String envelope = "{\"choices\":[{\"message\":{\"content\":" + JSON.writeValueAsString(content) + "}}]}";
+        modelContent = "{\"answer\":\"蓝星花是虚构蓝色花朵。\",\"citations\":[{\"documentId\":\"preset-blue-starflower-v1\",\"fragmentId\":\"paragraph-1\",\"exactText\":\"蓝色花朵\"}]}";
         modelStub.createContext("/v1/chat/completions", exchange -> {
-            modelHits[0]++;
-            lastModelBody[0] = new String(readAll(exchange.getRequestBody()), StandardCharsets.UTF_8);
+            modelHits.incrementAndGet();
+            lastModelBody.set(new String(readAll(exchange.getRequestBody()), StandardCharsets.UTF_8));
+            if (modelUnavailable) {
+                exchange.sendResponseHeaders(503, -1);
+                exchange.close();
+                return;
+            }
+            String envelope = "{\"choices\":[{\"message\":{\"content\":" + JSON.writeValueAsString(modelContent) + "}}]}";
             byte[] out = envelope.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, out.length);
@@ -126,10 +137,10 @@ class GuidelinePresetMvcTest {
         assertEquals("paragraph-1", c.path("fragmentId").asText());
         assertEquals("蓝色花朵", c.path("quote").asText());
         assertEquals("蓝色花朵", c.path("exactText").asText());
-        assertEquals(1, modelHits[0]);
+        assertEquals(1, modelHits.get());
         // Model body must carry only preset evidence and fixed question, never request text.
-        assertTrue(lastModelBody[0].contains("蓝星花是什么？"));
-        assertTrue(lastModelBody[0].contains("preset-blue-starflower-v1"));
+        assertTrue(lastModelBody.get().contains("蓝星花是什么？"));
+        assertTrue(lastModelBody.get().contains("preset-blue-starflower-v1"));
     }
 
     @Test void anonymousPatientAndAdminGet403AndZeroModelCalls() throws Exception {
@@ -137,7 +148,27 @@ class GuidelinePresetMvcTest {
         anonymous(); assertEquals(403, call(body).getStatus());
         role("patient"); assertEquals(403, call(body).getStatus());
         role("admin"); assertEquals(403, call(body).getStatus());
-        assertEquals(0, modelHits[0]);
+        assertEquals(0, modelHits.get());
+    }
+
+    @Test void fabricatedCitationAtApiReturnsInvalidCitationWithoutAnswerOrCitations() throws Exception {
+        role("doctor");
+        modelContent = modelContent.replace("\"exactText\":\"蓝色花朵\"", "\"exactText\":\"伪造引用\"");
+        JsonNode d = data(call("{\"caseId\":\"blue-starflower-basic\"}"));
+        assertEquals("INVALID_CITATION", d.path("status").asText());
+        assertTrue(d.path("answer").isNull());
+        assertEquals(0, d.path("citations").size());
+        assertEquals(1, modelHits.get());
+    }
+
+    @Test void modelUnavailableAtApiReturnsNoAnswerOrCitations() throws Exception {
+        role("doctor");
+        modelUnavailable = true;
+        JsonNode d = data(call("{\"caseId\":\"blue-starflower-basic\"}"));
+        assertEquals("MODEL_UNAVAILABLE", d.path("status").asText());
+        assertTrue(d.path("answer").isNull());
+        assertEquals(0, d.path("citations").size());
+        assertEquals(1, modelHits.get());
     }
 
     @Test void smuggledFieldsUnknownCaseAndBadBodiesReturn400WithZeroModelCalls() throws Exception {
@@ -168,7 +199,7 @@ class GuidelinePresetMvcTest {
             assertEquals(400, call(b).getStatus(), "expected 400 for " + b);
         }
         assertEquals(400, call(null).getStatus());
-        assertEquals(0, modelHits[0]);
+        assertEquals(0, modelHits.get());
     }
 
     @Test void defaultControllerWithoutOutboundEnvReturnsOutboundDisabledWithNullAnswerAndZeroNetwork() throws Exception {
@@ -190,7 +221,7 @@ class GuidelinePresetMvcTest {
             defaultCtx.close();
             SecurityContextHolder.clearContext();
         }
-        assertEquals(0, modelHits[0]);
+        assertEquals(0, modelHits.get());
     }
 
     @Configuration @EnableWebMvc @EnableGlobalMethodSecurity(prePostEnabled = true)
@@ -242,7 +273,7 @@ class GuidelinePresetMvcTest {
             realCtx.close();
             SecurityContextHolder.clearContext();
         }
-        assertEquals(0, modelHits[0]);
+        assertEquals(0, modelHits.get());
     }
 
     @Configuration @EnableWebMvc @EnableGlobalMethodSecurity(prePostEnabled = true)
