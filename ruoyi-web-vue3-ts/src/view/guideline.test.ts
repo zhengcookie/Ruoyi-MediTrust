@@ -3,10 +3,10 @@ import { createApp, nextTick, type App, type Component } from 'vue';
 import ElementPlus from 'element-plus';
 import GuidelineQuestion from './Doctor/GuidelineQuestion.vue';
 import GuidelineManagement from './Admin/GuidelineManagement.vue';
-import { askGuideline, askPresetGuideline, disableGuideline, importGuideline, listGuidelines } from '@/api/guideline';
+import { askGuideline, askPresetGuideline, disableGuideline, enableGuideline, importGuideline, listGuidelines } from '@/api/guideline';
 
 vi.mock('@/api/guideline', () => ({
-  askGuideline: vi.fn(), askPresetGuideline: vi.fn(), disableGuideline: vi.fn(), importGuideline: vi.fn(), listGuidelines: vi.fn(),
+  askGuideline: vi.fn(), askPresetGuideline: vi.fn(), disableGuideline: vi.fn(), enableGuideline: vi.fn(), importGuideline: vi.fn(), listGuidelines: vi.fn(),
 }));
 
 let app: App;
@@ -178,6 +178,20 @@ describe('preset fictional guideline question', () => {
 });
 
 describe('guideline management', () => {
+  it('enables a disabled version after confirmation', async () => {
+    const document = { id: 'g1', title: '虚构指南', source: '示例', version: 'v1', content: '虚构原文', enabled: false };
+    vi.mocked(listGuidelines).mockResolvedValueOnce({ data: [document] } as never).mockResolvedValue({ data: [{ ...document, enabled: true }] } as never);
+    vi.mocked(enableGuideline).mockResolvedValue({} as never);
+    mount(GuidelineManagement);
+    await settle();
+    Array.from(host.querySelectorAll('button')).find(item => item.textContent?.trim() === '启用')!.click();
+    await settle();
+    window.document.querySelector<HTMLButtonElement>('.el-message-box .el-button--primary')!.click();
+    await settle();
+    expect(enableGuideline).toHaveBeenCalledWith('g1');
+    expect(listGuidelines).toHaveBeenCalledTimes(2);
+    expect(Array.from(host.querySelectorAll('button')).some(item => item.textContent?.trim() === '停用')).toBe(true);
+  });
   it('locks the import form until the request completes', async () => {
     let resolve!: (value: never) => void;
     vi.mocked(listGuidelines).mockResolvedValue({ data: [] } as never);
@@ -230,5 +244,39 @@ describe('guideline management', () => {
     await settle();
     expect(disableGuideline).toHaveBeenCalledWith('g1');
     expect(host.textContent).toContain('已停用');
+  });
+
+  it('shows backend rejection reason and keeps form input when import fails', async () => {
+    vi.mocked(listGuidelines).mockResolvedValue({ data: [] } as never);
+    vi.mocked(importGuideline).mockRejectedValue(new Error('Guideline version already exists'));
+    mount(GuidelineManagement);
+    await settle();
+    const fields = host.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('form input, form textarea');
+    ['虚构重复指南', '虚构来源', 'v1', '重复原文'].forEach((value, index) => input(fields[index], value));
+    await nextTick();
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    const toasts = Array.from(document.querySelectorAll('.el-message')).map(node => node.textContent ?? '').join(' ');
+    expect(toasts).toContain('Guideline version already exists');
+    expect(listGuidelines).toHaveBeenCalledTimes(1);
+    expect(fields[0].value).toBe('虚构重复指南');
+    expect(fields[2].value).toBe('v1');
+    expect(Array.from(fields).every(field => !field.disabled)).toBe(true);
+  });
+
+  it('shows reason and reloads list when enable or disable fails on the server', async () => {
+    const documentState = { id: 'g1', title: '虚构指南', source: '示例', version: 'v1', content: '虚构原文', enabled: false };
+    vi.mocked(listGuidelines).mockResolvedValue({ data: [documentState] } as never);
+    vi.mocked(enableGuideline).mockRejectedValue(new Error('Guideline not found'));
+    mount(GuidelineManagement);
+    await settle();
+    Array.from(host.querySelectorAll('button')).find(item => item.textContent?.trim() === '启用')!.click();
+    await settle();
+    window.document.querySelector<HTMLButtonElement>('.el-message-box .el-button--primary')!.click();
+    await settle();
+    expect(enableGuideline).toHaveBeenCalledWith('g1');
+    const toasts = Array.from(document.querySelectorAll('.el-message')).map(node => node.textContent ?? '').join(' ');
+    expect(toasts).toContain('Guideline not found');
+    expect(listGuidelines).toHaveBeenCalledTimes(2);
   });
 });

@@ -59,7 +59,7 @@ public final class GuidelinePresetBenchmark {
             if (sharedService == null) sharedService = new GuidelineService();
             return sharedService;
         }
-        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity(); }
+        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity((login, key) -> GuidelineSecurity.hasEnabledRole(login.getUser().getRoles(), key)); }
         @Bean GuidelineController guidelineController(GuidelineService s) { return new GuidelineController(s, presetClient); }
         @Bean Denied denied() { return new Denied(); }
     }

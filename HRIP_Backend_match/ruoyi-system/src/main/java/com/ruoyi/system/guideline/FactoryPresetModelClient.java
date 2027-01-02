@@ -8,9 +8,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -24,11 +27,12 @@ import java.util.concurrent.TimeUnit;
  */
 public final class FactoryPresetModelClient implements PresetModelClient {
     public static final String DEFAULT_TARGET = "https://ai.factory.pub/v1/chat/completions";
+    public static final String USER_AGENT = "Ruoyi-MediTrust-Guideline/1.0";
     public static final String OUTBOUND_FLAG_ENV = "GUIDELINE_PRESET_OUTBOUND_ENABLED";
     public static final String API_KEY_ENV = "FACTORY_API_KEY";
     public static final String TOTAL_TIMEOUT_ENV = "GUIDELINE_PRESET_TOTAL_TIMEOUT_MS";
     public static final long DEFAULT_TOTAL_TIMEOUT_MILLIS = 5000L;
-    private static final String MODEL = "gpt-5.6-luna";
+    private static final String MODEL = "gpt-6-luna";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final ScheduledExecutorService DEADLINE_WATCHDOG = Executors.newSingleThreadScheduledExecutor(new ThreadFactory() {
         @Override public Thread newThread(Runnable task) {
@@ -68,7 +72,7 @@ public final class FactoryPresetModelClient implements PresetModelClient {
     }
 
     public FactoryPresetModelClient(boolean outboundEnabled, String apiKey, String target, int connectTimeoutMs, int readTimeoutMs, long totalTimeoutMillis) {
-        if (!isAllowedTarget(target)) throw new IllegalArgumentException("target must be https or loopback http");
+        if (!isAllowedTarget(target)) throw new IllegalArgumentException("target is not an allowed outbound destination");
         if (connectTimeoutMs < 1 || readTimeoutMs < 1 || totalTimeoutMillis < 50 || totalTimeoutMillis > 120000) {
             throw new IllegalArgumentException("invalid timeout configuration");
         }
@@ -81,10 +85,25 @@ public final class FactoryPresetModelClient implements PresetModelClient {
     }
 
     private static boolean isAllowedTarget(String target) {
-        if (target == null) return false;
-        if (target.startsWith("https://")) return true;
-        return target.startsWith("http://127.0.0.1:") || target.startsWith("http://localhost:")
-                || target.startsWith("http://[::1]:");
+        if (target == null || target.isEmpty()) return false;
+        // The only remote destination is the exact controlled Factory endpoint. Any other https host
+        // is rejected so a misconfigured target cannot receive the server-side bearer token.
+        if (DEFAULT_TARGET.equals(target)) return true;
+        if (target.indexOf('\\') >= 0 || target.indexOf('@') >= 0) return false;
+        try {
+            URI uri = new URI(target);
+            if (!"http".equalsIgnoreCase(uri.getScheme()) || uri.isOpaque() || uri.getRawUserInfo() != null
+                    || uri.getHost() == null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+                return false;
+            }
+            String host = uri.getHost().toLowerCase(Locale.ROOT);
+            boolean loopback = "127.0.0.1".equals(host) || "localhost".equals(host)
+                    || "::1".equals(host) || "[::1]".equals(host);
+            return loopback && "/v1/chat/completions".equals(uri.getRawPath())
+                    && uri.getPort() >= 1 && uri.getPort() <= 65535;
+        } catch (URISyntaxException ex) {
+            return false;
+        }
     }
 
     @Override
@@ -109,6 +128,7 @@ public final class FactoryPresetModelClient implements PresetModelClient {
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             connection.setRequestProperty("Authorization", "Bearer " + apiKey);
+            connection.setRequestProperty("User-Agent", USER_AGENT);
             connection.setFixedLengthStreamingMode(request.length);
             try (OutputStream output = connection.getOutputStream()) { output.write(request); }
             connection.setReadTimeout((int) Math.max(1, Math.min(readTimeoutMs, remainingMs(deadline))));

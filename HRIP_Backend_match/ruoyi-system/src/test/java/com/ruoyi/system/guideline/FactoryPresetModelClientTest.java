@@ -72,6 +72,7 @@ class FactoryPresetModelClientTest {
         final String[] capturedBody = new String[1];
         final String[] capturedAuth = new String[1];
         final String[] capturedContentType = new String[1];
+        final String[] capturedUserAgent = new String[1];
         final int[] hits = {0};
         String contentJson = "{\"answer\":\"蓝星花是虚构世界里的蓝色花朵。\",\"citations\":[{\"documentId\":\"preset-blue-starflower-v1\",\"fragmentId\":\"paragraph-1\",\"exactText\":\"蓝色花朵\"}]}";
         String envelope = "{\"choices\":[{\"message\":{\"content\":" + JSON.writeValueAsString(contentJson) + "}}]}";
@@ -80,6 +81,7 @@ class FactoryPresetModelClientTest {
             hits[0]++;
             capturedAuth[0] = exchange.getRequestHeaders().getFirst("Authorization");
             capturedContentType[0] = exchange.getRequestHeaders().getFirst("Content-Type");
+            capturedUserAgent[0] = exchange.getRequestHeaders().getFirst("User-Agent");
             capturedBody[0] = new String(readAll(exchange.getRequestBody()), StandardCharsets.UTF_8);
             byte[] out = envelope.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -101,9 +103,10 @@ class FactoryPresetModelClientTest {
         assertEquals("Bearer test-token_123", capturedAuth[0]);
         assertNotNull(capturedContentType[0]);
         assertTrue(capturedContentType[0].startsWith("application/json"));
+        assertEquals("Ruoyi-MediTrust-Guideline/1.0", capturedUserAgent[0], "explicit User-Agent avoids Cloudflare Error 1010 default Java UA block");
 
         JsonNode sent = JSON.readTree(capturedBody[0]);
-        assertEquals("gpt-5.6-luna", sent.path("model").asText());
+        assertEquals("gpt-6-luna", sent.path("model").asText());
         assertEquals(0, sent.path("temperature").asInt(-1));
         assertTrue(sent.path("messages").isArray());
         assertEquals(2, sent.path("messages").size());
@@ -171,6 +174,39 @@ class FactoryPresetModelClientTest {
 
     @Test void nonHttpsNonLoopbackTargetRejectedToProtectBearerToken() {
         assertThrows(IllegalArgumentException.class, () -> new FactoryPresetModelClient(true, "tok", "http://evil.example.com/v1/chat/completions"));
+    }
+
+    @Test void onlyExactControlledFactoryTargetOrValidatedLoopbackHttpAllowed() {
+        assertDoesNotThrow(() -> new FactoryPresetModelClient(false, "tok", FactoryPresetModelClient.DEFAULT_TARGET));
+        assertDoesNotThrow(() -> new FactoryPresetModelClient(false, "tok", "http://127.0.0.1:18080/v1/chat/completions"));
+        assertDoesNotThrow(() -> new FactoryPresetModelClient(false, "tok", "http://localhost:18080/v1/chat/completions"));
+        assertDoesNotThrow(() -> new FactoryPresetModelClient(false, "tok", "http://[::1]:18080/v1/chat/completions"));
+
+        String[] rejected = {
+            "https://evil.example.com/v1/chat/completions",
+            "https://ai.factory.pub.evil.example/v1/chat/completions",
+            "https://user:pass@ai.factory.pub/v1/chat/completions",
+            "https://ai.factory.pub/v1/chat/completions?redirect=https://evil.example",
+            "https://ai.factory.pub/v1/chat/completions#fragment",
+            "http://ai.factory.pub/v1/chat/completions",
+            "http://127.0.0.1.evil.example:18080/v1/chat/completions",
+            "http://localhost@evil.example:18080/v1/chat/completions",
+            "http://127.0.0.1:0/v1/chat/completions",
+            "http://127.0.0.1:18080?next=https://evil.example",
+            "http://127.0.0.1:18080/",
+            "http://127.0.0.1:18080/other",
+            "http://127.0.0.1:18080/v1/chat/completions/",
+            "http://localhost:18080/v1/chat/completions;x=1",
+            "http://[::1]:18080/v1/chat%2Fcompletions",
+            "https://ai.factory.pub\\@evil.example/v1/chat/completions",
+            ""
+        };
+        for (String target : rejected) {
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                    () -> new FactoryPresetModelClient(false, "tok", target), target);
+            assertFalse(ex.getMessage().contains("evil.example"), "error must not echo rejected target");
+            assertFalse(ex.getMessage().contains("tok"), "error must not echo token");
+        }
     }
 
     private static byte[] readAll(InputStream in) throws java.io.IOException {

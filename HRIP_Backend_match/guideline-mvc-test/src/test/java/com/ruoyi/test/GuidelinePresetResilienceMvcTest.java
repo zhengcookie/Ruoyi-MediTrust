@@ -54,7 +54,7 @@ class GuidelinePresetResilienceMvcTest {
         static GuidelineService service;
         static PresetModelClient client;
         @Bean GuidelineService guidelineService() { return service; }
-        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity(); }
+        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity((login, key) -> GuidelineSecurity.hasEnabledRole(login.getUser().getRoles(), key)); }
         @Bean GuidelineController guidelineController(GuidelineService s) { return new GuidelineController(s, client); }
         @Bean Denied denied() { return new Denied(); }
     }
