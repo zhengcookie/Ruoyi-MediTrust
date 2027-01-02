@@ -52,6 +52,11 @@ async function load() {
   } finally { loading.value = false; }
 }
 
+function failureText(err: unknown, prefix: string, fallback: string) {
+  const message = err instanceof Error ? err.message.trim() : "";
+  return message ? `${prefix}：${message}` : fallback;
+}
+
 async function submit() {
   if (saving.value) return;
   if (Object.values(form).some((value) => !value.trim())) { ElMessage.warning("请填写所有字段"); return; }
@@ -61,7 +66,7 @@ async function submit() {
     Object.assign(form, { title: "", source: "", version: "", content: "" });
     ElMessage.success("指南已导入");
     await load();
-  } catch { ElMessage.error("导入失败，请重试。"); }
+  } catch (err) { ElMessage.error(failureText(err, "导入失败", "导入失败，请重试。")); }
   finally { saving.value = false; }
 }
 
@@ -70,7 +75,10 @@ async function disable(document: GuidelineDocument) {
   catch { return; }
   disabling.value = true;
   try { await disableGuideline(document.id); await load(); }
-  catch { ElMessage.error("停用失败，请重试。"); }
+  catch (err) {
+    ElMessage.error(failureText(err, "停用失败", "停用失败，请重试。"));
+    await load();
+  }
   finally { disabling.value = false; }
 }
 async function enable(document: GuidelineDocument) {
@@ -78,7 +86,10 @@ async function enable(document: GuidelineDocument) {
   catch { return; }
   disabling.value = true;
   try { await enableGuideline(document.id); await load(); }
-  catch { ElMessage.error("启用失败，请重试。"); }
+  catch (err) {
+    ElMessage.error(failureText(err, "启用失败", "启用失败，请重试。"));
+    await load();
+  }
   finally { disabling.value = false; }
 }
 onMounted(load);

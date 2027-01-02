@@ -20,7 +20,14 @@ import java.util.stream.Collectors;
 import javax.annotation.PreDestroy;
 import org.springframework.stereotype.Service;
 
-/** Volatile, process-local guideline collection. It is not a clinical decision system. */
+/**
+ * Volatile, process-local guideline collection (per Spring singleton instance).
+ * Lifecycle boundaries: pure in-memory LinkedHashMap with NO disk, database or blockchain persistence;
+ * every imported document, version grouping, enabled/disabled state and duplicate/version history is lost
+ * when the Spring context or JVM restarts, and multiple application instances never share it.
+ * Accepts JSON text only: no TXT/DOCX/PDF binary parsing, no file storage or public download URL,
+ * no import timestamp and no chapter/page metadata. Not a clinical decision system.
+ */
 @Service
 public class GuidelineService {
     public enum Status { SUCCESS, NO_EVIDENCE, MODEL_UNAVAILABLE, INVALID_CITATION, OUTBOUND_DISABLED, OVERLOADED }
@@ -32,6 +39,9 @@ public class GuidelineService {
         Document(String id, String title, String source, String version, String content, boolean enabled) {
             this.id = id; this.title = title; this.source = source; this.version = version;
             this.content = content; this.enabled = enabled;
+            // Chunking rule: content is trimmed once above; split ONLY on blank lines (newline + optional whitespace + newline).
+            // Single newlines inside a paragraph stay in the fragment; kept segments are NOT individually trimmed;
+            // whitespace-only segments are skipped, so paragraph-1..N IDs are contiguous but unique only within this document.
             List<Fragment> parts = new ArrayList<>();
             for (String paragraph : content.split("\\r?\\n\\s*\\r?\\n")) {
                 if (!paragraph.trim().isEmpty()) parts.add(new Fragment("paragraph-" + (parts.size() + 1), paragraph));
@@ -120,6 +130,12 @@ public class GuidelineService {
         presetExecutor.shutdownNow();
     }
 
+    /**
+     * Imports a text version (atomic all-or-nothing). Capacity 100 counts DISABLED documents too.
+     * Identity group is (trimmed title, trimmed source), case-sensitive; version is an opaque trimmed string, not semver.
+     * Duplicate version is rejected across enabled AND disabled rows before any mutation; a new version is enabled
+     * and auto-disables enabled siblings in the same group. Failed imports never disable existing versions.
+     */
     public Document add(String title, String source, String version, String content) {
         require(title, "title"); require(source, "source"); require(version, "version"); require(content, "content");
         synchronized (documents) {
@@ -147,6 +163,7 @@ public class GuidelineService {
         }
     }
 
+    /** Enables one version and mutually-exclusively disables other enabled versions of the same title+source group. */
     public boolean enable(String id) {
         synchronized (documents) {
             Document document = documents.get(id);
