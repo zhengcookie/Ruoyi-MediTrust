@@ -245,4 +245,38 @@ describe('guideline management', () => {
     expect(disableGuideline).toHaveBeenCalledWith('g1');
     expect(host.textContent).toContain('已停用');
   });
+
+  it('shows backend rejection reason and keeps form input when import fails', async () => {
+    vi.mocked(listGuidelines).mockResolvedValue({ data: [] } as never);
+    vi.mocked(importGuideline).mockRejectedValue(new Error('Guideline version already exists'));
+    mount(GuidelineManagement);
+    await settle();
+    const fields = host.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('form input, form textarea');
+    ['虚构重复指南', '虚构来源', 'v1', '重复原文'].forEach((value, index) => input(fields[index], value));
+    await nextTick();
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    const toasts = Array.from(document.querySelectorAll('.el-message')).map(node => node.textContent ?? '').join(' ');
+    expect(toasts).toContain('Guideline version already exists');
+    expect(listGuidelines).toHaveBeenCalledTimes(1);
+    expect(fields[0].value).toBe('虚构重复指南');
+    expect(fields[2].value).toBe('v1');
+    expect(Array.from(fields).every(field => !field.disabled)).toBe(true);
+  });
+
+  it('shows reason and reloads list when enable or disable fails on the server', async () => {
+    const documentState = { id: 'g1', title: '虚构指南', source: '示例', version: 'v1', content: '虚构原文', enabled: false };
+    vi.mocked(listGuidelines).mockResolvedValue({ data: [documentState] } as never);
+    vi.mocked(enableGuideline).mockRejectedValue(new Error('Guideline not found'));
+    mount(GuidelineManagement);
+    await settle();
+    Array.from(host.querySelectorAll('button')).find(item => item.textContent?.trim() === '启用')!.click();
+    await settle();
+    window.document.querySelector<HTMLButtonElement>('.el-message-box .el-button--primary')!.click();
+    await settle();
+    expect(enableGuideline).toHaveBeenCalledWith('g1');
+    const toasts = Array.from(document.querySelectorAll('.el-message')).map(node => node.textContent ?? '').join(' ');
+    expect(toasts).toContain('Guideline not found');
+    expect(listGuidelines).toHaveBeenCalledTimes(2);
+  });
 });

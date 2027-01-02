@@ -66,6 +66,7 @@ class GuidelineMvcTest {
         assertEquals(403, request("/medical/guidelines", "{}").getStatus());
         role("doctor");
         assertEquals(403, request("/medical/guidelines", "{}").getStatus());
+        assertEquals(403, mvc.perform(get("/medical/guidelines")).andReturn().getResponse().getStatus());
         assertEquals("NO_EVIDENCE", body(request("/medical/guidelines/qa", qa)).path("data").path("status").asText());
         role("admin");
         String document = "{\"title\":\"Care\",\"source\":\"Hospital\",\"version\":\"v1\",\"content\":\"Monitor diabetes carefully.\"}";
@@ -132,12 +133,112 @@ class GuidelineMvcTest {
         role("doctor");
         assertEquals("NO_EVIDENCE", body(request("/medical/guidelines/qa", "{\"question\":\"blue flower\",\"demo\":true}")).path("data").path("status").asText());
     }
+    @Test void httpLifecycleTracesCitationsToOnlyEnabledVersion() throws Exception {
+        role("admin");
+        JsonNode v1 = body(request("/medical/guidelines",
+            "{\"title\":\"虚构蓝花指南\",\"source\":\"虚构机构\",\"version\":\"v1\",\"content\":\"蓝花旧版规则。\"}")).path("data");
+        JsonNode v2 = body(request("/medical/guidelines",
+            "{\"title\":\"虚构蓝花指南\",\"source\":\"虚构机构\",\"version\":\"v2\",\"content\":\"无关段落。\\n\\n蓝花新版规则。\"}")).path("data");
+
+        JsonNode listAfterV2 = body(mvc.perform(get("/medical/guidelines")).andReturn().getResponse()).path("data");
+        assertEquals(2, listAfterV2.size());
+        assertFalse(listAfterV2.get(0).path("enabled").asBoolean());
+        assertTrue(listAfterV2.get(1).path("enabled").asBoolean());
+
+        role("doctor");
+        JsonNode citationV2 = body(request("/medical/guidelines/qa", "{\"question\":\"蓝花\",\"demo\":true}")).path("data").path("citations").get(0);
+        assertEquals(v2.path("id").asText(), citationV2.path("documentId").asText());
+        assertEquals("v2", citationV2.path("version").asText());
+        assertEquals("paragraph-2", citationV2.path("fragmentId").asText());
+        assertEquals("蓝花新版规则。", citationV2.path("exactText").asText());
+
+        role("admin");
+        assertEquals(200, body(request("/medical/guidelines/" + v1.path("id").asText() + "/enable", "{}")).path("code").asInt());
+        JsonNode listAfterEnableV1 = body(mvc.perform(get("/medical/guidelines")).andReturn().getResponse()).path("data");
+        assertTrue(listAfterEnableV1.get(0).path("enabled").asBoolean());
+        assertFalse(listAfterEnableV1.get(1).path("enabled").asBoolean());
+
+        role("doctor");
+        JsonNode citationV1 = body(request("/medical/guidelines/qa", "{\"question\":\"蓝花\",\"demo\":true}")).path("data").path("citations").get(0);
+        assertEquals(v1.path("id").asText(), citationV1.path("documentId").asText());
+        assertEquals("v1", citationV1.path("version").asText());
+        assertEquals("paragraph-1", citationV1.path("fragmentId").asText());
+        assertEquals("蓝花旧版规则。", citationV1.path("exactText").asText());
+
+        role("admin");
+        assertTrue(body(request("/medical/guidelines/" + v1.path("id").asText() + "/disable", "{}")).path("code").asInt() == 200);
+        assertNotEquals(200, body(request("/medical/guidelines/stale-id/enable", "{}")).path("code").asInt());
+
+        role("doctor");
+        JsonNode disabledAnswer = body(request("/medical/guidelines/qa", "{\"question\":\"蓝花\",\"demo\":true}")).path("data");
+        assertEquals("NO_EVIDENCE", disabledAnswer.path("status").asText());
+        assertEquals(0, disabledAnswer.path("citations").size());
+    }
+
+    @Test void restartClearsImportedVersionsAndConcurrentContextsDoNotShareState() throws Exception {
+        role("admin");
+        String v1Json = "{\"title\":\"重启虚构指南\",\"source\":\"重启来源\",\"version\":\"v1\",\"content\":\"重启旧版原文\"}";
+        JsonNode v1 = body(request("/medical/guidelines", v1Json)).path("data");
+        JsonNode v2 = body(request("/medical/guidelines",
+            "{\"title\":\"重启虚构指南\",\"source\":\"重启来源\",\"version\":\"v2\",\"content\":\"重启新版原文\"}")).path("data");
+        assertEquals(2, body(mvc.perform(get("/medical/guidelines")).andReturn().getResponse()).path("data").size());
+
+        AnnotationConfigWebApplicationContext secondContext = new AnnotationConfigWebApplicationContext();
+        try {
+            secondContext.setServletContext(new MockServletContext());
+            secondContext.register(TestContext.class);
+            secondContext.refresh();
+            MockMvc secondMvc = MockMvcBuilders.webAppContextSetup(secondContext).build();
+            assertEquals(0, body(secondMvc.perform(get("/medical/guidelines")).andReturn().getResponse()).path("data").size());
+
+            secondContext.getBean(com.ruoyi.system.guideline.GuidelineService.class)
+                .add("第二实例私有指南", "私有来源", "v1", "仅在第二实例可见");
+            assertEquals(2, body(mvc.perform(get("/medical/guidelines")).andReturn().getResponse()).path("data").size());
+        } finally {
+            secondContext.close();
+        }
+
+        context.close();
+        context = new AnnotationConfigWebApplicationContext();
+        context.setServletContext(new MockServletContext());
+        context.register(TestContext.class);
+        context.refresh();
+        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+
+        assertEquals(0, body(mvc.perform(get("/medical/guidelines")).andReturn().getResponse()).path("data").size());
+        role("admin");
+        assertNotEquals(200, body(request("/medical/guidelines/" + v1.path("id").asText() + "/enable", "{}")).path("code").asInt());
+        assertNotEquals(200, body(request("/medical/guidelines/" + v2.path("id").asText() + "/disable", "{}")).path("code").asInt());
+
+        // Identical version can be imported again after restart: uniqueness history was also volatile.
+        assertEquals(200, body(request("/medical/guidelines", v1Json)).path("code").asInt());
+
+        role("doctor");
+        JsonNode beforeReEnableV2 = body(request("/medical/guidelines/qa", "{\"question\":\"重启新版\",\"demo\":true}")).path("data");
+        assertEquals("NO_EVIDENCE", beforeReEnableV2.path("status").asText());
+        assertEquals(0, beforeReEnableV2.path("citations").size());
+    }
+
+    @Test void qaRejectsBlankOrMissingQuestionWithBusinessErrorBody() throws Exception {
+        role("doctor");
+        JsonNode blank = body(request("/medical/guidelines/qa", "{\"question\":\"  \",\"demo\":true}"));
+        assertNotEquals(200, blank.path("code").asInt());
+        assertFalse(blank.path("msg").asText().isEmpty());
+
+        JsonNode missing = body(request("/medical/guidelines/qa", "{\"demo\":true}"));
+        assertNotEquals(200, missing.path("code").asInt());
+        assertFalse(missing.path("msg").asText().isEmpty());
+
+        // Literal JSON null body is rejected by Spring before entering the controller with HTTP 400.
+        assertEquals(400, request("/medical/guidelines/qa", "null").getStatus());
+    }
+
     private org.springframework.mock.web.MockHttpServletResponse request(String path, String content) throws Exception {
         return mvc.perform(post(path).contentType("application/json").content(content)).andReturn().getResponse();
     }
     private JsonNode body(org.springframework.mock.web.MockHttpServletResponse response) throws Exception {
         assertEquals(200, response.getStatus());
-        return json.readTree(response.getContentAsString());
+        return json.readTree(response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
     }
     private void role(String key) {
         SysRole role = new SysRole(); role.setRoleKey(key); role.setStatus("0");

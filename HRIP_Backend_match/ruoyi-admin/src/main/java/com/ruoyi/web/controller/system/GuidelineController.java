@@ -40,7 +40,10 @@ public class GuidelineController {
     @PostMapping
     public AjaxResult add(@RequestBody ImportRequest request) {
         try {
-            return AjaxResult.success(guidelines.add(request.title, request.source, request.version, request.content));
+            // Managed guidelines are accepted as JSON text only; TXT/DOCX/PDF binary parsing is unsupported.
+            return AjaxResult.success(guidelines.add(request == null ? null : request.title,
+                request == null ? null : request.source, request == null ? null : request.version,
+                request == null ? null : request.content));
         } catch (IllegalArgumentException ex) {
             return AjaxResult.error(ex.getMessage());
         }
@@ -65,7 +68,12 @@ public class GuidelineController {
     @PreAuthorize("@guidelineSecurity.hasRole('doctor')")
     @PostMapping("/qa")
     public AjaxResult ask(@RequestBody QuestionRequest request) {
-        return AjaxResult.success(guidelines.ask(request.question, request.demo));
+        try {
+            return AjaxResult.success(guidelines.ask(request == null ? null : request.question, request != null && request.demo));
+        } catch (IllegalArgumentException ex) {
+            // Keep invalid questions on the same business-error body contract as import instead of an uncaught exception.
+            return AjaxResult.error(ex.getMessage());
+        }
     }
 
     @PreAuthorize("@guidelineSecurity.hasRole('doctor')")
