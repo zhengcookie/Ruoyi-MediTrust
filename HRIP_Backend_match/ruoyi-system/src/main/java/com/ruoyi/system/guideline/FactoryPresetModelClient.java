@@ -11,6 +11,11 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Narrow HTTP model client for server-owned preset fictional cases.
@@ -21,31 +26,58 @@ public final class FactoryPresetModelClient implements PresetModelClient {
     public static final String DEFAULT_TARGET = "https://ai.factory.pub/v1/chat/completions";
     public static final String OUTBOUND_FLAG_ENV = "GUIDELINE_PRESET_OUTBOUND_ENABLED";
     public static final String API_KEY_ENV = "FACTORY_API_KEY";
+    public static final String TOTAL_TIMEOUT_ENV = "GUIDELINE_PRESET_TOTAL_TIMEOUT_MS";
+    public static final long DEFAULT_TOTAL_TIMEOUT_MILLIS = 5000L;
     private static final String MODEL = "gpt-5.6-luna";
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ScheduledExecutorService DEADLINE_WATCHDOG = Executors.newSingleThreadScheduledExecutor(new ThreadFactory() {
+        @Override public Thread newThread(Runnable task) {
+            Thread thread = new Thread(task, "guideline-preset-http-deadline");
+            thread.setDaemon(true);
+            return thread;
+        }
+    });
 
     private final boolean outboundEnabled;
     private final String apiKey;
     private final String target;
     private final int connectTimeoutMs;
     private final int readTimeoutMs;
+    private final long totalTimeoutMillis;
 
     public static FactoryPresetModelClient fromEnvironment() {
         return new FactoryPresetModelClient("true".equals(System.getenv(OUTBOUND_FLAG_ENV)),
-                System.getenv(API_KEY_ENV), DEFAULT_TARGET);
+                System.getenv(API_KEY_ENV), DEFAULT_TARGET, 5000, 10000, envTotalTimeoutMillis());
+    }
+
+    private static long envTotalTimeoutMillis() {
+        String raw = System.getenv(TOTAL_TIMEOUT_ENV);
+        if (raw != null) {
+            try { return Long.parseLong(raw.trim()); } catch (NumberFormatException ignored) { }
+        }
+        return DEFAULT_TOTAL_TIMEOUT_MILLIS;
     }
 
     public FactoryPresetModelClient(boolean outboundEnabled, String apiKey, String target) {
-        this(outboundEnabled, apiKey, target, 5000, 10000);
+        this(outboundEnabled, apiKey, target, 5000, 10000, DEFAULT_TOTAL_TIMEOUT_MILLIS);
     }
 
     public FactoryPresetModelClient(boolean outboundEnabled, String apiKey, String target, int connectTimeoutMs, int readTimeoutMs) {
+        this(outboundEnabled, apiKey, target, connectTimeoutMs, readTimeoutMs,
+                Math.max(DEFAULT_TOTAL_TIMEOUT_MILLIS, (long) connectTimeoutMs + readTimeoutMs));
+    }
+
+    public FactoryPresetModelClient(boolean outboundEnabled, String apiKey, String target, int connectTimeoutMs, int readTimeoutMs, long totalTimeoutMillis) {
         if (!isAllowedTarget(target)) throw new IllegalArgumentException("target must be https or loopback http");
+        if (connectTimeoutMs < 1 || readTimeoutMs < 1 || totalTimeoutMillis < 50 || totalTimeoutMillis > 120000) {
+            throw new IllegalArgumentException("invalid timeout configuration");
+        }
         this.outboundEnabled = outboundEnabled;
         this.apiKey = apiKey;
         this.target = target;
         this.connectTimeoutMs = connectTimeoutMs;
         this.readTimeoutMs = readTimeoutMs;
+        this.totalTimeoutMillis = totalTimeoutMillis;
     }
 
     private static boolean isAllowedTarget(String target) {
@@ -62,29 +94,44 @@ public final class FactoryPresetModelClient implements PresetModelClient {
             throw new PresetOutboundDisabledException("preset model server token is missing or invalid");
         }
         HttpURLConnection connection = null;
+        ScheduledFuture<?> deadlineDisconnect = null;
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(totalTimeoutMillis);
         try {
             byte[] request = buildRequestBody(presetCase);
             if (request.length > 8192) throw new IllegalStateException("preset request too large");
             connection = (HttpURLConnection) new URL(target).openConnection();
+            final HttpURLConnection timedConnection = connection;
+            deadlineDisconnect = DEADLINE_WATCHDOG.schedule(timedConnection::disconnect, totalTimeoutMillis, TimeUnit.MILLISECONDS);
             connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(connectTimeoutMs);
-            connection.setReadTimeout(readTimeoutMs);
+            connection.setConnectTimeout((int) Math.max(1, Math.min(connectTimeoutMs, remainingMs(deadline))));
+            connection.setReadTimeout((int) Math.max(1, Math.min(readTimeoutMs, remainingMs(deadline))));
             connection.setRequestMethod("POST");
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             connection.setRequestProperty("Authorization", "Bearer " + apiKey);
             connection.setFixedLengthStreamingMode(request.length);
             try (OutputStream output = connection.getOutputStream()) { output.write(request); }
+            connection.setReadTimeout((int) Math.max(1, Math.min(readTimeoutMs, remainingMs(deadline))));
             if (connection.getResponseCode() != 200) throw new IllegalStateException("upstream non-200");
             byte[] bytes;
             try (InputStream input = connection.getInputStream(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[4096]; int n; int total = 0;
-                while ((n = input.read(buffer)) != -1) {
+                while (true) {
+                    if (Thread.currentThread().isInterrupted() || System.nanoTime() >= deadline) {
+                        throw new IllegalStateException("preset total timeout");
+                    }
+                    // Cap each socket read by remaining TOTAL budget so trickling bodies cannot extend the call.
+                    connection.setReadTimeout((int) Math.max(1, Math.min(readTimeoutMs, remainingMs(deadline))));
+                    n = input.read(buffer);
+                    if (n == -1) break;
                     total += n;
                     if (total > 32768) throw new IllegalStateException("upstream response too large");
                     output.write(buffer, 0, n);
                 }
                 bytes = output.toByteArray();
+            }
+            if (System.nanoTime() >= deadline || Thread.currentThread().isInterrupted()) {
+                throw new IllegalStateException("preset total timeout");
             }
             return parseEnvelope(bytes);
         } catch (PresetOutboundDisabledException ex) {
@@ -92,8 +139,13 @@ public final class FactoryPresetModelClient implements PresetModelClient {
         } catch (Exception ex) {
             throw new IllegalStateException("preset model unavailable", ex);
         } finally {
+            if (deadlineDisconnect != null) deadlineDisconnect.cancel(false);
             if (connection != null) connection.disconnect();
         }
+    }
+
+    private static long remainingMs(long deadline) {
+        return Math.max(1, (deadline - System.nanoTime()) / 1_000_000L);
     }
 
     private byte[] buildRequestBody(GuidelinePresetCase presetCase) throws Exception {
@@ -140,10 +192,22 @@ public final class FactoryPresetModelClient implements PresetModelClient {
             }
             // Carry optional model-supplied title/version through so snapshot verification rejects wrong claims;
             // omitted values stay null and are backfilled from the snapshot in GuidelineService.askPreset.
+            if ((c.has("title") && !c.get("title").isNull() && !c.get("title").isTextual())
+                    || (c.has("version") && !c.get("version").isNull() && !c.get("version").isTextual())) {
+                throw new IllegalStateException("non-textual citation title/version");
+            }
             String title = c.path("title").isTextual() ? c.path("title").textValue() : null;
             String version = c.path("version").isTextual() ? c.path("version").textValue() : null;
-            parsed.add(new GuidelineService.Citation(c.path("documentId").textValue(), title, version,
-                    c.path("fragmentId").textValue(), c.path("exactText").textValue()));
+            String docId = c.path("documentId").textValue();
+            String fragId = c.path("fragmentId").textValue();
+            String exactText = c.path("exactText").textValue();
+            if (docId.trim().isEmpty() || docId.length() > 128 || fragId.trim().isEmpty() || fragId.length() > 64
+                    || exactText.trim().isEmpty() || exactText.length() > 4000
+                    || (title != null && title.trim().isEmpty() || title != null && title.length() > 200)
+                    || (version != null && version.trim().isEmpty() || version != null && version.length() > 100)) {
+                throw new IllegalStateException("invalid citation field value or length");
+            }
+            parsed.add(new GuidelineService.Citation(docId, title, version, fragId, exactText));
         }
         return new GuidelineService.Answer(GuidelineService.Status.SUCCESS, text, parsed, false);
     }
