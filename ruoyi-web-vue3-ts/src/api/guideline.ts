@@ -36,6 +36,10 @@ export function disableGuideline(id: string) {
   return server.request({ url: `/medical/guidelines/${encodeURIComponent(id)}/disable`, method: "post" });
 }
 
+export function enableGuideline(id: string) {
+  return server.request({ url: `/medical/guidelines/${encodeURIComponent(id)}/enable`, method: "post" });
+}
+
 export function askGuideline(question: string, demo: boolean) {
   return server.request<GuidelineAnswer>({ url: "/medical/guidelines/qa", method: "post", headers: { repeatSubmit: false }, data: { question, demo } });
 }

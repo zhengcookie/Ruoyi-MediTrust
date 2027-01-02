@@ -3,10 +3,10 @@ import { createApp, nextTick, type App, type Component } from 'vue';
 import ElementPlus from 'element-plus';
 import GuidelineQuestion from './Doctor/GuidelineQuestion.vue';
 import GuidelineManagement from './Admin/GuidelineManagement.vue';
-import { askGuideline, askPresetGuideline, disableGuideline, importGuideline, listGuidelines } from '@/api/guideline';
+import { askGuideline, askPresetGuideline, disableGuideline, enableGuideline, importGuideline, listGuidelines } from '@/api/guideline';
 
 vi.mock('@/api/guideline', () => ({
-  askGuideline: vi.fn(), askPresetGuideline: vi.fn(), disableGuideline: vi.fn(), importGuideline: vi.fn(), listGuidelines: vi.fn(),
+  askGuideline: vi.fn(), askPresetGuideline: vi.fn(), disableGuideline: vi.fn(), enableGuideline: vi.fn(), importGuideline: vi.fn(), listGuidelines: vi.fn(),
 }));
 
 let app: App;
@@ -178,6 +178,20 @@ describe('preset fictional guideline question', () => {
 });
 
 describe('guideline management', () => {
+  it('enables a disabled version after confirmation', async () => {
+    const document = { id: 'g1', title: '虚构指南', source: '示例', version: 'v1', content: '虚构原文', enabled: false };
+    vi.mocked(listGuidelines).mockResolvedValueOnce({ data: [document] } as never).mockResolvedValue({ data: [{ ...document, enabled: true }] } as never);
+    vi.mocked(enableGuideline).mockResolvedValue({} as never);
+    mount(GuidelineManagement);
+    await settle();
+    Array.from(host.querySelectorAll('button')).find(item => item.textContent?.trim() === '启用')!.click();
+    await settle();
+    window.document.querySelector<HTMLButtonElement>('.el-message-box .el-button--primary')!.click();
+    await settle();
+    expect(enableGuideline).toHaveBeenCalledWith('g1');
+    expect(listGuidelines).toHaveBeenCalledTimes(2);
+    expect(Array.from(host.querySelectorAll('button')).some(item => item.textContent?.trim() === '停用')).toBe(true);
+  });
   it('locks the import form until the request completes', async () => {
     let resolve!: (value: never) => void;
     vi.mocked(listGuidelines).mockResolvedValue({ data: [] } as never);

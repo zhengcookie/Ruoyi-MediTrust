@@ -68,6 +68,7 @@ public class GuidelineService {
     public interface Model { Answer generate(String question, List<Document> evidence); }
 
     private final Map<String, Document> documents = new LinkedHashMap<>();
+    private final Map<String, Long> documentRevisions = new LinkedHashMap<>();
     private final Object presetEvidenceMonitor = new Object();
     private final java.util.Set<String> disabledPresetEvidenceIds = new java.util.HashSet<>();
     private final Map<String, Integer> presetEvidenceRevisions = new LinkedHashMap<>();
@@ -125,7 +126,13 @@ public class GuidelineService {
             if (documents.size() >= 100 || title.length() > 200 || source.length() > 200 || version.length() > 100 || content.length() > 100000)
                 throw new IllegalArgumentException("Guideline collection or field limit exceeded");
             Document document = new Document(UUID.randomUUID().toString(), title.trim(), source.trim(), version.trim(), content.trim(), true);
+            for (Document existing : documents.values()) {
+                if (existing.title.equals(document.title) && existing.source.equals(document.source) && existing.version.equals(document.version))
+                    throw new IllegalArgumentException("Guideline version already exists");
+            }
+            disableSiblingVersions(document);
             documents.put(document.id, document);
+            documentRevisions.put(document.id, 0L);
             return document;
         }
     }
@@ -135,7 +142,29 @@ public class GuidelineService {
             Document d = documents.get(id);
             if (d == null) return false;
             documents.put(id, new Document(d.id, d.title, d.source, d.version, d.content, false));
+            documentRevisions.put(id, documentRevisions.get(id) + 1);
             return true;
+        }
+    }
+
+    public boolean enable(String id) {
+        synchronized (documents) {
+            Document document = documents.get(id);
+            if (document == null) return false;
+            disableSiblingVersions(document);
+            documents.put(id, new Document(document.id, document.title, document.source, document.version, document.content, true));
+            documentRevisions.put(id, documentRevisions.get(id) + 1);
+            return true;
+        }
+    }
+
+    private void disableSiblingVersions(Document document) {
+        for (Map.Entry<String, Document> entry : documents.entrySet()) {
+            Document existing = entry.getValue();
+            if (existing.enabled && existing.title.equals(document.title) && existing.source.equals(document.source)) {
+                entry.setValue(new Document(existing.id, existing.title, existing.source, existing.version, existing.content, false));
+                documentRevisions.put(existing.id, documentRevisions.get(existing.id) + 1);
+            }
         }
     }
 
@@ -181,6 +210,7 @@ public class GuidelineService {
         String query = searchTerm(question);
         if (query.isEmpty()) return result(Status.NO_EVIDENCE, demo);
         List<Document> evidence = new ArrayList<>();
+        Map<String, Long> revisions = new LinkedHashMap<>();
         synchronized (documents) {
             for (Document d : documents.values()) {
                 if (!d.enabled) continue;
@@ -188,7 +218,10 @@ public class GuidelineService {
                 for (Fragment fragment : d.fragments) {
                     if (fragment.text.toLowerCase(Locale.ROOT).contains(query)) matches.add(fragment);
                 }
-                if (!matches.isEmpty()) evidence.add(new Document(d, matches));
+                if (!matches.isEmpty()) {
+                    evidence.add(new Document(d, matches));
+                    revisions.put(d.id, documentRevisions.get(d.id));
+                }
             }
         }
         if (evidence.isEmpty()) return result(Status.NO_EVIDENCE, demo);
@@ -201,12 +234,18 @@ public class GuidelineService {
                 || generated.citations.size() > 20) return result(Status.INVALID_CITATION, demo);
         List<Citation> verified = new ArrayList<>();
         synchronized (documents) {
+            for (Document d : evidence) {
+                Document current = documents.get(d.id);
+                if (current == null || !current.enabled || !revisions.get(d.id).equals(documentRevisions.get(d.id)))
+                    return result(Status.INVALID_CITATION, demo);
+            }
             for (Citation citation : generated.citations) {
                 Citation valid = null;
                 if (citation != null && citation.quote != null && citation.quote.toLowerCase(Locale.ROOT).contains(query)) {
                     for (Document d : evidence) {
                         Document current = documents.get(d.id);
                         if (current == null || !current.enabled || !d.id.equals(citation.documentId)
+                                || !revisions.get(d.id).equals(documentRevisions.get(d.id))
                                 || !current.version.equals(d.version) || !current.title.equals(d.title)
                                 || (citation.title != null && !d.title.equals(citation.title))
                                 || (citation.version != null && !d.version.equals(citation.version))) continue;

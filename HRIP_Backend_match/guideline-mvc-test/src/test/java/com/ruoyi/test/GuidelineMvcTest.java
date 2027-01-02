@@ -29,6 +29,7 @@ import org.springframework.web.context.support.AnnotationConfigWebApplicationCon
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 class GuidelineMvcTest {
     @Configuration @EnableWebMvc @EnableGlobalMethodSecurity(prePostEnabled = true)
@@ -87,6 +88,49 @@ class GuidelineMvcTest {
         assertEquals("v1", citation.path("version").asText());
         assertEquals("paragraph-1", citation.path("fragmentId").asText());
         assertEquals("Monitor diabetes carefully.", citation.path("exactText").asText());
+    }
+    @Test void newVersionReplacesActiveEvidence() throws Exception {
+        role("admin");
+        JsonNode oldDoc = body(request("/medical/guidelines", "{\"title\":\"Fiction\",\"source\":\"Example\",\"version\":\"v1\",\"content\":\"Blue flower old.\"}")).path("data");
+        JsonNode newDoc = body(request("/medical/guidelines", "{\"title\":\"Fiction\",\"source\":\"Example\",\"version\":\"v2\",\"content\":\"Unrelated.\\n\\nBlue flower new.\"}")).path("data");
+        JsonNode list = body(mvc.perform(get("/medical/guidelines")).andReturn().getResponse()).path("data");
+        assertFalse(list.get(0).path("enabled").asBoolean());
+        assertTrue(list.get(1).path("enabled").asBoolean());
+        role("doctor");
+        JsonNode citation = body(request("/medical/guidelines/qa", "{\"question\":\"blue flower\",\"demo\":true}")).path("data").path("citations").get(0);
+        assertNotEquals(oldDoc.path("id").asText(), citation.path("documentId").asText());
+        assertEquals(newDoc.path("id").asText(), citation.path("documentId").asText());
+        assertEquals("v2", citation.path("version").asText());
+        assertEquals("paragraph-2", citation.path("fragmentId").asText());
+        assertEquals("Blue flower new.", citation.path("exactText").asText());
+        assertEquals(403, request("/medical/guidelines/" + oldDoc.path("id").asText() + "/enable", "{}").getStatus());
+        role("admin");
+        assertEquals(200, body(request("/medical/guidelines/" + oldDoc.path("id").asText() + "/enable", "{}")).path("code").asInt());
+        role("doctor");
+        JsonNode restored = body(request("/medical/guidelines/qa", "{\"question\":\"blue flower\",\"demo\":true}")).path("data").path("citations").get(0);
+        assertEquals(oldDoc.path("id").asText(), restored.path("documentId").asText());
+        assertEquals("v1", restored.path("version").asText());
+        role("admin");
+        body(request("/medical/guidelines/" + oldDoc.path("id").asText() + "/disable", "{}"));
+        role("doctor");
+        assertEquals("NO_EVIDENCE", body(request("/medical/guidelines/qa", "{\"question\":\"blue flower\",\"demo\":true}")).path("data").path("status").asText());
+    }
+    @Test void duplicateImportIsRejectedAndRestartClearsMemory() throws Exception {
+        role("admin");
+        String document = "{\"title\":\"Fiction\",\"source\":\"Example\",\"version\":\"v1\",\"content\":\"Blue flower.\"}";
+        body(request("/medical/guidelines", document));
+        JsonNode duplicate = body(request("/medical/guidelines", document));
+        assertNotEquals(200, duplicate.path("code").asInt());
+        assertEquals(1, body(mvc.perform(get("/medical/guidelines")).andReturn().getResponse()).path("data").size());
+        context.close();
+        context = new AnnotationConfigWebApplicationContext();
+        context.setServletContext(new MockServletContext());
+        context.register(TestContext.class);
+        context.refresh();
+        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        assertEquals(0, body(mvc.perform(get("/medical/guidelines")).andReturn().getResponse()).path("data").size());
+        role("doctor");
+        assertEquals("NO_EVIDENCE", body(request("/medical/guidelines/qa", "{\"question\":\"blue flower\",\"demo\":true}")).path("data").path("status").asText());
     }
     private org.springframework.mock.web.MockHttpServletResponse request(String path, String content) throws Exception {
         return mvc.perform(post(path).contentType("application/json").content(content)).andReturn().getResponse();

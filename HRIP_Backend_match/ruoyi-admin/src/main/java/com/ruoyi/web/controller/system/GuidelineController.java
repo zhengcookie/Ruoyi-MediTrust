@@ -36,7 +36,11 @@ public class GuidelineController {
     @PreAuthorize("@guidelineSecurity.hasRole('admin')")
     @PostMapping
     public AjaxResult add(@RequestBody ImportRequest request) {
-        return AjaxResult.success(guidelines.add(request.title, request.source, request.version, request.content));
+        try {
+            return AjaxResult.success(guidelines.add(request.title, request.source, request.version, request.content));
+        } catch (IllegalArgumentException ex) {
+            return AjaxResult.error(ex.getMessage());
+        }
     }
 
     @PreAuthorize("@guidelineSecurity.hasRole('admin')")
@@ -47,6 +51,12 @@ public class GuidelineController {
     @PostMapping("/{id}/disable")
     public AjaxResult disable(@PathVariable String id) {
         return guidelines.disable(id) ? AjaxResult.success() : AjaxResult.error("Guideline not found");
+    }
+
+    @PreAuthorize("@guidelineSecurity.hasRole('admin')")
+    @PostMapping("/{id}/enable")
+    public AjaxResult enable(@PathVariable String id) {
+        return guidelines.enable(id) ? AjaxResult.success() : AjaxResult.error("Guideline not found");
     }
 
     @PreAuthorize("@guidelineSecurity.hasRole('doctor')")

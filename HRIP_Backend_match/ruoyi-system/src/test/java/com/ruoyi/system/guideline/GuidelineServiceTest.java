@@ -104,4 +104,33 @@ class GuidelineServiceTest {
             new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(
                 new GuidelineService.Citation(e.get(0).id, "paper")), false), false).status);
     }
+
+    @Test void disablingAndReenablingEvidenceRejectsInFlightAnswer() {
+        GuidelineService service = new GuidelineService();
+        GuidelineService.Document document = service.add("Fiction", "Example", "v1", "Blue flower.");
+        GuidelineService.Answer answer = service.ask("blue flower", (question, evidence) -> {
+            service.disable(document.id);
+            service.enable(document.id);
+            return new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer",
+                    Collections.singletonList(new GuidelineService.Citation(document.id, "Blue flower.")), false);
+        }, false);
+        assertEquals(GuidelineService.Status.INVALID_CITATION, answer.status);
+        assertNull(answer.answer);
+        assertTrue(answer.citations.isEmpty());
+    }
+
+    @Test void unquotedEvidenceBecomingDisabledRejectsInFlightAnswer() {
+        GuidelineService service = new GuidelineService();
+        GuidelineService.Document first = service.add("First", "Example", "v1", "Blue flower first.");
+        GuidelineService.Document second = service.add("Second", "Example", "v1", "Blue flower second.");
+        GuidelineService.Answer answer = service.ask("blue flower", (question, evidence) -> {
+            assertEquals(2, evidence.size());
+            service.disable(second.id);
+            return new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer",
+                    Collections.singletonList(new GuidelineService.Citation(first.id, "Blue flower first.")), false);
+        }, false);
+        assertEquals(GuidelineService.Status.INVALID_CITATION, answer.status);
+        assertNull(answer.answer);
+        assertTrue(answer.citations.isEmpty());
+    }
 }
