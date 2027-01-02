@@ -58,7 +58,7 @@ class GuidelinePresetHttpE2ETest {
     static class ContextConfig {
         static volatile PresetModelClient client;
         @Bean GuidelineService guidelineService() { return new GuidelineService(); }
-        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity(); }
+        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity((login, key) -> GuidelineSecurity.hasEnabledRole(login.getUser().getRoles(), key)); }
         @Bean GuidelineController guidelineController(GuidelineService s) {
             return new GuidelineController(s, client);
         }

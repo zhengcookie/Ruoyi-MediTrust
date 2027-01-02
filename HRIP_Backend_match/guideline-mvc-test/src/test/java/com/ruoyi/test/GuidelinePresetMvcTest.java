@@ -49,7 +49,7 @@ class GuidelinePresetMvcTest {
     static class TestContext {
         static PresetModelClient presetClient;
         @Bean GuidelineService guidelineService() { return new GuidelineService(); }
-        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity(); }
+        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity((login, key) -> GuidelineSecurity.hasEnabledRole(login.getUser().getRoles(), key)); }
         @Bean GuidelineController guidelineController(GuidelineService service) { return new GuidelineController(service, presetClient); }
         @Bean Denied denied() { return new Denied(); }
     }
@@ -227,7 +227,7 @@ class GuidelinePresetMvcTest {
     @Configuration @EnableWebMvc @EnableGlobalMethodSecurity(prePostEnabled = true)
     static class EnvOffContext {
         @Bean GuidelineService guidelineService() { return new GuidelineService(); }
-        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity(); }
+        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity((login, key) -> GuidelineSecurity.hasEnabledRole(login.getUser().getRoles(), key)); }
         @Bean GuidelineController guidelineController(GuidelineService service) { return new GuidelineController(service); }
         @Bean Denied denied() { return new Denied(); }
     }
@@ -280,7 +280,7 @@ class GuidelinePresetMvcTest {
     @org.springframework.context.annotation.Import(com.ruoyi.framework.web.exception.GlobalExceptionHandler.class)
     static class RealAdviceContext {
         @Bean GuidelineService guidelineService() { return new GuidelineService(); }
-        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity(); }
+        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity((login, key) -> GuidelineSecurity.hasEnabledRole(login.getUser().getRoles(), key)); }
         @Bean GuidelineController guidelineController(GuidelineService service) { return new GuidelineController(service, TestContext.presetClient); }
     }
 

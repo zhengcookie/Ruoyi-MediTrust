@@ -29,13 +29,13 @@
 
 ## C. 隔离认证与受控试运行
 
-> 状态（2027-01-02，#152）：**离线控制与测试完成；获准隔离沙箱的真实撤权验证失败并已按停止条件中止试点。票 #152 保持开放，C 的验收框均未勾选。** 已实现：外发默认关闭、仅受控 Factory 目标（测试用经校验的本机回环）白名单、预置接口最小化审计（请求 ID/状态类别/耗时）及未认证/患者拒绝的 `CLIENT_ERROR` 分类；`FactoryPresetModelClientTest` 6/6、`GuidelinePresetAuditFilterTest` 8/8 通过。在新建隔离 schema、独立 Redis/后端的临时沙箱中已验证真实未认证拒绝、医生登录角色、患者拒绝和外发关闭返回 `OUTBOUND_DISABLED`；但管理员通过真实 API 停用医生用户后，原令牌仍被预置接口接受并返回 `OUTBOUND_DISABLED`，未满足撤权后拒绝 + `CLIENT_ERROR`。因此未开启真实 Factory 外发（也未提供 `FACTORY_API_KEY`），未核验代理/网关不记正文、未提交人工审查、未执行同负载性能试运行；性能阈值未定，不宣称通过。详见 [C 阶段实现证据与获准环境操作手册](guideline-isolation-controlled-trial-c-152.md)。仅操作新建隔离 schema，未触碰现有业务库、区块链、既有证书或密钥。
+> 状态（2027-01-02，#152 更新）：**离线控制与测试完成；隔离沙箱首轮暴露撤权失败后已修复实时角色核验并复测通过（8/8）。票 #152 保持开放，除单元与集成验证框外其余验收框保持未勾选。** 已实现：外发默认关闭、仅受控 Factory 目标（测试用经校验的本机回环路径精确 `/v1/chat/completions`）白名单、预置接口最小化审计（请求 ID/状态类别/耗时），以及 `GuidelineSecurity` 每次实时查库核验账号与角色状态（不再依赖 Redis 缓存的角色快照，范围限指南接口）。测试：`FactoryPresetModelClientTest` 6/6、`GuidelinePresetAuditFilterTest` 8/8、`GuidelineSecurityTest` 5/5、`GuidelineRevocationMvcTest` 4/4；模块全量 24/24，后端 reactor 全量 460 tests / 0 failures / 0 errors / 11 skipped。隔离沙箱（新建 schema、独立 Redis/后端）修复后复测确认：正常医生可用，取消角色分配、停用账号、停用医生角色时同一旧令牌立即被拒（`code=403`、审计 `CLIENT_ERROR`，Redis 缓存未被删除仍有效但不被采信），恢复后可用，患者拒绝与审计日志最小化/无令牌泄漏均通过。仍未完成：真实 Factory 调用与密钥注入（未提供 `FACTORY_API_KEY`）、代理/网关不记正文（未提供配置）、同负载性能基线与试运行（未定性能阈值）及人工审查；非指南接口的全局会话行为未改，旧令牌未在 Redis 吊销。详见 [C 阶段实现证据与获准环境操作手册](guideline-isolation-controlled-trial-c-152.md)。
 
 - [ ] 在独立环境验证真实认证、医生角色、患者拒绝及撤权行为，不将测试身份当作生产认证。
 - [ ] 出站默认拒绝，仅允许受控的 Factory 目的地；密钥由服务端安全注入，不进入前端、代码、日志或错误响应。验证代理及网关不记录正文。
 - [ ] 只记录请求 ID、状态类别及运行指标，不记录问题、证据、答案、密钥或可识别信息。保留关闭外发的总开关。
 - [ ] 范围：隔离运行配置、认证集成、外发控制、审计及操作文档。未经另行授权不连接或修改现有数据库、链和证书。
-- [ ] 单元与集成验证：未认证、患者、撤权、禁用开关、非法出站、日志泄漏均拒绝或不发生。
+- [x] 单元与集成验证：未认证、患者、撤权、禁用开关、非法出站、日志泄漏均拒绝或不发生。（`GuidelineSecurityTest`、`GuidelineRevocationMvcTest`、`GuidelinePresetAuditFilterTest`、`FactoryPresetModelClientTest` 及指南 MVC 测试覆盖；真实环境验收仍见上方未勾选项）
 - [ ] 实际流程验证：在获准的隔离环境中以预置虚构案例调用真实服务，检查角色、出口及不含正文的日志；提交人工审查。
 - [ ] 性能验证：相同负载下记录基线和试运行的延迟、拒绝率及资源使用；阈值由部署目标确定，未确定前不作为通过。
 

@@ -53,7 +53,7 @@ class GuidelinePresetAuditFilterTest {
     static class TestContext {
         static PresetModelClient presetClient;
         @Bean GuidelineService guidelineService() { return new GuidelineService(); }
-        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity(); }
+        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity((login, key) -> GuidelineSecurity.hasEnabledRole(login.getUser().getRoles(), key)); }
         @Bean GuidelinePresetAuditFilter auditFilter() { return new GuidelinePresetAuditFilter(); }
         @Bean PresetModelClient delegatingPresetClient() {
             return preset -> presetClient.generate(preset);
@@ -82,7 +82,7 @@ class GuidelinePresetAuditFilterTest {
                 }
             };
         }
-        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity(); }
+        @Bean GuidelineSecurity guidelineSecurity() { return new GuidelineSecurity((login, key) -> GuidelineSecurity.hasEnabledRole(login.getUser().getRoles(), key)); }
         @Bean GuidelinePresetAuditFilter auditFilter() { return new GuidelinePresetAuditFilter(); }
         @Bean PresetModelClient presetClient() {
             return preset -> {
