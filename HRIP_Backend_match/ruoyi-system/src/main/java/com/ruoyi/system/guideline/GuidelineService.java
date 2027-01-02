@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -238,8 +239,9 @@ public class GuidelineService {
     /**
      * Scores immutable enabled document snapshots outside the lock, builds evidence snapshot and calls model outside the
      * lock, then re-verifies enabled/version before returning. General QA retrieves locally via bilingual term expansion +
-     * BM25 (GuidelineRetriever); each citation quote must be a verbatim substring (length 1..4000) of a retrieved fragment
-     * from an enabled, version/title-matching document snapshot. Cross-language citations therefore do not need to contain
+     * BM25 (GuidelineRetriever); each citation must supply a non-null fragmentId matching a fragment retrieved this turn
+     * and its quote must be a verbatim substring (length 1..4000) of that exact fragment from an enabled,
+     * title/version-matching document. Cross-language citations therefore do not need to contain
      * the literal question text. Preset QA (askPreset) is unchanged.
      */
     public Answer ask(String question, Model model, boolean demo) {
@@ -284,27 +286,27 @@ public class GuidelineService {
         List<Citation> verified = new ArrayList<>();
         synchronized (documents) {
             for (Document d : evidence) {
-                Document current = documents.get(d.id);
-                if (current == null || !current.enabled || !revisions.get(d.id).equals(documentRevisions.get(d.id)))
-                    return result(Status.INVALID_CITATION, demo);
+                if (!isCurrentUnchanged(d, revisions)) return result(Status.INVALID_CITATION, demo);
             }
             for (Citation citation : generated.citations) {
+                if (citation == null || citation.documentId == null || citation.fragmentId == null
+                        || citation.quote == null || citation.quote.trim().isEmpty() || citation.quote.length() > MAX_QUOTE_LENGTH) {
+                    return result(Status.INVALID_CITATION, demo);
+                }
                 Citation valid = null;
-                if (citation != null && citation.quote != null && !citation.quote.trim().isEmpty() && citation.quote.length() <= MAX_QUOTE_LENGTH) {
-                    for (Document d : evidence) {
-                        Document current = documents.get(d.id);
-                        if (current == null || !current.enabled || !d.id.equals(citation.documentId)
-                                || !revisions.get(d.id).equals(documentRevisions.get(d.id))
-                                || !current.version.equals(d.version) || !current.title.equals(d.title)
-                                || (citation.title != null && !d.title.equals(citation.title))
-                                || (citation.version != null && !d.version.equals(citation.version))) continue;
-                        for (Fragment fragment : d.fragments) {
-                            if ((citation.fragmentId == null || fragment.id.equals(citation.fragmentId)) && fragment.text.contains(citation.quote)) {
-                                valid = new Citation(d.id, d.title, d.version, fragment.id, citation.quote);
-                                break;
-                            }
+                for (Document d : evidence) {
+                    if (!d.id.equals(citation.documentId) || !isCurrentUnchanged(d, revisions)) continue;
+                    Document current = documents.get(d.id);
+                    if (!current.version.equals(d.version) || !current.title.equals(d.title)
+                            || (citation.title != null && !d.title.equals(citation.title))
+                            || (citation.version != null && !d.version.equals(citation.version))) continue;
+                    for (Fragment fragment : d.fragments) {
+                        if (fragment.id.equals(citation.fragmentId) && fragment.text.contains(citation.quote)) {
+                            valid = new Citation(d.id, d.title, d.version, fragment.id, citation.quote);
+                            break;
                         }
                     }
+                    break;
                 }
                 if (valid == null) return result(Status.INVALID_CITATION, demo);
                 verified.add(valid);
@@ -397,6 +399,12 @@ public class GuidelineService {
             }
         }
         return new Answer(Status.SUCCESS, "仅验证原文字符串匹配，不证明医学充分性；不构成医疗建议。\n" + generated.answer, verified, false);
+    }
+
+    private boolean isCurrentUnchanged(Document evidenceDoc, Map<String, Long> expectedRevisions) {
+        Document current = documents.get(evidenceDoc.id);
+        return current != null && current.enabled
+                && Objects.equals(expectedRevisions.get(evidenceDoc.id), documentRevisions.get(evidenceDoc.id));
     }
 
     private static Answer result(Status status, boolean demo) {

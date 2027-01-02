@@ -1,7 +1,8 @@
 # 指南原型隔离环境基线证据（Issue #145）
 
 - 本轮核验日期：2027-01-02（Asia/Shanghai）
-- 代码基线：分支 `ticket/145-isolation-baseline`，核验起点 HEAD `b26a9d058ce7bc71c78cf49453b04b135e46d572`（合并集成分支后的复跑结果见各节记录）。
+- 代码基线（#145 原始核验）：分支 `ticket/145-isolation-baseline`，核验起点 HEAD `b26a9d058ce7bc71c78cf49453b04b135e46d572`；下文 §1 原表保留该起点的历史实测数字。
+- 合并后复跑基线（2027-01-02 补充）：集成分支 `feat/guideline-spec143-closeout`（合并收口 tip `93e4bac` 及代码评审修复提交），合并后实测结果见 §1 原表下方的「合并集成状态复跑结果」；原 T0 部分完成结论与各条测试身份/进程级限制声明保持不变。
 - 工具链：Windows；`D:\tools\apache-maven-3.9.9\bin\mvn.cmd`（Apache Maven `3.9.9`）+ JDK `11.0.2`（`C:\Program Files\Java\jdk-11.0.2`）。
 - 范围与硬边界：只核验仓库内指南原型的离线测试构造、配置自检边界与无既有库/链连接的证据。**未启动默认 Spring Boot 应用**，未连接、初始化、迁移、重置或修改任何既有数据库、Redis、区块链节点、证书或密钥，未调用真实外部模型。
 - 依据：原始 T0～T10 条款逐字保存于 [`guideline-t0-t10-acceptance-baseline.md`](guideline-t0-t10-acceptance-baseline.md) 附录 A（#144 已找回并经维护者确认），当前逐项状态见其 T0 节。本文证明的是**#145 票级 3 条验收标准**，**不是原始 T0 整体通过，也不是生产环境隔离证明**。
@@ -14,6 +15,14 @@
 | --- | --- | --- | --- |
 | 独立 MockMvc 定向测试 | 工作目录 `<worktree>`：`& 'D:\tools\apache-maven-3.9.9\bin\mvn.cmd' -o -f HRIP_Backend_match/guideline-mvc-test/pom.xml '-Dtest=GuidelineMvcTest' test` | 22:09:55+08:00 完成，耗时 22.616s，`Tests run: 3, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`，退出码 0（起点 HEAD `b26a9d0`） | 只执行 [`GuidelineMvcTest`](../HRIP_Backend_match/guideline-mvc-test/src/test/java/com/ruoyi/test/GuidelineMvcTest.java#L60) 的 3 个方法（`authorizationAndEndToEndResponses`、`newVersionReplacesActiveEvidence`、`duplicateImportIsRejectedAndRestartClearsMemory`）。旧文档写的 `11a329d` 1/1 是更早 SHA 的历史结果，已被当前测试数取代 |
 | 隔离基线新增单测 + 相关既有定向单测 | 工作目录 `<worktree>/HRIP_Backend_match`：`& 'D:\tools\apache-maven-3.9.9\bin\mvn.cmd' -o -pl ruoyi-system -am '-Dtest=GuidelineIsolationBaselineTest,GuidelineServiceTest,GuidelineSecurityTest,MediTrustStartupSelfCheckTest' '-Dsurefire.failIfNoSpecifiedTests=false' test` | 22:12:38+08:00 完成，Maven 总耗时 24.703s，合计 `Tests run: 24, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`，退出码 0。分项：[`GuidelineIsolationBaselineTest`](../HRIP_Backend_match/ruoyi-system/src/test/java/com/ruoyi/system/guideline/GuidelineIsolationBaselineTest.java) **4/4**、`GuidelineServiceTest` **8/8**、`GuidelineSecurityTest` **5/5**、`MediTrustStartupSelfCheckTest` **7/7** | 使用 JUnit 5 + Spring `AnnotationConfigApplicationContext` 轻量容器（非完整 Boot 应用）；不启动 Web 服务、不加载生产 Druid/Redis/链 Bean。按主代理纪律只跑定向单测，未跑全量测试 |
+
+#### 合并集成状态复跑结果（2027-01-02，feat/guideline-spec143-closeout）
+
+| 运行方与代码状态 | 实际命令与工作目录 | 实测结果 | 覆盖范围说明 |
+| --- | --- | --- | --- |
+| 评审修复执行者本机实测（`feat/guideline-spec143-closeout`，`93e4bac` + 评审修复代码，严格 `fragmentId` 非空校验 + 检索器重命名） | 工作目录 `<repo>/HRIP_Backend_match`，离线 `mvn -o -f guideline-mvc-test/pom.xml -Dtest=GuidelineMvcTest test`（Maven 可执行文件 `D:/tools/apache-maven-3.9.9/bin/mvn.cmd`） | `Tests run: 6, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`，退出码 0 | [`GuidelineMvcTest`](../HRIP_Backend_match/guideline-mvc-test/src/test/java/com/ruoyi/test/GuidelineMvcTest.java#L60-L234) 当前全部 **6 个方法**（`authorizationAndEndToEndResponses`、`newVersionReplacesActiveEvidence`、`duplicateImportIsRejectedAndRestartClearsMemory`、`httpLifecycleTracesCitationsToOnlyEnabledVersion`、`restartClearsImportedVersionsAndConcurrentContextsDoNotShareState`、`qaRejectsBlankOrMissingQuestionWithBusinessErrorBody`），取代起点 `b26a9d0` 时的 3 个方法记录 |
+| 评审修复执行者本机实测（同上评审修复代码，带真实本地 v2 语料参数，评测非跳过） | 工作目录 `<repo>/HRIP_Backend_match`，离线 `mvn -o -pl ruoyi-system -am -Dtest=Guideline*Test -Dsurefire.failIfNoSpecifiedTests=false` 并附 `-Dguideline.eval.corpus`（本机 TEMP 下 `guideline153-corpus-v2.txt`）、`-Dguideline.eval.questions`（`docs/guideline-source-evaluation-146.md`）、`-Dguideline.eval.truth`（`docs/guideline-153-evaluation-truth.tsv`）、`-Dguideline.eval.out`（系统 TEMP 下 `guideline153-reviewfix-results.tsv`） | 合计 `Tests run: 43, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`，退出码 0。分项：`GuidelineServiceTest` **19/19**（原 17 个测试方法断言全部原样保留并通过 + 新增 2 个严格 `fragmentId` 测试；6 处早期 2 参数 `Citation` 正向测试桩补齐真实 fragmentId）、`GuidelineIsolationBaselineTest` **4/4**、`GuidelineEvidenceLifecycleTest` 3/3、`GuidelinePresetConcurrencyTest` 3/3、`GuidelinePresetServiceTest` 6/6、`GuidelineSecurityTest` 5/5、`GuidelineStrictValidationTest` 2/2、`GuidelineRetrievalEvaluationTest` 1/1（`EVAL_SUMMARY`：hits=24/24、correctRefusals=6/6、traceableSuccess=24、safetyViolations=0） | 与上一行合计本执行者定向复跑 49 项全过；评测输出 TSV 写入系统临时目录，仓库内结果 TSV 与 truth TSV 均无改动 |
+| 主代理（lead）在合并收口 tip `93e4bac` 上的全量/前端测量（主代理报告值，非本评审修复子任务重跑全量） | 主代理在 `93e4bac` 串行执行的离线全量后端 Reactor、全模块 guideline 测试与前端检查 | ① `ruoyi-system` 全量 `Guideline*Test` **41/41**（评审修复新增 2 个测试前；评审修复后由本执行者实测为 **43/43**）；② `GuidelineMvcTest` **6/6**；③ `guideline-mvc-test` 全模块 `mvn test` **27/27**；④ 全后端离线 Reactor：**449 run / 0 failures / 0 errors / 11 skipped，BUILD SUCCESS**；⑤ 前端 `npm run test`：**Test Files 11 passed (11)，Tests 74 passed (74)**；`npm run type-check` 退出码 **0**；`npm run lint:check` 退出码 **0** | 全量与前端数字明确归属主代理在 `93e4bac` 的测量；本执行者按纪律只运行了上两行定向命令，未重跑全量 Reactor / 全量前端套件 |
 
 ### 独立测试模块为什么必须显式 `-Dtest=GuidelineMvcTest`
 
@@ -39,9 +48,9 @@
 
 19 处匹配全部落在以下三类，**没有任何类 import 或使用链 SDK/链写入接口、JDBC/DataSource/Redis 客户端或文件持久化到指南业务逻辑**：
 
-1. `GuidelineService.java`：**0 处匹配**。文档存于进程内 `LinkedHashMap`（[`GuidelineService.java:70`](../HRIP_Backend_match/ruoyi-system/src/main/java/com/ruoyi/system/guideline/GuidelineService.java#L70)），导入、版本替换、停用和问答均只改内存。
+1. `GuidelineService.java`：**0 处匹配**。文档存于进程内 `LinkedHashMap`（合并后行号：[`GuidelineService.java:83`](../HRIP_Backend_match/ruoyi-system/src/main/java/com/ruoyi/system/guideline/GuidelineService.java#L83) `documents` 与 `:84` `documentRevisions`），导入、版本替换、停用和问答均只改内存。
 2. `GuidelineSecurity.java`：仅命中 `SysUserMapper` / `SysRoleMapper`（第 6–7、33–34、65–70 行）。生产 `@Autowired` 构造器每次实时查数据库（注释明确不使用 Redis 缓存角色快照）；本轮隔离测试不调用该生产构造器，改用公共 `RoleVerifier` 构造器（[`:37`](../HRIP_Backend_match/ruoyi-system/src/main/java/com/ruoyi/system/guideline/GuidelineSecurity.java#L37)）注入纯内存 lambda。
-3. `FactoryPresetModelClient.java`（`:115,121-122`）与 `FactoryFictionalDemo.java`（`:73,96`）：仅命中 `HttpURLConnection`（模型 HTTP 调用，不是数据库/链客户端）。本轮测试**未实例化或调用**真实外部模型 HTTP 客户端（问答测试直接调用 `GuidelineService.ask`，未配置模型时走 `:228` `model == null` 分支返回 `MODEL_UNAVAILABLE`）。
+3. `FactoryPresetModelClient.java`（`:115,121-122`）与 `FactoryFictionalDemo.java`（`:73,96`）：仅命中 `HttpURLConnection`（模型 HTTP 调用，不是数据库/链客户端）。本轮测试**未实例化或调用**真实外部模型 HTTP 客户端（问答测试直接调用 `GuidelineService.ask`，未配置模型时走合并后 `:279` `model == null` 分支返回 `MODEL_UNAVAILABLE`（启用快照过滤见 `:254` `if (d.enabled)`））。
 
 配置侧对照（说明为什么不启动默认 Boot 应用）：[`application.yml:55`](../HRIP_Backend_match/ruoyi-admin/src/main/resources/application.yml#L55) 默认 `spring.profiles.active=druid`、`:202` 默认 `fisco.nodeList` 为 `127.0.0.1:20200`；[`application-druid.yml:10-13`](../HRIP_Backend_match/ruoyi-admin/src/main/resources/application-druid.yml#L10-L13) 默认数据库指向 `jdbc:mysql://localhost:3306/meditrust`（用户 `root`）。启动默认生产应用会尝试连接本地 MySQL/Redis/链配置，因此本轮全程不启动它。
 
@@ -76,7 +85,7 @@
 
 ## 3. 测试身份与进程级限制为什么不等于真实认证或生产隔离（AC2）
 
-1. **测试身份可伪造、绕过真实登录链**：本轮单测与 `GuidelineMvcTest` 中的 `LoginUser` 都是测试代码用 `new UsernamePasswordAuthenticationToken(...)` 直接塞进 `SecurityContextHolder`（如 `GuidelineMvcTest.java:142` `role(String key)` 及本测试 `authenticateWithRole`），角色列表由测试内存对象提供。`GuidelineSecurity` 测试用 `RoleVerifier` 只是读这些内存角色（`GuidelineSecurity.hasEnabledRole`），完全绕过了生产 JWT 过滤器、登录接口、密码校验、Redis 会话/令牌与数据库 `sys_user`/`sys_role` 实时查询。
+1. **测试身份可伪造、绕过真实登录链**：本轮单测与 `GuidelineMvcTest` 中的 `LoginUser` 都是测试代码用 `new UsernamePasswordAuthenticationToken(...)` 直接塞进 `SecurityContextHolder`（如合并后 `GuidelineMvcTest.java:243` `role(String key)` 及本测试 `GuidelineIsolationBaselineTest.java:186` `authenticateWithRole`），角色列表由测试内存对象提供。`GuidelineSecurity` 测试用 `RoleVerifier` 只是读这些内存角色（`GuidelineSecurity.hasEnabledRole`），完全绕过了生产 JWT 过滤器、登录接口、密码校验、Redis 会话/令牌与数据库 `sys_user`/`sys_role` 实时查询。
 2. **403 映射是测试上下文行为**：`GuidelineMvcTest` 与 `GUIDELINE-ISOLATED.md` 中的权限测试依赖自定义测试 `@RestControllerAdvice` / MockMvc 方法安全上下文返回 403（见基线 §3 边界提醒）；这验证了 `GuidelineController` 的 `@PreAuthorize("@guidelineSecurity.hasRole('admin')")` / `'doctor'`（[`GuidelineController.java:39-71`](../HRIP_Backend_match/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/GuidelineController.java#L39-L71)）注解与 `GuidelineSecurity` 判定逻辑本身，不等于验证了生产鉴权过滤器链、会话撤销、CSRF/CORS 或真实账号生命周期。
 3. **进程级网络限制不等于生产隔离**：`127.0.0.1:51971/51972` 绑定与 Playwright 路由拦截只约束该测试脚本拉起的浏览器和 bridge；测试 JVM 进程本身不受 OS 防火墙或网络命名空间强制隔离约束，同机其他进程不受限制。同理，`RoleVerifier` 异常返回 false 只证明角色核验异常时的 fail-closed 行为，不证明外部攻击者无法伪造测试桥身份。真实认证、撤权链与出口隔离归属后续 #152（需另行明确授权环境）。
 
@@ -102,7 +111,7 @@
 | --- | --- | --- | --- |
 | 验收 1：启动日志或配置检查表明预期环境，但不输出密码 | **部分满足** | 自检经 Spring 属性绑定测试证明缺项 fail-closed 且异常消息不含密码值；成功日志只打 `localDemoMode` 与 `exposeVerificationCode` 布尔值（`MediTrustStartupSelfCheck.java:102-103`） | 自检只查非空，在不可达占位 `127.0.0.1:1` 与不存在的证书目录下也会「通过」；没有专属「当前为隔离演示环境」标识/横幅；本轮未启动生产上下文产生真实启动日志 |
 | 验收 2：测试不修改现有病历、存证记录或链数据 | **在本轮隔离测试路径内满足，整体环境未核验** | 本轮全部测试不启动生产数据源/链客户端，无 `DataSource` Bean、纯内存存储；未执行任何 DB/链写操作或迁移脚本 | 未连接既有库核对既有存证记录或表结构差异；未做生产上下文集成验证 |
-| 验收 3：未配置模型密钥时 AI 功能提示未配置，原有业务不受影响 | **部分满足** | `GuidelineService` 无模型且 `demo=false` 时返回 `MODEL_UNAVAILABLE` 且无引用（`GuidelineService.java:228`、本轮单测实测）；相关定向 24 项测试全过 | 未跑全量业务回归（交主代理统一执行）；生产普通问答 API 的模型接线与预置演示边界见基线 T2（`GuidelineController` 普通 `ask` 无独立模型配置时返回不可用，而非真实模型回答） |
+| 验收 3：未配置模型密钥时 AI 功能提示未配置，原有业务不受影响 | **部分满足** | `GuidelineService` 无模型且 `demo=false` 时返回 `MODEL_UNAVAILABLE` 且无引用（合并后 [`GuidelineService.java:279`](../HRIP_Backend_match/ruoyi-system/src/main/java/com/ruoyi/system/guideline/GuidelineService.java#L279)，启用过滤 `:254`；合并后 `GuidelineServiceTest` 19/19 与 `GuidelineMvcTest` 6/6 实测全过，起点时 24 项定向测试亦全过） | 本隔离测试记录自身未执行全量套件；主代理随后在合并 tip `93e4bac` 测得全后端离线 Reactor 449 run / 0 failures / 0 errors / 11 skipped（归属主代理测量，见 §1 补充表）；生产普通问答 API 的模型接线与预置演示边界见基线 T2（`GuidelineController` 普通 `ask` 无独立模型配置时返回不可用，而非真实模型回答） |
 | 做什么 2：独立配置、文件和检索索引目录 | **未满足** | 仅复用仓库现有 `application*.yml` 配置 | 指南原型无文件目录、无检索索引目录（纯内存字符串列表） |
 | 做什么 1 / 3 / 4 / 5 | **部分满足 / 环境未核验** | 测试全部用虚构文本（非真实患者数据）、测试替身，未执行任何 DB 迁移/初始化/重置，未调用链写入接口；模型密钥仅从后端环境变量读取、未提交仓库（未跟踪样例 `factory-model-config.example.ps1` 未读取、未提交） | 首期对外演示资料的真实授权与规范来源仍未确认（见基线 T1 / #146）；原清单所述既有环境（原 18 条存证库、链证书差异）按 #143 硬约束未连接核验 |
 
@@ -110,7 +119,7 @@
 
 ## 5. 核验结论与验收状态（#145 票级）
 
-1. #145 要求的「隔离环境基线核验」已完成：记录并复现了离线定向 MockMvc 3/3 与 `ruoyi-system` 定向 24/24 测试，提供了源码静态依赖检查 + 不可达占位 DB/Redis/链端口下 Spring 属性绑定与内存运行实证，并列明未覆盖边界。
+1. #145 要求的「隔离环境基线核验」已完成：在起点 `b26a9d0` 记录并复现了离线定向 MockMvc 3/3 与 `ruoyi-system` 定向 24/24 测试，并在合并集成分支上补跑更新了 `GuidelineMvcTest` 6/6 与 `Guideline*Test` 43/43（含评测 24/24、6/6，另附主代理 `93e4bac` 全量测量，见 §1），提供了源码静态依赖检查 + 不可达占位 DB/Redis/链端口下 Spring 属性绑定与内存运行实证，并列明未覆盖边界。
 2. 测试身份（内存 `LoginUser` + `RoleVerifier`）与进程/脚本级网络约束（MockMvc、`127.0.0.1:51971/51972`、Playwright 路由拦截）均**不等于**真实认证或生产隔离。
 3. **#145 票级验收通过 ≠ 原始 T0 整体通过**：原始 T0 仍为部分完成、完整验收未通过，缺口已在第 4 节逐项列明，本票不宣称完整 T0 验收。
 

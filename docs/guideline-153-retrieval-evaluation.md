@@ -17,7 +17,7 @@
 | 判据 | 状态 | 说明 |
 |---|---|---|
 | AC1 记录题集版本、方法、指标、结果和未覆盖场景；真实规范仅有明确授权才使用 | 已记录；字面检索指标提升，医学/临床质量未验收 | 使用 #146 明确授权用于本地登记/比赛演示题集准备的 CC BY 4.0 指南；指南全文不入仓、不发送外部模型。记录基线 0/24、6a334c1 测量 24/24 与本次合并分支实测 24/24、6/6 及各自局限。 |
-| AC2 前端和接口验证回答、可追溯引用、无依据、模型不可用及引用错误；失败时不展示无依据答案 | 合并分支后端软件验证通过（前端本分支相对基线 0e974ec 零改动，未重跑前端套件） | 见第 5 节测试矩阵；均使用确定性演示替身或离线测试替身，不是真实模型或医学验证。 |
+| AC2 前端和接口验证回答、可追溯引用、无依据、模型不可用及引用错误；失败时不展示无依据答案 | 集成收口与评审修复后后端软件验证、前端全量验证均通过（前端由主代理在集成收口 tip `93e4bac` 实测 11 文件/74 测试全过，见 §5.2） | 见第 5 节测试矩阵；均使用确定性演示替身或离线测试替身，不是真实模型或医学验证。引用校验已收紧为 `fragmentId` 必须非空（§3.2 第 7 条）。 |
 | AC3 明确医生侧验收标准及合适审核人并记录审核；未确认前不宣称医学验收通过 | 比赛阶段审核替代方案已由维护者决定并记录；临床医生人工审核未执行 | §6.2、§6.3 已记录维护者于 2027-01-02 的决定：按比赛范围豁免人工临床审核（推荐，沿用 #146 先例）。仅比赛阶段以 §6.1 六项标准 + 维护者确认的 AI 原文交叉核对 + 软件评测记录作为比赛阶段审核记录；不再仅以「审核人未指定」将比赛范围 AC3 记录标为未完成，但**未进行临床医生人工审核，不据此宣称医学验收通过**。 |
 | AC4 区分软件测试、医学有效性和临床适用性；核对原始阶段标准前不宣称完整验收 | 已记录 | 见第 7、9 节；不宣称医学有效性/临床适用性验收通过，不宣称 T4/T6/T8 或规格 #143 整体验收通过。 |
 
@@ -59,13 +59,13 @@
 
 新增类 `GuidelineRetriever`（`HRIP_Backend_match/ruoyi-system/src/main/java/com/ruoyi/system/guideline/GuidelineRetriever.java`），只作用于普通指南问答 `ask`，**预置 `askPreset` / `/qa/preset` 路径契约完全不变**：
 
-1. **越界事实护栏**：在 BM25 评分前用确定性正则拦截 6 类不依赖指南原文的实例事实请求：具体姓氏患者个案（如“患者张某”）、明日/明天与手术/监测/患者/排班紧邻组合、采购价格或本院/我院/本科室与采购/价格/预算组合、本项目/平台/软件或本系统的检索/模型/算法/准确率/问答类系统指标表述、外发/上传/共享/传输给外部对象、医生验收/通过验收类表述。命中即返回空检索，由 `ask` 直接返回 `NO_EVIDENCE`（**不调用模型**）。首轮审查后已收窄裸词正则，避免误伤“本系统综述”等一般表述（单测 `guardrailsDoNotBlanketBlockGeneralPhrases` 覆盖）。
+1. **越界事实护栏**：在 BM25 评分前用确定性正则拦截 6 类不依赖指南原文的实例事实请求：具体姓氏患者个案（如“患者张某”）、明日/明天与手术/监测/患者/排班紧邻组合、采购价格或本院/我院/本科室与采购/价格/预算组合、本项目/平台/软件或本系统的检索/模型/算法/准确率/问答类系统指标表述、外发/上传/共享/传输给外部对象、医生验收/通过验收类表述。命中即返回空检索，由普通问答 `ask`（非预置 `/qa`）在检索/模型之前直接返回 `NO_EVIDENCE`（**不进入 BM25 打分、不调用模型**）。这些正则护栏仅作用于一般非预置 `/qa`；预置 `/qa/preset`（`askPreset`）**不经过**这些护栏，也不改变其契约。首轮审查后已收窄裸词正则，避免误伤“本系统综述”等一般表述（单测 `guardrailsDoNotBlanketBlockGeneralPhrases` 覆盖）。
 2. **双语概念扩展**：内置约 60 组领域中文短语→英文术语映射，按最长中文短语优先去重叠；额外提取编号概念（建议N→recommendation N）与问题中的英文/数字/百分号词元（如 GRADE、80%）。`GuidelineRetriever` 在检索时对中文问题做术语扩展。
 3. **BM25 + 短语/邻近度排序**：对候选片段（已启用文档的 `Document.fragments`）计算词形归一后的 BM25 得分、短语字面命中加成、概念间位置距离邻近度加成（PROXIMITY_BONUS=4.0），以及概念权重（百分数/带小数点 token 权重 4.0、短 ASCII 术语 3.0、其他概念 2.5）。
 4. **入选门槛与多片段证据**：要求 top-1 同时满足 `score >= 4.0`（MIN_SCORE）且概念加权覆盖率 `coverage >= 0.5`（COVERAGE_THRESHOLD），再选取 `score >= 4.0` 且 `score >= 0.45 * topScore`（RELATIVE_SCORE_RATIO）的最多 **4** 个片段（`MAX_PICKED=4`）。
 5. **多片段与 #148 版本/revision 快照并发兼容**：`GuidelineService.ask` 在 `synchronized (documents)` 中先快照启用文档列表与 `documentRevisions`，在锁外执行 `GuidelineRetriever.rank(question, enabled)`，再回锁按文档归并入选片段，并核对文档实例未替换、`current.enabled` 仍为 true 且当前 revision 等于快照 revision 后构造证据 `new Document(matched, selectedFragments)`（保留原 `paragraph-N` 片段 ID）。#148 的按空行切分 `paragraph-N`、trim 后 title+source 大小写敏感分组、版本串精确匹配、重复版本（含已停用版本）在任何状态变更前原子拒绝、`add`/`enable` 互斥停用同组兄弟、`disable` 停用目标、停用文档仍占 100 容量上限均保持原实现。
 6. **演示替身同步多片段且自洽**：`demo=true` 时返回最多 4 条引用，`quote` 取片段原文（片段超过 4000 字符时截前 `MAX_QUOTE_LENGTH=4000` 字符的逐字前缀），`answer` 为免责声明加所选 `quote` 原文拼接；若加入某片段会使总答案长度超过 `MAX_ANSWER_LENGTH-100=7900`（`MAX_ANSWER_LENGTH=8000`）则跳过该片段，保证总答案不超过长度预算（单测 `demoModelTruncatesLongParagraphQuoteWithinLimit` 覆盖 >8000 字符长段落场景）。
-7. **引用校验安全不变量（结合 #153 逐字子串与 #148 锁内 enabled+revision 复核）**：去掉旧的 `quote.contains(query)`，改为：模型返回 `SUCCESS` 后，在**持有 `documents` 锁的同一个临界区**内，先核对全部入选证据文档当前仍存在、`enabled=true` 且当前 `documentRevisions` 等于检索后快照 revision（不满足即整体返回 `INVALID_CITATION`）；再逐条核对引用：`quote` 非空白且长度 1..4000、引用 `documentId` 对应本轮入选证据文档且当前文档 `version`/`title` 与该证据一致（`citation.title`/`citation.version` 非空时也须一致）、当前 revision 仍未变，且 `quote` 是该文档本轮被检索到的某片段 `fragment.text` 的**逐字子串**（`citation.fragmentId` 非空时必须等于该片段 `fragment.id`；为空时匹配首个包含该 quote 的入选片段），通过后回填为 5 字段 `Citation(documentId, title, version, fragmentId, exactText=quote)`。不在检索片段内的编造文本、未检索段落、超长或空白 quote、迟到答案遇到停用/重新启用/新版本切换导致 revision 变化，一律 `INVALID_CITATION`（`answer=null`、`citations=[]`）。非 demo 成功答案前缀为：仅验证引用出自检索原文片段，不证明医学充分性；不构成医疗建议。
+7. **引用校验安全不变量（结合 #153 逐字子串与 #148 锁内 enabled+revision 复核）**：去掉旧的 `quote.contains(query)`，改为：模型返回 `SUCCESS` 后，在**持有 `documents` 锁的同一个临界区**内，先核对全部入选证据文档当前仍存在、`enabled=true` 且当前 `documentRevisions` 等于检索后快照 revision（不满足即整体返回 `INVALID_CITATION`）；再逐条核对引用：`quote` 非空白且长度 1..4000、`citation.fragmentId` **必须非空**（普通非预置 `ask` 已移除 null 通配；预置 `askPreset` 同样要求非空）、引用 `documentId` 对应本轮入选证据文档且当前文档 `version`/`title` 与该证据一致（`citation.title`/`citation.version` 非空时也须一致，不会允许跨文档/跨版本冒用）、当前 revision 仍未变（`isCurrentUnchanged` 辅助方法统一核对 `current != null && current.enabled && revision 未变`），且 `quote` 必须是本轮入选证据中 **`fragment.id == citation.fragmentId` 的那个精确片段** `fragment.text` 的**逐字子串**（不再回退到“首个包含该 quote 的片段”，也不匹配同文档其他未检索或不同片段），通过后回填为 5 字段 `Citation(documentId, title, version, fragmentId, exactText=quote)`。`fragmentId` 为 null（即使 quote 恰好出现在检索片段里）、指向未检索/错误片段、跨文档/跨版本冒用、编造文本、超长或空白 quote、迟到答案遇到停用/重新启用/新版本切换导致 revision 变化，一律 `INVALID_CITATION`（`answer=null`、`citations=[]`）。非 demo 成功答案前缀为：仅验证引用出自检索原文片段，不证明医学充分性；不构成医疗建议。
 
 ### 3.3 执行路径与指标定义
 
@@ -113,6 +113,7 @@
 ### 4.2 合并后兼容性说明（#148 × #153 同时成立）
 
 - 合并冲突文件 `GuidelineService.java`、`GuidelineServiceTest.java`、`GLOSSARY.md` 已同时保留 #148 与 #153 行为：`GuidelineServiceTest` 共 **17 个测试方法全部通过**（#148 原有 13 个测试方法原样保留、断言未削弱；#153 新增 4 个跨语言/护栏/演示替身测试：`bilingualRetrievalAndVerbatimCitationSafety`、`outOfScopeInstanceQuestionsAreRefusedWithoutCallingModel`、`guardrailsDoNotBlanketBlockGeneralPhrases`、`demoModelTruncatesLongParagraphQuoteWithinLimit`）。
+- **评审修复更新（`feat/guideline-spec143-closeout`，`93e4bac` 之后评审修复提交）**：普通 `ask` 引用 `fragmentId` 收紧为非空必填。原 17 个测试方法的断言全部原样保留并通过；仅将其中 6 处早期简化正向测试桩 `new Citation(d.id, quote)`（该 2 参数构造器把 `fragmentId` 设为 null）补齐为 5 参数真实片段 `fragmentId`（对齐 #148 AC1 引用精确追溯到 fragmentId），并新增 2 个测试方法覆盖「`fragmentId=null` 即使 quote 在检索片段内也拒答」及「`fragmentId` 指向未检索/错误片段被拒」。`GuidelineServiceTest` 由 17/17 变为 **19/19**，`Guideline*Test` 合计由 41/41 变为 **43/43**，检索与拒答指标不变（24/24、6/6，`GuidelineManagement.vue` 未改动）。
 - #145 的 `GuidelineIsolationBaselineTest` **4/4 通过**；#148 的证据生命周期/版本/并发迟到拦截测试（含 `GuidelineEvidenceLifecycleTest` 3/3 及 `GuidelineServiceTest` 内 4 个版本/revision 测试）与 #153 跨语言检索在同一代码路径同时通过，无遗留未解决语义冲突。
 - **限制未变**：24/24 的 `hit` 是**中文题面 → 英文原文字面词元匹配 + 页码标记 + evidenceTerms 字面核对**的软件命中，不等于模型读懂了指南、不等于证据充分性判断，也不等于医学正确。窗口重叠 450 字符仍可能切断跨窗口语义，GRADE 条目的推荐强度/证据质量上下文需连同表格脚注阅读。
 
@@ -130,11 +131,17 @@
 
 - `guideline-mvc-test/pom.xml` 通过 `build-helper-maven-plugin` 直接编译主工程源码，并使用 `~/.m2` 中的 `ruoyi-common:3.8.7` 依赖（不依赖 `~/.m2` 里的 `ruoyi-admin` jar），因此本次未运行也未需要 `mvn install`；MockMvc 结果直接对应本合并分支源码。
 - MockMvc 使用测试身份/角色注入或离线 servlet 上下文，验证 Controller 序列化、参数校验、权限切面替身与失败不泄露契约；**不经过生产 JWT 过滤器链、真实 Redis 角色缓存、真实数据库或浏览器登录**，也不代表真实模型端到端问答通过。
-- 本次评测未运行**全 reactor `mvn test`**（任务边界明确禁止全 reactor 构建）；前端目录 `ruoyi-web-vue3-ts/` 相对基线 `0e974ec` 无任何 diff，本次未运行前端 `npm install` / vitest / lint。
+- 上述 5.1 表格数字为合并收口提交 `1db1467` 当时实测。此后主代理在最终集成收口 tip `93e4bac` 串行复测：`ruoyi-system` 全量 `Guideline*Test` 41/41（评审修复新增 2 个测试前）、`GuidelineMvcTest` 6/6、`guideline-mvc-test` 全模块 **27/27**、全后端离线 Reactor **449 run / 0 failures / 0 errors / 11 skipped，BUILD SUCCESS**。
+- **评审修复提交上的定向离线实测（由评审修复执行者本人运行，Maven `-o`）**：① `-o -pl ruoyi-system -am -Dtest=Guideline*Test`（附 4 个 `-Dguideline.eval.*` 参数指向 v2 corpus、#146 题集、truth TSV 与仓库外 TEMP 输出）：**43 run / 43 pass / 0 failures / 0 errors / 0 skipped**（其中 `GuidelineServiceTest` 19/19、`GuidelineRetrievalEvaluationTest` 1/1 未跳过，控制台 `EVAL_SUMMARY` 实测 `answerable=24 hits=24 expectedRefusals=6 correctRefusals=6 success=24 traceableSuccess=24 safetyViolations=0`，`docs/guideline-153-evaluation-results.tsv` 与 truth TSV 均无 diff）；② `-o -f guideline-mvc-test/pom.xml -Dtest=GuidelineMvcTest test`：**6/6 通过**（原 spec 评审担心的 `GuidelineMvcTest` 显式传 null `fragmentId` 期望成功之冲突不存在，6 个用例未改动且全过）。评审修复执行者未重跑全 reactor 或全量前端套件。
 
-### 5.2 先前 6a334c1 分支的前端测量（未在本次合并分支重跑，单独标注）
+### 5.2 前端测量：集成收口分支最终实测与先前 6a334c1 历史测量（分开标注）
 
-先前在 `feat/guideline-retrieval-cjk`（`6a334c1`，2027-01-02，旧基线未含 #148/#152）上测得的前端单测 19/19、type-check 与 lint:check 通过属于**该分支当时的测量**；由于本次合并分支前端目录相对 `0e974ec` 零改动，本报告如实将其标为历史分支测量，**不冒充在合并分支上重新执行的前端结果**。若规格收口需要合并后前端证据，应在允许的前端环境中补跑。
+- **集成收口分支 `feat/guideline-spec143-closeout` 最终前端实测（含 #148 `GuidelineManagement.vue` 与 `src/view/guideline.test.ts` 变更）**：主代理（lead）于 2027-01-02 在集成分支 tip `93e4bac` 的 `ruoyi-web-vue3-ts/` 下实测：
+  - `npm run test`：**Test Files 11 passed (11)，Tests 74 passed (74)**；
+  - `npm run type-check`：退出码 **0**；
+  - `npm run lint:check`：退出码 **0**。
+  该结果为合并后包含 #148 前端改动的集成状态证据（由主代理执行，非评审修复子代理重跑）。
+- **先前 6a334c1 分支的历史测量（仅作历史记录，不冒充最终集成状态结果）**：先前在 `feat/guideline-retrieval-cjk`（`6a334c1`，2027-01-02，旧基线未含 #148/#152）上测得的前端单测 19/19、type-check 与 lint:check 通过属于**该分支当时的测量**，在此保留为历史对照；最终集成收口前端状态以上方 `93e4bac` 的 11 文件 / 74 测试全过记录为准。
 
 ### 5.3 复现命令（离线）
 
@@ -259,7 +266,7 @@ MockMvc 与编译：
 ## 8. 未覆盖场景与剩余风险（诚实边界）
 
 - **开放域语义检索泛化不足**：词表是围绕本题集主题手工整理的约 60 组概念映射，对未收录同义词、口语化改写、缩写歧义、跨语言句法关系或未见指南主题不保证召回。当前 GRADE 等 3 条诊断查询也仅为字面检索存在性检查，未评估语义答案质量。
-- **护栏覆盖有限且非语义拒答**：Q25–Q30 全部命中显式正则，**未测试换措辞/绕过/变体越界问法**（如去掉“明天”换成具体日期、用拼音/英文/间接代词指代患者或价格），也未系统评估窄化后护栏对一般医学问题的漏拦/误拦分布。护栏拦截不能代表模型具备开放域拒答能力。
+- **护栏覆盖有限且非语义拒答（仅作用于一般非预置 `/qa`，不影响 `/qa/preset`）**：6 类预定义越界正则护栏同样应用于一般非预置 `/qa`（`ask` → `GuidelineRetriever.rank` 中 `isOutOfScope` 检查），在检索打分和调用模型之前把命中问题拦截为 `NO_EVIDENCE`；预置 `/qa/preset`（`askPreset`）**不经过**这些护栏。Q25–Q30 全部命中显式正则，**未测试换措辞/绕过/变体越界问法**（如去掉“明天”换成具体日期、用拼音/英文/间接代词指代患者或价格），因此未见改写/换措辞的越界问法可能绕过护栏；同时护栏中的宽泛词组合（如“本项目/平台/软件”搭配检索/模型/指标词，或“验收”相关表述）也可能对正常一般问题产生误拦（false positive），窄化后也未系统评估漏拦/误拦分布。本次评审修复未改动任何护栏正则或 6/6 拒答判据；护栏拦截不能代表模型具备开放域拒答能力。
 - **窗口重叠与跨页上下文**：450 字符重叠仍可能把推荐强度（如 GRADE 1B/2B）与表格脚注分开；仅按命中片段引用不等于完整证据链。页码标记来自抽取文本定位，未做医学版面/表格单元格级校验。
 - **多文档与版本**：支持多启用文档一起排序，未评估跨资料冲突、多份不同指南同时启用时的证据优先级。#148 版本生命周期（trim 后 title+source 大小写敏感分组、版本串精确匹配、重复版本含已停用版本在改状态前原子拒绝、add/enable 互斥停用同组兄弟、disable 目标、停用文档仍占 100 容量上限、ask 的 revision 快照与锁内复核拦截迟到答案返回 INVALID_CITATION）已集成进本合并分支；#145 隔离基线与 C/#152 代码及 AC1–AC5 记录均已在基线（b26a9d0/0e974ec）中。上述机制由本分支单测/MockMvc 软件验证，属于软件机制证据，不等于多指南临床冲突优先级已验证。
 - **真实模型与外发边界**：本评测未使用真实 Factory/密钥/外部模型做普通问答 /qa 评测，未评估普通指南问答真实生成回答、语义引用忠实度、拒答表达、超时/并发下的实际响应；当前项目边界仍禁止把真实指南全文发送外部模型。C/#152 已在基线 b26a9d0（见 `docs/guideline-model-integration-plan.md` C 节），其真实模型验证针对**预置虚构案例 /qa/preset** 与受控目标 gpt-6-luna；本合并分支离线 MockMvc 中 #152 相关 `GuidelineRevocationMvcTest` 4/4、`GuidelinePresetAuditFilterTest` 8/8 通过，但本次 closeout 严格遵守不连数据库/链/证书边界，未在本 worktree 重连真实基础设施，也未评测自由文本 /qa 的真实模型问答。

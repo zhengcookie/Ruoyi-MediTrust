@@ -15,7 +15,7 @@ class GuidelineServiceTest {
         GuidelineService.Answer answer = s.ask("fever", (question, evidence) -> {
             received.set(evidence);
             return new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(
-                new GuidelineService.Citation(evidence.get(0).id, "Fever first match.")), false);
+                new GuidelineService.Citation(evidence.get(0).id, evidence.get(0).title, evidence.get(0).version, "paragraph-1", "Fever first match.")), false);
         }, false);
         assertEquals(GuidelineService.Status.SUCCESS, answer.status);
         GuidelineService.Document projected = received.get().get(0);
@@ -41,7 +41,7 @@ class GuidelineServiceTest {
         // Verbatim substrings of retrieved evidence are valid even when they do not repeat the Chinese query.
         assertEquals(GuidelineService.Status.SUCCESS, s.ask("请问蓝星综合征怎么办？", (q, e) ->
             new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(
-                new GuidelineService.Citation(d.id, "虚构示例")), false), false).status);
+                new GuidelineService.Citation(d.id, d.title, d.version, "paragraph-2", "虚构示例")), false), false).status);
         GuidelineService.Answer fabricated = s.ask("请问蓝星综合征怎么办？", (q, e) ->
             new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(
                 new GuidelineService.Citation(d.id, "不存在于原文的内容")), false), false);
@@ -75,7 +75,7 @@ class GuidelineServiceTest {
         assertEquals(GuidelineService.Status.INVALID_CITATION, s.ask("fever", (q, e) ->
             new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(new GuidelineService.Citation(other.id, "Other text")), false), false).status);
         assertEquals(GuidelineService.Status.SUCCESS, s.ask("fever", (q, e) ->
-            new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(new GuidelineService.Citation(d.id, "Fever guidance")), false), false).status);
+            new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(new GuidelineService.Citation(d.id, d.title, d.version, "paragraph-1", "Fever guidance")), false), false).status);
     }
 
     @Test void verifiesFragmentMetadataAndRejectsInvalidModelResults() {
@@ -109,7 +109,7 @@ class GuidelineServiceTest {
         assertEquals(GuidelineService.Status.NO_EVIDENCE, s.ask("fictional", true).status);
         assertEquals(GuidelineService.Status.SUCCESS, s.ask("blue flower", (q, e) ->
             new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(
-                new GuidelineService.Citation(e.get(0).id, "paper")), false), false).status);
+                new GuidelineService.Citation(e.get(0).id, e.get(0).title, e.get(0).version, "paragraph-2", "paper")), false), false).status);
         // Quoting a non-retrieved paragraph of the same document is still rejected.
         assertEquals(GuidelineService.Status.INVALID_CITATION, s.ask("blue flower", (q, e) ->
             new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(
@@ -129,7 +129,7 @@ class GuidelineServiceTest {
 
         GuidelineService.Answer crossLanguage = s.ask("术中如何监测脊髓损伤？", (q, e) -> new GuidelineService.Answer(
             GuidelineService.Status.SUCCESS, "监测可降低脊髓损伤风险", Collections.singletonList(
-                new GuidelineService.Citation(d.id, "spinal cord injury")), false), false);
+                new GuidelineService.Citation(d.id, d.title, d.version, "paragraph-1", "spinal cord injury")), false), false);
         assertEquals(GuidelineService.Status.SUCCESS, crossLanguage.status);
         assertEquals("spinal cord injury", crossLanguage.citations.get(0).quote);
 
@@ -175,7 +175,7 @@ class GuidelineServiceTest {
         GuidelineService.Answer answer = s.ask("本系统综述", (q, e) -> {
             called[0] = true;
             return new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "ok", Collections.singletonList(
-                new GuidelineService.Citation(e.get(0).id, "本系统综述")), false);
+                new GuidelineService.Citation(e.get(0).id, e.get(0).title, e.get(0).version, "paragraph-1", "本系统综述")), false);
         }, false);
         assertEquals(GuidelineService.Status.SUCCESS, answer.status);
         assertTrue(called[0], "general phrasing '本系统综述' must not be blocked by guardrail");
@@ -346,6 +346,52 @@ class GuidelineServiceTest {
         assertEquals(100, s.list().size());
         assertTrue(enabledById(s, base.id));
         assertEquals(1, s.list().stream().filter(d -> d.title.equals("组内指南") && d.enabled).count());
+    }
+
+    @Test void rejectsNullFragmentIdEvenWhenQuoteMatchesRetrievedFragment() {
+        GuidelineService s = new GuidelineService();
+        GuidelineService.Document d = s.add("虚构花指南", "测试来源", "v1", "Blue flower alpha.\n\nBlue flower beta.");
+        for (GuidelineService.Citation nullFrag : new GuidelineService.Citation[]{
+                new GuidelineService.Citation(d.id, d.title, d.version, null, "Blue flower alpha."),
+                new GuidelineService.Citation(d.id, "Blue flower alpha.")}) {
+            GuidelineService.Answer bad = s.ask("blue flower", (q, e) ->
+                new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(nullFrag), false), false);
+            assertEquals(GuidelineService.Status.INVALID_CITATION, bad.status);
+            assertNull(bad.answer);
+            assertTrue(bad.citations.isEmpty());
+        }
+        GuidelineService.Answer ok = s.ask("blue flower", (q, e) ->
+            new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(
+                new GuidelineService.Citation(d.id, d.title, d.version, "paragraph-2", "Blue flower beta.")), false), false);
+        assertEquals(GuidelineService.Status.SUCCESS, ok.status);
+        assertEquals("paragraph-2", ok.citations.get(0).fragmentId);
+    }
+
+    @Test void rejectsWrongOrUnretrievedFragmentIdWithMismatchedQuote() {
+        GuidelineService s = new GuidelineService();
+        GuidelineService.Document d = s.add("虚构花指南", "测试来源", "v1",
+            "Blue flower alpha.\n\nBlue flower beta.\n\nGarden tools catalog.");
+        List<GuidelineService.Citation> invalidInputs = java.util.Arrays.asList(
+            // Quote belongs to paragraph-2, not paragraph-1.
+            new GuidelineService.Citation(d.id, d.title, d.version, "paragraph-1", "Blue flower beta."),
+            // Quote belongs to an unretrieved fragment of the same document.
+            new GuidelineService.Citation(d.id, d.title, d.version, "paragraph-3", "Garden tools"),
+            // Fragment id does not exist in this document.
+            new GuidelineService.Citation(d.id, d.title, d.version, "paragraph-99", "Blue flower alpha."));
+        for (GuidelineService.Citation input : invalidInputs) {
+            GuidelineService.Answer bad = s.ask("blue flower", (q, e) -> {
+                assertEquals(2, e.get(0).fragments.size(), "paragraph-3 must not be retrieved");
+                return new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(input), false);
+            }, false);
+            assertEquals(GuidelineService.Status.INVALID_CITATION, bad.status);
+            assertNull(bad.answer);
+            assertTrue(bad.citations.isEmpty());
+        }
+        GuidelineService.Answer ok = s.ask("blue flower", (q, e) ->
+            new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(
+                new GuidelineService.Citation(d.id, d.title, d.version, "paragraph-1", "alpha")), false), false);
+        assertEquals(GuidelineService.Status.SUCCESS, ok.status);
+        assertEquals("paragraph-1", ok.citations.get(0).fragmentId);
     }
 
     private static boolean enabledById(GuidelineService service, String id) {

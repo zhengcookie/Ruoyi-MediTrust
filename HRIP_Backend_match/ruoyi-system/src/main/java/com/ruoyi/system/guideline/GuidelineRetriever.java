@@ -234,12 +234,12 @@ final class GuidelineRetriever {
 
         List<Scored> scored = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
-            double maxw = 0.0, total = 0.0, covW = 0.0;
+            double maxPossibleWeight = 0.0, total = 0.0, weightedCoverage = 0.0;
             List<int[]> positions = new ArrayList<>();
             for (Concept cp : concepts) {
-                maxw += cp.weight;
-                double cscore = 0.0, covered = 0.0;
-                List<Integer> cpPos = new ArrayList<>();
+                maxPossibleWeight += cp.weight;
+                double bm25Score = 0.0, covered = 0.0;
+                List<Integer> conceptPositions = new ArrayList<>();
                 for (String qw : cp.words) {
                     int[] pos = positionsPerDoc.get(i).get(qw);
                     int tf = pos == null ? 0 : pos.length;
@@ -248,20 +248,20 @@ final class GuidelineRetriever {
                         int dfw = documentFrequency.get(qw);
                         double idf = Math.log(1 + (n - dfw + 0.5) / (dfw + 0.5));
                         double dl = docTokens.get(i).size();
-                        cscore += idf * (tf * (K1 + 1)) / (tf + K1 * (1 - B + B * dl / avgdl));
-                        for (int p : pos) cpPos.add(p);
+                        bm25Score += idf * (tf * (K1 + 1)) / (tf + K1 * (1 - B + B * dl / avgdl));
+                        for (int p : pos) conceptPositions.add(p);
                     }
                 }
-                Collections.sort(cpPos);
-                int[] posArr = new int[cpPos.size()];
-                for (int k = 0; k < posArr.length; k++) posArr[k] = cpPos.get(k);
+                Collections.sort(conceptPositions);
+                int[] posArr = new int[conceptPositions.size()];
+                for (int k = 0; k < posArr.length; k++) posArr[k] = conceptPositions.get(k);
                 positions.add(posArr);
-                double perWord = cp.words.isEmpty() ? 0.0 : cscore / Math.sqrt(cp.words.size());
+                double perWord = cp.words.isEmpty() ? 0.0 : bm25Score / Math.sqrt(cp.words.size());
                 boolean phraseHit = !cp.phrase.isEmpty() && lowerTexts.get(i).contains(cp.phrase);
-                double wfrac = cp.words.isEmpty() ? 0.0 : covered / cp.words.size();
-                double covAdd = phraseHit ? 1.0 : wfrac * 0.8;
+                double wordCoverageFraction = cp.words.isEmpty() ? 0.0 : covered / cp.words.size();
+                double coverageContribution = phraseHit ? 1.0 : wordCoverageFraction * 0.8;
                 total += cp.weight * (perWord * (phraseHit ? 1.5 : 1.0) + (phraseHit && cp.phrase.indexOf(' ') >= 0 ? 3.0 : 0.0));
-                covW += covAdd * cp.weight;
+                weightedCoverage += coverageContribution * cp.weight;
             }
             int pairs = 0;
             for (int a = 0; a < positions.size(); a++) {
@@ -275,13 +275,13 @@ final class GuidelineRetriever {
             }
             total += PROXIMITY_BONUS * pairs * 0.5;
             if (literalInCorpus) {
-                maxw += LITERAL_PHRASE_WEIGHT;
+                maxPossibleWeight += LITERAL_PHRASE_WEIGHT;
                 if (lowerTexts.get(i).contains(literalTerm)) {
                     total += LITERAL_PHRASE_WEIGHT;
-                    covW += LITERAL_PHRASE_WEIGHT;
+                    weightedCoverage += LITERAL_PHRASE_WEIGHT;
                 }
             }
-            scored.add(new Scored(candidates.get(i), total, maxw > 0 ? covW / maxw : 0.0));
+            scored.add(new Scored(candidates.get(i), total, maxPossibleWeight > 0 ? weightedCoverage / maxPossibleWeight : 0.0));
         }
 
         scored.sort((a, b) -> {
