@@ -29,7 +29,7 @@
 
 ## C. 隔离认证与受控试运行
 
-> 状态（2027-01-02 21:22，#152 更新）：**离线控制与测试完成；隔离沙箱撤权已修复（实时查库核验）并在真模型开启下复测通过。`gpt-6-luna` 真实预置测试 8/8 通过（模型 `SUCCESS`、引用校验通过、密钥与 JWT 零泄漏），AC1（真实认证/角色/患者拒绝/撤权）与 AC2（默认拒绝出站/受控目标/外发开关）已在获准隔离环境验证；票 #152 仍开放，AC3（代理/网关）、AC4 的人工审查、AC5（性能基线与阈值）保持未勾选。** 关键事实：外发默认关闭、固定受控目标白名单、预置接口最小化审计（`X-Request-Id` + 状态类别 + 耗时）、`GuidelineSecurity` 每次查库核验用户与角色状态（限指南接口）、显式 `User-Agent: Ruoyi-MediTrust-Guideline/1.0`（规避 Cloudflare 对 JDK 默认 UA 的 403 Error 1010 拦截）、固定模型 `gpt-6-luna`（按维护者指示）。测试：后端 reactor 全量 BUILD SUCCESS（417 system tests 等，0 failures / 0 errors / 11 skipped）、`guideline-mvc-test` 24/24；隔离真实测试 8/8 + 真模型撤权 4/4。剩余未做：代理/网关日志核验（未给配置）、维护者人工审查、同负载性能基线与阈值；非指南接口旧令牌未在 Redis 吊销。详见 [真实 Factory 预置案例联调记录](guideline-real-factory-preset-test-152.md) 与 [C 阶段实现证据与获准环境操作手册](guideline-isolation-controlled-trial-c-152.md)。
+> 状态（2027-01-02 21:38，#152 更新）：**AC1–AC4 均已验证并勾选（4/5），票 #152 仅因 AC5 保持开放。** AC1（真实认证/角色/患者拒绝/撤权）在隔离沙箱修复实时查库核验后于真模型开启下复测通过；AC2（默认拒绝出站/受控目标/外发开关）离线测试与隔离实测通过；AC4（`gpt-6-luna` 真实预置调用与边界）8/8 通过且已由维护者审查通过；AC3（密钥安全注入零泄漏、日志最小化、无代理层）已由维护者确认直连后端（不经 Nginx/网关）并结合实测日志证据核验通过。AC5 阈值已由维护者确认：并发 2 共 20 次，试运行成功响应 p95 延迟 ≤ 5000ms、非 SUCCESS 率 ≤ 10%，待密钥重新提供后跑同负载基线与试运行。关键实现：外发默认关闭、固定受控目标白名单、预置接口最小化审计（`X-Request-Id` + 状态类别 + 耗时）、`GuidelineSecurity` 每次查库核验用户与角色状态（限指南接口，非指南接口旧令牌未在 Redis 吊销）、显式 `User-Agent: Ruoyi-MediTrust-Guideline/1.0`、固定模型 `gpt-6-luna`。测试：后端 reactor 全量 BUILD SUCCESS、`guideline-mvc-test` 24/24；隔离真实测试 8/8 + 真模型撤权 4/4。详见 [真实 Factory 预置案例联调记录](guideline-real-factory-preset-test-152.md) 与 [C 阶段实现证据与获准环境操作手册](guideline-isolation-controlled-trial-c-152.md)。
 
 - [ ] 在独立环境验证真实认证、医生角色、患者拒绝及撤权行为，不将测试身份当作生产认证。
 - [ ] 出站默认拒绝，仅允许受控的 Factory 目的地；密钥由服务端安全注入，不进入前端、代码、日志或错误响应。验证代理及网关不记录正文。
