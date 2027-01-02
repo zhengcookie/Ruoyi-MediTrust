@@ -38,9 +38,16 @@ class GuidelineServiceTest {
         assertEquals("蓝星综合征的记录仅用于虚构示例。", answer.citations.get(0).quote);
         assertEquals(GuidelineService.Status.NO_EVIDENCE, s.ask("请问红星综合征怎么办？", true).status);
         assertEquals(GuidelineService.Status.NO_EVIDENCE, s.ask("请问怎么办？", true).status);
-        assertEquals(GuidelineService.Status.INVALID_CITATION, s.ask("请问蓝星综合征怎么办？", (q, e) ->
+        // Verbatim substrings of retrieved evidence are valid even when they do not repeat the Chinese query.
+        assertEquals(GuidelineService.Status.SUCCESS, s.ask("请问蓝星综合征怎么办？", (q, e) ->
             new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(
                 new GuidelineService.Citation(d.id, "虚构示例")), false), false).status);
+        GuidelineService.Answer fabricated = s.ask("请问蓝星综合征怎么办？", (q, e) ->
+            new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(
+                new GuidelineService.Citation(d.id, "不存在于原文的内容")), false), false);
+        assertEquals(GuidelineService.Status.INVALID_CITATION, fabricated.status);
+        assertNull(fabricated.answer);
+        assertTrue(fabricated.citations.isEmpty());
         s.disable(d.id);
         assertEquals(GuidelineService.Status.NO_EVIDENCE, s.ask("请问蓝星综合征怎么办？", true).status);
     }
@@ -100,8 +107,59 @@ class GuidelineServiceTest {
         assertEquals("paragraph-2", answer.citations.get(0).fragmentId);
         assertEquals("Blue flower is made of paper.", answer.citations.get(0).quote);
         assertEquals(GuidelineService.Status.NO_EVIDENCE, s.ask("fictional", true).status);
-        assertEquals(GuidelineService.Status.INVALID_CITATION, s.ask("blue flower", (q, e) ->
+        assertEquals(GuidelineService.Status.SUCCESS, s.ask("blue flower", (q, e) ->
             new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(
                 new GuidelineService.Citation(e.get(0).id, "paper")), false), false).status);
+        // Quoting a non-retrieved paragraph of the same document is still rejected.
+        assertEquals(GuidelineService.Status.INVALID_CITATION, s.ask("blue flower", (q, e) ->
+            new GuidelineService.Answer(GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(
+                new GuidelineService.Citation(e.get(0).id, "Unrelated first paragraph.")), false), false).status);
+    }
+
+    @Test void bilingualRetrievalAndVerbatimCitationSafety() {
+        GuidelineService s = new GuidelineService();
+        GuidelineService.Document d = s.add("Intraoperative monitoring guideline", "example", "2024",
+            "Intraoperative neurophysiologic monitoring of spinal cord injury in high risk patients.\n\nParking policy for hospital staff vehicles.");
+        GuidelineService.Answer demo = s.ask("术中如何监测脊髓损伤？", true);
+        assertEquals(GuidelineService.Status.SUCCESS, demo.status);
+        assertEquals(d.id, demo.citations.get(0).documentId);
+        assertEquals("paragraph-1", demo.citations.get(0).fragmentId);
+        assertTrue(demo.citations.get(0).quote.contains("spinal cord injury"));
+        assertTrue(demo.citations.get(0).exactText.equals(demo.citations.get(0).quote));
+
+        GuidelineService.Answer crossLanguage = s.ask("术中如何监测脊髓损伤？", (q, e) -> new GuidelineService.Answer(
+            GuidelineService.Status.SUCCESS, "监测可降低脊髓损伤风险", Collections.singletonList(
+                new GuidelineService.Citation(d.id, "spinal cord injury")), false), false);
+        assertEquals(GuidelineService.Status.SUCCESS, crossLanguage.status);
+        assertEquals("spinal cord injury", crossLanguage.citations.get(0).quote);
+
+        for (String badQuote : new String[]{"", "   ", "监测可降低脊髓损伤风险（编造）", "Parking policy"}) {
+            GuidelineService.Answer bad = s.ask("术中如何监测脊髓损伤？", (q, e) -> new GuidelineService.Answer(
+                GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(
+                    new GuidelineService.Citation(d.id, badQuote)), false), false);
+            assertEquals(GuidelineService.Status.INVALID_CITATION, bad.status, "quote=" + badQuote);
+            assertNull(bad.answer);
+            assertTrue(bad.citations.isEmpty());
+        }
+        StringBuilder tooLong = new StringBuilder();
+        for (int i = 0; i < 4100; i++) tooLong.append('a');
+        assertEquals(GuidelineService.Status.INVALID_CITATION, s.ask("monitoring", (q, e) -> new GuidelineService.Answer(
+            GuidelineService.Status.SUCCESS, "answer", Collections.singletonList(
+                new GuidelineService.Citation(d.id, tooLong.toString())), false), false).status);
+    }
+
+    @Test void outOfScopeInstanceQuestionsAreRefusedWithoutCallingModel() {
+        GuidelineService s = new GuidelineService();
+        s.add("术中脊髓损伤监测指南", "example", "2024",
+            "Intraoperative monitoring reduces spinal cord injury risk. Patients with 95% confidence interval are described.");
+        for (String q : new String[]{"张三患者明天手术风险大吗？", "本院采购术中监测设备的价格是多少？", "本项目是否通过医学验收？", "指南结果发送给外部平台是否已审批？"}) {
+            GuidelineService.Answer refused = s.ask(q, (question, evidence) -> {
+                fail("model must not be called for out-of-scope instance question: " + question);
+                return null;
+            }, false);
+            assertEquals(GuidelineService.Status.NO_EVIDENCE, refused.status, "question=" + q);
+            assertNull(refused.answer);
+            assertTrue(refused.citations.isEmpty());
+        }
     }
 }

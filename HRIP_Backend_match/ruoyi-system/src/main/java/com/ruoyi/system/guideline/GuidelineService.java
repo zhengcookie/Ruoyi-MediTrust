@@ -168,27 +168,42 @@ public class GuidelineService {
 
     public Answer ask(String question, boolean demo) {
         return ask(question, demo ? (q, evidence) -> {
-            Document d = evidence.get(0);
-            Fragment fragment = d.fragments.get(0);
-            return new Answer(Status.SUCCESS, "演示替身，仅展示匹配原文；字符串匹配不证明医学充分性，不构成医疗建议：" + fragment.text, Collections.singletonList(new Citation(d.id, d.title, d.version, fragment.id, fragment.text)), true);
+            List<Citation> citations = new ArrayList<>();
+            List<String> texts = new ArrayList<>();
+            outer: for (Document d : evidence) {
+                for (Fragment fragment : d.fragments) {
+                    if (citations.size() >= 4) break outer;
+                    citations.add(new Citation(d.id, d.title, d.version, fragment.id, fragment.text));
+                    texts.add(fragment.text);
+                }
+            }
+            return new Answer(Status.SUCCESS, "演示替身，仅展示匹配原文；检索匹配不证明医学充分性，不构成医疗建议：" + String.join("\n\n", texts), citations, true);
         } : null, demo);
     }
 
-    /** Takes evidence snapshot inside the lock, calls model outside the lock, re-verifies enabled/version before returning. */
+    /**
+     * Takes evidence snapshot inside the lock, calls model outside the lock, re-verifies enabled/version before returning.
+     * General QA retrieves locally via bilingual term expansion + BM25 (GuidelineRetriever); each citation quote must be a
+     * verbatim substring (length 1..4000) of a retrieved fragment from an enabled, version/title-matching document snapshot.
+     * Cross-language citations therefore do not need to contain the literal question text. Preset QA (askPreset) is unchanged.
+     */
     public Answer ask(String question, Model model, boolean demo) {
         require(question, "question");
         if (question.length() > 500) throw new IllegalArgumentException("question limit exceeded");
-        String query = searchTerm(question);
-        if (query.isEmpty()) return result(Status.NO_EVIDENCE, demo);
         List<Document> evidence = new ArrayList<>();
         synchronized (documents) {
+            List<Document> enabled = new ArrayList<>();
             for (Document d : documents.values()) {
-                if (!d.enabled) continue;
-                List<Fragment> matches = new ArrayList<>();
-                for (Fragment fragment : d.fragments) {
-                    if (fragment.text.toLowerCase(Locale.ROOT).contains(query)) matches.add(fragment);
-                }
-                if (!matches.isEmpty()) evidence.add(new Document(d, matches));
+                if (d.enabled) enabled.add(d);
+            }
+            Map<String, Document> docById = new LinkedHashMap<>();
+            Map<String, List<Fragment>> fragmentsByDoc = new LinkedHashMap<>();
+            for (GuidelineRetriever.Match match : GuidelineRetriever.rank(question, enabled)) {
+                docById.putIfAbsent(match.document.id, match.document);
+                fragmentsByDoc.computeIfAbsent(match.document.id, k -> new ArrayList<>()).add(match.fragment);
+            }
+            for (Map.Entry<String, List<Fragment>> entry : fragmentsByDoc.entrySet()) {
+                evidence.add(new Document(docById.get(entry.getKey()), entry.getValue()));
             }
         }
         if (evidence.isEmpty()) return result(Status.NO_EVIDENCE, demo);
@@ -203,7 +218,7 @@ public class GuidelineService {
         synchronized (documents) {
             for (Citation citation : generated.citations) {
                 Citation valid = null;
-                if (citation != null && citation.quote != null && citation.quote.toLowerCase(Locale.ROOT).contains(query)) {
+                if (citation != null && citation.quote != null && !citation.quote.trim().isEmpty() && citation.quote.length() <= 4000) {
                     for (Document d : evidence) {
                         Document current = documents.get(d.id);
                         if (current == null || !current.enabled || !d.id.equals(citation.documentId)
@@ -222,7 +237,7 @@ public class GuidelineService {
                 verified.add(valid);
             }
         }
-        return new Answer(Status.SUCCESS, demo ? generated.answer : "仅验证原文字符串匹配，不证明医学充分性；不构成医疗建议。\n" + generated.answer, verified, demo);
+        return new Answer(Status.SUCCESS, demo ? generated.answer : "仅验证引用出自检索原文片段，不证明医学充分性；不构成医疗建议。\n" + generated.answer, verified, demo);
     }
 
     /** Preset snapshot under lock, model outside lock, enabled/version/revision recheck before returning SUCCESS. */
@@ -314,7 +329,7 @@ public class GuidelineService {
     private static Answer result(Status status, boolean demo) {
         return new Answer(status, null, Collections.emptyList(), demo);
     }
-    private static String searchTerm(String question) {
+    static String searchTerm(String question) {
         String term = question.trim().toLowerCase(Locale.ROOT).replaceAll("[？?！!。\\s]+$", "");
         String[] prefixes = {"请问", "请告诉我", "我想知道", "关于"};
         String[] suffixes = {"应该怎么办", "该怎么办", "怎么办", "是什么", "有哪些建议", "如何处理", "怎么处理", "的建议"};
