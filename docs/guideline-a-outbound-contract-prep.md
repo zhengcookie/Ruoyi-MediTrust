@@ -49,8 +49,8 @@
 ### 3.2 外发开关、目标与出站载荷白名单（对应 AC2）
 
 - **默认关闭**：仅当服务端环境变量（建议 `GUIDELINE_PRESET_OUTBOUND_ENABLED`）精确等于 `"true"` 且服务端 `FACTORY_API_KEY` 非空且符合 `FactoryFictionalDemo.java:41` 的字符白名单时才允许外发。请求参数、请求头均不能改变这两个判定。
-- **目标与模型固定于服务端**：生产目标固定为常量 `https://ai.factory.pub/v1/chat/completions`，模型固定为常量 `gpt-5.6-luna`（与 `FactoryFictionalDemo.java:23,76` 一致）。测试中的回环地址通过测试构造器注入服务实例，绝不从 HTTP 入参读取。
-- **出站 JSON 白名单**：`model`、`temperature`（固定 `0`）、`messages`（固定 system 提示 + 固定 user JSON）。user JSON 内只含预置 `question` 与该案例快照的 `evidence: [{documentId, fragmentId, text}]`。出站请求头仅由服务端构造 `Content-Type` 与 `Authorization: Bearer <服务端密钥>`；请求体上限沿用 8192 字节（`FactoryFictionalDemo.java:95`）。
+- **目标与模型固定于服务端**：生产目标固定为常量 `https://ai.factory.pub/v1/chat/completions`；模型固定为服务端常量（2027-01-02 按维护者指示由 `gpt-5.6-luna` 改为 `gpt-6-luna`；独立 CLI 演示 `FactoryFictionalDemo` 未改）。测试中的回环地址通过测试构造器注入服务实例，绝不从 HTTP 入参读取。
+- **出站 JSON 白名单**：`model`、`temperature`（固定 `0`）、`messages`（固定 system 提示 + 固定 user JSON）。user JSON 内只含预置 `question` 与该案例快照的 `evidence: [{documentId, fragmentId, text}]`。出站请求头仅由服务端构造 `Content-Type`、`User-Agent`（固定 `Ruoyi-MediTrust-Guideline/1.0`）与 `Authorization: Bearer <服务端密钥>`；请求体上限沿用 8192 字节（`FactoryFictionalDemo.java:95`）。
 - **校验失败拒绝且不返回生成答案**：复用并针对快照实现引用核对——返回必须是 `Status.SUCCESS`、非空 `answer`、非空 `citations`；每条 citation 的 `documentId`、`version`、`fragmentId` 必须匹配快照条目，`exactText` 必须是该片段原文的子串（版本/标题不由模型自报覆盖，统一回填快照值）。任一条不满足即返回 `INVALID_CITATION` 且不返回生成答案（`answer = null`、空 `citations`，沿用 `GuidelineService.java:126,132-134` 的拒绝结构）。所有模型调用异常/非 200/超时映射为 `MODEL_UNAVAILABLE` 且不返回生成答案。
 
 ### 3.3 建议的 HTTP 与状态映射（首个 TDD 红灯测试锁定）

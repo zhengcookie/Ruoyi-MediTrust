@@ -106,7 +106,7 @@ class FactoryPresetModelClientTest {
         assertEquals("Ruoyi-MediTrust-Guideline/1.0", capturedUserAgent[0], "explicit User-Agent avoids Cloudflare Error 1010 default Java UA block");
 
         JsonNode sent = JSON.readTree(capturedBody[0]);
-        assertEquals("gpt-5.6-luna", sent.path("model").asText());
+        assertEquals("gpt-6-luna", sent.path("model").asText());
         assertEquals(0, sent.path("temperature").asInt(-1));
         assertTrue(sent.path("messages").isArray());
         assertEquals(2, sent.path("messages").size());

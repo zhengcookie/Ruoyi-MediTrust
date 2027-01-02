@@ -25,4 +25,14 @@
 3. 代理/网关不记录正文核验：仍需提供代理/网关配置。
 4. 同负载性能基线与试运行：仍需提供性能阈值标准；在阈值确定前不宣称性能通过。
 
+## 追加：按维护者指示切换模型为 `gpt-6-luna`（2027-01-02）
+
+- `FactoryPresetModelClient.MODEL` 与单测断言已改为 `gpt-6-luna`（独立 CLI 演示 `FactoryFictionalDemo` 未改）；`ruoyi-system` 测试 417 tests / 0 failures / 0 errors / 11 skipped，`clean package` 后隔离沙箱复测。
+- 结果仍是 8 项检查通过 7 项、密钥/JWT 零泄漏，但真实模型未成功：
+  - 后端 4 次预置调用均返回 `MODEL_UNAVAILABLE`（约 0.9–2.1s），直连长超时探针约 2.95s 同样 `MODEL_UNAVAILABLE`。
+  - 上游精确原因：`gpt-6-luna` 返回 **HTTP 403** `This token has no access to model gpt-6-luna`（当前这把 `Codex-Plus` 密钥没有 `gpt-6-luna` 权限）。同一时刻对照 `gpt-5.6-luna` 仍返回 **HTTP 503** `No available channel ... under group Codex-Plus`（有权限、无渠道）。
+- 二选一即可解除真实模型调用阻塞：
+  1. 给当前密钥（或换一把密钥）开通 `gpt-6-luna` 访问权限；代码当前已固定为 `gpt-6-luna`，开通后可直接复测。
+  2. 若继续使用 `gpt-5.6-luna`，需上游恢复 `gpt-5.6-luna` 渠道，并把模型常量改回 `gpt-5.6-luna`。
+
 票 #152 保持开放；对应真实 Factory 预置案例验收项保持未勾选。密钥临时文件仅存于仓库外临时目录并已限制 ACL，未写入仓库、命令行参数、日志或票正文。

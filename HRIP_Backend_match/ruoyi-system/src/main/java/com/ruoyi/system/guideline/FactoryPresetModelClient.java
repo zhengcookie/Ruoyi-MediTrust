@@ -32,7 +32,7 @@ public final class FactoryPresetModelClient implements PresetModelClient {
     public static final String API_KEY_ENV = "FACTORY_API_KEY";
     public static final String TOTAL_TIMEOUT_ENV = "GUIDELINE_PRESET_TOTAL_TIMEOUT_MS";
     public static final long DEFAULT_TOTAL_TIMEOUT_MILLIS = 5000L;
-    private static final String MODEL = "gpt-5.6-luna";
+    private static final String MODEL = "gpt-6-luna";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final ScheduledExecutorService DEADLINE_WATCHDOG = Executors.newSingleThreadScheduledExecutor(new ThreadFactory() {
         @Override public Thread newThread(Runnable task) {
