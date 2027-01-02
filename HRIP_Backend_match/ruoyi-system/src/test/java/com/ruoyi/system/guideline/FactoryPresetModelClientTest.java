@@ -72,6 +72,7 @@ class FactoryPresetModelClientTest {
         final String[] capturedBody = new String[1];
         final String[] capturedAuth = new String[1];
         final String[] capturedContentType = new String[1];
+        final String[] capturedUserAgent = new String[1];
         final int[] hits = {0};
         String contentJson = "{\"answer\":\"蓝星花是虚构世界里的蓝色花朵。\",\"citations\":[{\"documentId\":\"preset-blue-starflower-v1\",\"fragmentId\":\"paragraph-1\",\"exactText\":\"蓝色花朵\"}]}";
         String envelope = "{\"choices\":[{\"message\":{\"content\":" + JSON.writeValueAsString(contentJson) + "}}]}";
@@ -80,6 +81,7 @@ class FactoryPresetModelClientTest {
             hits[0]++;
             capturedAuth[0] = exchange.getRequestHeaders().getFirst("Authorization");
             capturedContentType[0] = exchange.getRequestHeaders().getFirst("Content-Type");
+            capturedUserAgent[0] = exchange.getRequestHeaders().getFirst("User-Agent");
             capturedBody[0] = new String(readAll(exchange.getRequestBody()), StandardCharsets.UTF_8);
             byte[] out = envelope.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -101,6 +103,7 @@ class FactoryPresetModelClientTest {
         assertEquals("Bearer test-token_123", capturedAuth[0]);
         assertNotNull(capturedContentType[0]);
         assertTrue(capturedContentType[0].startsWith("application/json"));
+        assertEquals("Ruoyi-MediTrust-Guideline/1.0", capturedUserAgent[0], "explicit User-Agent avoids Cloudflare Error 1010 default Java UA block");
 
         JsonNode sent = JSON.readTree(capturedBody[0]);
         assertEquals("gpt-5.6-luna", sent.path("model").asText());

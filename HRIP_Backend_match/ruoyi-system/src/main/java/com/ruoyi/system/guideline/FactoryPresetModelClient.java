@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit;
  */
 public final class FactoryPresetModelClient implements PresetModelClient {
     public static final String DEFAULT_TARGET = "https://ai.factory.pub/v1/chat/completions";
+    public static final String USER_AGENT = "Ruoyi-MediTrust-Guideline/1.0";
     public static final String OUTBOUND_FLAG_ENV = "GUIDELINE_PRESET_OUTBOUND_ENABLED";
     public static final String API_KEY_ENV = "FACTORY_API_KEY";
     public static final String TOTAL_TIMEOUT_ENV = "GUIDELINE_PRESET_TOTAL_TIMEOUT_MS";
@@ -127,6 +128,7 @@ public final class FactoryPresetModelClient implements PresetModelClient {
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             connection.setRequestProperty("Authorization", "Bearer " + apiKey);
+            connection.setRequestProperty("User-Agent", USER_AGENT);
             connection.setFixedLengthStreamingMode(request.length);
             try (OutputStream output = connection.getOutputStream()) { output.write(request); }
             connection.setReadTimeout((int) Math.max(1, Math.min(readTimeoutMs, remainingMs(deadline))));
